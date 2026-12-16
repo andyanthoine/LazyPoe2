@@ -131,7 +131,10 @@ fn prepare_spare(app: &AppHandle) {
             .shadow(false)
             .build();
         match built {
-            Ok(_) => crate::debug::line(format!("[overlay] {label} prepared for the next check")),
+            Ok(window) => {
+                win::prepare_overlay_window(&window);
+                crate::debug::line(format!("[overlay] {label} prepared for the next check"))
+            }
             Err(e) => {
                 crate::debug::line(format!("[overlay] could not prepare another overlay window: {e}"));
                 *app.state::<OverlayState>().spare.lock().unwrap() = None;
@@ -295,6 +298,40 @@ pub fn remember_overlay_position(app: AppHandle, window: WebviewWindow) -> Resul
     let mut current = settings::current(&app);
     current.overlay.position = Some(settings::Offset { x: pos.left - game.left, y: pos.top - game.top });
     settings::persist(&app, current)
+}
+
+/// Linux: the user pressed the mouse on the overlay to move it. Wayland doesn't let a page move
+/// its own window, so the overlay follows the cursor from here until the button is released;
+/// then its place is kept, as after a drag on Windows (done in the page there).
+#[tauri::command]
+pub fn overlay_drag(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let _ = (app, window);
+        Err("the page moves the overlay itself on Windows".into())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let start = win::window_bounds(&window).ok_or("overlay not on screen")?;
+        let from = cursor_pos();
+        std::thread::spawn(move || {
+            let mut last = from;
+            let mut moved = false;
+            while is_key_down(vk::LBUTTON) {
+                sleep(Duration::from_millis(8));
+                let now = cursor_pos();
+                if now != last {
+                    last = now;
+                    moved = true;
+                    win::move_window(&window, start.left + now.0 - from.0, start.top + now.1 - from.1);
+                }
+            }
+            if moved {
+                let _ = remember_overlay_position(app, window);
+            }
+        });
+        Ok(())
+    }
 }
 
 /// A box to type in got the focus in the overlay (on: true): the overlay takes the keyboard,

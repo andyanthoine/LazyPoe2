@@ -136,6 +136,9 @@ fn set_ex_style(hwnd: HWND, add: isize, remove: isize) {
     }
 }
 
+/// Linux turns overlay windows into layer-shell surfaces; Windows has nothing to do.
+pub fn prepare_overlay_window(_window: &WebviewWindow) {}
+
 /// Shows and raises without activating (the game keeps focus), at `at` (x, y, width, height)
 /// when given. WS_EX_NOACTIVATE also keeps clicks on the overlay from activating it: the game
 /// stays in front, so its "mute in background" option doesn't cut the sound.

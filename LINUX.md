@@ -8,10 +8,13 @@ windows, the cursor or the keyboard, so this port asks Hyprland itself.
 ## Install what it needs
 
 ```sh
-sudo pacman -S --needed webkit2gtk-4.1 libayatana-appindicator xorg-xwayland grim tesseract tesseract-data-eng
+sudo pacman -S --needed webkit2gtk-4.1 gtk-layer-shell libayatana-appindicator xorg-xwayland grim tesseract tesseract-data-eng
 ```
 
-`grim` and `tesseract` are only for the screen read (Alt + B, experimental). Add
+`gtk-layer-shell` makes the overlay a layer-shell surface: above the fullscreen game, and
+clicked without taking the keyboard from it. Without it the overlay is a normal window, and
+clicking it takes the focus from the game (which closes the overlay). `grim` and `tesseract`
+are only for the screen read (Alt + B, experimental). Add
 `tesseract-data-fra` for French.
 
 ## Build and run
@@ -41,7 +44,8 @@ compositor, well under a millisecond per query):
 | `RegisterHotKey` (only while the game is in front) | `hl.bind()` / `hl.unbind()` while the game is in front; each binding sends a custom event back on the event socket |
 | `SendInput` Ctrl + C | `hl.dsp.send_key_state` to the game window |
 | `GetClipboardSequenceNumber` | X11 XFixes clipboard owner changes (the game runs under XWayland): the clipboard isn't read until it changed, then read once |
-| `WS_EX_NOACTIVATE`, `HWND_TOPMOST`, `SetWindowPos` | window rules set at run time (`float`, `pin`, `no_initial_focus`, `no_follow_mouse`; the price labels `no_focus`, click-through), placement with `hl.dsp.window.move` / `resize`; a click on the overlay gives the focus back to the game |
+| `WS_EX_NOACTIVATE`, `HWND_TOPMOST`, `SetWindowPos` | layer-shell surfaces (gtk-layer-shell, overlay layer, no keyboard unless a box to type in has it), placed with margins; the price labels let every click through. Without gtk-layer-shell: window rules and `hl.dsp.window.move` / `resize` |
+| dragging the overlay (the page moves its window) | the app moves it with the cursor until the button is released (a Wayland page can't move its window) |
 | Windows OCR | `grim` + `tesseract` |
 | DPAPI (trade-site login) | a file only your user can read (mode 600), not encrypted |
 
@@ -58,6 +62,7 @@ clipboard read once per key press, no game memory, no network traffic.
   Ctrl + C, clipboard, overlay) was tested against a stand-in window; please report
   what happens in the game: the overlay over a fullscreen game, the copy from Proton.
 - Mouse-button shortcuts go through Hyprland bindings: untested.
+- The overlay can't be resized from its edges (layer-shell surfaces have no window frame).
 - The screen read (tesseract) is less tested than Windows' OCR.
 - Some texts in the app still say "Windows" (Start with Windows, Windows OCR…).
 - Updates: there are no Linux builds in the releases, so the update check finds none.

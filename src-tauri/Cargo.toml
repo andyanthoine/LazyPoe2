@@ -45,6 +45,8 @@ x11rb = { version = "0.13", features = ["xfixes"] }
 # The clipboard read through Wayland (any app's copy, the game's included), else X11.
 arboard = { version = "3.7.0", features = ["wayland-data-control"] }
 libc = "0.2"
+# The overlay as a layer-shell surface (linux/layer.rs): the same GTK as Tauri's.
+gtk = "0.19"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

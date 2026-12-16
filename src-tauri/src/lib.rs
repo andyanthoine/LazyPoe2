@@ -290,6 +290,7 @@ pub fn run() {
             tray::back_to_overlay,
             screen_reread,
             overlay::overlay_keyboard,
+            overlay::overlay_drag,
             backup::export_settings,
             backup::import_pick,
             backup::import_apply,

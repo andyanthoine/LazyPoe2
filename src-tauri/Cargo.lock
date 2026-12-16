@@ -2121,6 +2121,7 @@ version = "0.3.18"
 dependencies = [
  "arboard",
  "base64 0.23.1",
+ "gtk",
  "hmac",
  "libc",
  "serde",

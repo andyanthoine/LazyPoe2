@@ -165,11 +165,17 @@ function onResize() {
 
 // Dragging the overlay (from anywhere except its buttons). Done by hand so the
 // "move" cursor only shows while the mouse button is down.
+const IS_LINUX = navigator.userAgent.includes("Linux");
 let dragStart = { x: 0, y: 0, left: 0, top: 0 };
 let dragMoved = false;
 async function onPointerDown(e: PointerEvent) {
   // Controls keep their own drag (sliders, number boxes, checkboxes…): only the rest moves the window.
   if (e.button !== 0 || (e.target as HTMLElement).closest("button, input, select, textarea, label, a, .rule-click")) return;
+  // Linux (Wayland): a page can't move its window; the app moves it with the cursor until the button is released.
+  if (IS_LINUX) {
+    invoke("overlay_drag").catch(() => {});
+    return;
+  }
   panel.value?.setPointerCapture(e.pointerId);
   dragging.value = true;
   dragMoved = false;

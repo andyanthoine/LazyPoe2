@@ -9,6 +9,7 @@
 pub mod clipboard;
 pub mod hypr;
 pub mod keys;
+pub mod layer;
 pub mod ocr;
 
 use std::sync::Mutex;
@@ -97,6 +98,11 @@ pub fn game_client_rect() -> Option<Rect> {
 
 /// A window's rectangle on screen, by its address (empty if it's gone).
 pub fn window_rect(handle: isize) -> RECT {
+    if handle < 0 {
+        return layer::rect_of_handle(handle)
+            .map(|r| RECT { left: r.left, top: r.top, right: r.left + r.width, bottom: r.top + r.height })
+            .unwrap_or_default();
+    }
     let code = format!(
         "local w = hl.get_window({}) if not w then return '' end \
          return w.at.x .. ',' .. w.at.y .. ',' .. w.size.x .. ',' .. w.size.y",
@@ -148,6 +154,9 @@ pub fn is_key_down(vk: u16) -> bool {
 
 /// The Hyprland address of one of our windows (found by its title, among this process' windows).
 pub fn window_handle(window: &WebviewWindow) -> Option<isize> {
+    if layer::is_layer(window) {
+        return is_window_visible(window).then(|| layer::handle(window.label()));
+    }
     let title = window.title().ok()?;
     let code = format!(
         "for _, w in ipairs(hl.get_windows()) do if w.pid == {} and w.title == {} then return w.address end end return ''",
@@ -178,6 +187,9 @@ fn wait_for_handle(window: &WebviewWindow) -> Option<isize> {
 
 /// A window's place and size on screen.
 pub fn window_bounds(window: &WebviewWindow) -> Option<Rect> {
+    if layer::is_layer(window) {
+        return layer::rect(window);
+    }
     let r = window_rect(window_handle(window)?);
     (r.right > r.left).then_some(Rect { left: r.left, top: r.top, width: r.right - r.left, height: r.bottom - r.top })
 }
@@ -242,6 +254,12 @@ fn regex_escape(text: &str) -> String {
 /// Shows an overlay window over the game without taking the keyboard from it, at `at`
 /// (x, y, width, height) when given, else where it is.
 pub fn show_overlay_window(window: &WebviewWindow, at: Option<(i32, i32, i32, i32)>) -> Result<(), String> {
+    if layer::is_layer(window) {
+        if let Some((left, top, width, height)) = at {
+            layer::place(window, Rect { left, top, width, height });
+        }
+        return window.show().map_err(|e| e.to_string());
+    }
     let mapped = window.is_visible().unwrap_or(false) && window_handle(window).is_some();
     if !mapped {
         placement_rule(window, at);
@@ -254,6 +272,17 @@ pub fn show_overlay_window(window: &WebviewWindow, at: Option<(i32, i32, i32, i3
         }
     }
     Ok(())
+}
+
+/// Moves one of our windows (its size kept).
+pub fn move_window(window: &WebviewWindow, x: i32, y: i32) {
+    if let Some(r) = window_bounds(window) {
+        if layer::is_layer(window) {
+            layer::place(window, Rect { left: x, top: y, ..r });
+        } else if let Some(handle) = window_handle(window) {
+            let _ = lua(&format!("hl.dispatch(hl.dsp.window.move({{ x = {x}, y = {y}, window = {} }})) return 'ok'", selector(handle)));
+        }
+    }
 }
 
 /// Shows a window over the game area that the mouse goes through (the price labels): its
@@ -273,6 +302,10 @@ pub fn is_window_visible(window: &WebviewWindow) -> bool {
 
 /// New height (and width) for a window on screen, its top-left corner kept.
 pub fn resize_window(window: &WebviewWindow, width: i32, height: i32) -> Result<(), String> {
+    if let Some(r) = layer::rect(window).filter(|_| layer::is_layer(window)) {
+        layer::place(window, Rect { width, height, ..r });
+        return Ok(());
+    }
     let handle = window_handle(window).ok_or("window not on screen")?;
     let r = window_rect(handle);
     place_handle(handle, r.left, r.top, width, height);
@@ -281,11 +314,18 @@ pub fn resize_window(window: &WebviewWindow, width: i32, height: i32) -> Result<
 
 /// Windows moved out of sight for a screen capture, with where they were.
 static CAPTURE_HIDDEN: Mutex<Vec<(isize, RECT)>> = Mutex::new(Vec::new());
+/// Layer windows hidden for a screen capture (shown again as they were).
+static CAPTURE_LAYERS: Mutex<Vec<WebviewWindow>> = Mutex::new(Vec::new());
 
 /// Moves the window out of the screen for a capture (it stays open, so nothing reflows).
 pub fn hide_for_capture(window: &WebviewWindow) -> Option<isize> {
     if !is_window_visible(window) {
         return None;
+    }
+    if layer::is_layer(window) {
+        let _ = window.hide();
+        CAPTURE_LAYERS.lock().unwrap_or_else(|e| e.into_inner()).push(window.clone());
+        return Some(layer::handle(window.label()));
     }
     let handle = window_handle(window)?;
     let r = window_rect(handle);
@@ -295,6 +335,11 @@ pub fn hide_for_capture(window: &WebviewWindow) -> Option<isize> {
 }
 
 pub fn show_after_capture(hidden: &[isize]) {
+    for window in std::mem::take(&mut *CAPTURE_LAYERS.lock().unwrap_or_else(|e| e.into_inner())) {
+        if hidden.contains(&layer::handle(window.label())) {
+            let _ = window.show();
+        }
+    }
     let mut saved = CAPTURE_HIDDEN.lock().unwrap_or_else(|e| e.into_inner());
     for handle in hidden {
         if let Some(i) = saved.iter().position(|(h, _)| h == handle) {
@@ -318,6 +363,13 @@ pub fn focus_game() {
 /// A box to type in got the focus in the overlay (on) or lost it (off).
 pub fn set_keyboard(window: &WebviewWindow, on: bool) -> Result<(), String> {
     KEYBOARD_WINDOW.lock().unwrap_or_else(|e| e.into_inner()).clone_from(&on.then(|| window.label().to_string()));
+    if layer::is_layer(window) {
+        layer::set_keyboard(window, on);
+        if !on {
+            focus_game();
+        }
+        return Ok(());
+    }
     if on {
         focus(window_handle(window).ok_or("overlay not on screen")?);
     } else {
@@ -406,8 +458,30 @@ fn install() {
     }
 }
 
+/// Our overlay windows become layer-shell surfaces (see layer.rs), when gtk-layer-shell is
+/// installed: else they stay normal windows, placed with window rules.
+pub fn prepare_overlay_window(window: &WebviewWindow) {
+    let click_through = window.label() == crate::labels::LABELS;
+    if layer::make_layer(window, click_through) {
+        crate::log::line(format!("[overlay] {} is a layer-shell surface", window.label()));
+    }
+}
+
 /// Starts the Linux side: Hyprland setup, the clipboard watch and the event listener.
 pub fn start(app: AppHandle) {
+    use tauri::Manager;
+    if layer::available() {
+        for label in [crate::overlay::OVERLAY_LABEL, crate::labels::LABELS] {
+            if let Some(window) = app.get_webview_window(label) {
+                prepare_overlay_window(&window);
+            }
+        }
+    } else {
+        crate::log::line(
+            "[overlay] gtk-layer-shell not found (sudo pacman -S gtk-layer-shell): the overlay is a normal window, \
+             and clicking it can take the focus from a fullscreen game",
+        );
+    }
     install();
     clipboard::start();
     std::thread::spawn(move || {
