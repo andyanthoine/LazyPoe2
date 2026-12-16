@@ -92,7 +92,9 @@ fn tesseract_language(language: &str) -> &'static str {
 /// Reads the text in the image. `scale`: the image is enlarged this many times first (small
 /// game text reads better bigger); the boxes are in the original image's pixels, plus `origin`.
 pub fn read(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Result<Vec<Line>, String> {
-    let scale = scale.max(1) as i32;
+    // Tesseract reads game text well at screen size: only small areas are enlarged (a whole
+    // 1440p screen twice as big takes seconds).
+    let scale = if image.width.max(image.height) * scale.max(1) as i32 > 4000 { 1 } else { scale.max(1) as i32 };
     let big = if scale > 1 { enlarge(image, scale) } else { Image { width: image.width, height: image.height, pixels: image.pixels.clone() } };
     let mut child = Command::new("tesseract")
         .args(["stdin", "stdout", "-l", tesseract_language(language), "--psm", "11", "tsv"])

@@ -457,6 +457,9 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
         eprintln!("[overlay] hidden: {reason}");
     }
     crate::debug::line(format!("[overlay] closing: {reason}"));
+    // Linux port, still new: why the overlay closed, in the log too.
+    #[cfg(target_os = "linux")]
+    crate::log::line(format!("[overlay] closed: {reason}"));
     if is_current() {
         hide(&app);
     }

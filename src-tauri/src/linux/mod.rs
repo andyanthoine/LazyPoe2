@@ -256,9 +256,10 @@ pub fn show_overlay_window(window: &WebviewWindow, at: Option<(i32, i32, i32, i3
     Ok(())
 }
 
-/// Shows a window over the game area that the mouse goes through (the price labels).
+/// Shows a window over the game area that the mouse goes through (the price labels): its
+/// window rule (`no_focus`) keeps Hyprland from giving it any input. (Not Tauri's
+/// set_ignore_cursor_events: on a window not on screen yet, it ends the app.)
 pub fn show_click_through(window: &WebviewWindow, area: Rect) -> Result<(), String> {
-    let _ = window.set_ignore_cursor_events(true);
     show_overlay_window(window, Some((area.left, area.top, area.width, area.height)))
 }
 

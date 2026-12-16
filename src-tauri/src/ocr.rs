@@ -149,7 +149,8 @@ pub fn read(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Re
 /// tome). A line of the second read that overlaps one of the first is left out.
 pub fn read_both(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Result<Vec<Line>, String> {
     let mut lines = read(image, language, scale, origin)?;
-    if scale > 1 {
+    // A Windows OCR quirk: tesseract (Linux) reads once.
+    if scale > 1 && cfg!(windows) {
         let more = read(image, language, 1, origin).unwrap_or_default();
         let extra: Vec<Line> = more.into_iter().filter(|m| !lines.iter().any(|l| overlap(l, m))).collect();
         lines.extend(extra);
