@@ -489,10 +489,24 @@ pub fn start(app: AppHandle) {
             "custom" => {
                 // Testing (LAZYPOE2_TEST=1 only): a scripted drag of the overlay, the mouse
                 // button faked in LAZYPOE2.down and the cursor moved with hl.dsp.cursor.move.
-                if data == "lazypoe2>>test>>drag" && std::env::var_os("LAZYPOE2_TEST").is_some() {
+                if let Some(test) = data.strip_prefix("lazypoe2>>test>>").filter(|_| std::env::var_os("LAZYPOE2_TEST").is_some()) {
                     use tauri::Manager;
                     if let Some(w) = app.get_webview_window(&crate::overlay::current_label(&app)) {
-                        let _ = crate::overlay::overlay_drag(app.clone(), w);
+                        match test {
+                            "drag" => drop(crate::overlay::overlay_drag(app.clone(), w)),
+                            "pin" => crate::overlay::set_overlay_pinned(app.clone(), w, true),
+                            "resize" => {
+                                std::thread::spawn(move || {
+                                    if let Some(r) = window_bounds(&w) {
+                                        for i in 0..12 {
+                                            let _ = resize_window(&w, r.width, if i % 2 == 0 { r.height + 250 } else { r.height });
+                                            std::thread::sleep(Duration::from_millis(40));
+                                        }
+                                    }
+                                });
+                            }
+                            _ => {}
+                        }
                     }
                 } else if let Some(rest) = data.strip_prefix("lazypoe2>>") {
                     crate::hotkeys::on_hypr_event(&app, rest);
