@@ -274,7 +274,7 @@ pub fn show_overlay(app: AppHandle, window: WebviewWindow, content_width: f64, c
 fn beside_pinned(app: &AppHandle, window: &WebviewWindow, at: (i32, i32), width: i32, height: i32, game: Rect) -> (i32, i32) {
     let others: Vec<RECT> = overlay_windows(app)
         .iter()
-        .filter(|w| w.label() != window.label() && w.is_visible().unwrap_or(false))
+        .filter(|w| w.label() != window.label() && win::is_window_visible(w))
         .filter_map(overlay_hwnd)
         .map(win::window_rect)
         .collect();

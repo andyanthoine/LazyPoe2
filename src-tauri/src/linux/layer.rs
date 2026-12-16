@@ -99,6 +99,67 @@ pub fn rect(window: &WebviewWindow) -> Option<Rect> {
     with_places(|p| p.get(window.label()).copied())
 }
 
+/// Layer windows on screen (shown), and the ones Wayland has a surface for (mapped once).
+/// A layer window is never unmapped: hidden, it moves off screen. Mapping and unmapping it at
+/// each check left it, after a few, no longer drawn (only a hovered button showed now and then).
+static SHOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static MAPPED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Where a hidden layer window waits, out of every screen.
+const AWAY: i32 = -30_000;
+
+pub fn is_shown(window: &WebviewWindow) -> bool {
+    SHOWN.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|l| l == window.label())
+}
+
+fn set_shown(window: &WebviewWindow, shown: bool) {
+    let mut list = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
+    list.retain(|l| l != window.label());
+    if shown {
+        list.push(window.label().to_string());
+    }
+}
+
+/// Shows a layer window, at `at` if given (else where it last was).
+pub fn show(window: &WebviewWindow, at: Option<Rect>) -> Result<(), String> {
+    match at {
+        Some(at) => place(window, at),
+        None => {
+            if let Some(r) = rect(window) {
+                move_to(window, r.left, r.top);
+            }
+        }
+    }
+    set_shown(window, true);
+    let first = {
+        let mut mapped = MAPPED.lock().unwrap_or_else(|e| e.into_inner());
+        let first = !mapped.iter().any(|l| l == window.label());
+        if first {
+            mapped.push(window.label().to_string());
+        }
+        first
+    };
+    if first {
+        window.show().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Hides a layer window: off screen, still mapped.
+pub fn hide(window: &WebviewWindow) {
+    set_shown(window, false);
+    let Some(api) = api() else { return };
+    let target = window.clone();
+    on_main(window, move || {
+        let Ok(gtk_window) = target.gtk_window() else { return };
+        let w = gtk_ptr(&gtk_window);
+        // SAFETY: as in make_layer.
+        unsafe {
+            (api.set_margin)(w, EDGE_LEFT, AWAY);
+            (api.set_margin)(w, EDGE_TOP, AWAY);
+        }
+    });
+}
+
 /// Runs `f` on GTK's thread (now, if this is it) and returns its result.
 fn on_main<T: Send + 'static>(window: &WebviewWindow, f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     if gtk::is_initialized_main_thread() {

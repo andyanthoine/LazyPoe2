@@ -255,10 +255,7 @@ fn regex_escape(text: &str) -> String {
 /// (x, y, width, height) when given, else where it is.
 pub fn show_overlay_window(window: &WebviewWindow, at: Option<(i32, i32, i32, i32)>) -> Result<(), String> {
     if layer::is_layer(window) {
-        if let Some((left, top, width, height)) = at {
-            layer::place(window, Rect { left, top, width, height });
-        }
-        return window.show().map_err(|e| e.to_string());
+        return layer::show(window, at.map(|(left, top, width, height)| Rect { left, top, width, height }));
     }
     let mapped = window.is_visible().unwrap_or(false) && window_handle(window).is_some();
     if !mapped {
@@ -276,7 +273,7 @@ pub fn show_overlay_window(window: &WebviewWindow, at: Option<(i32, i32, i32, i3
 
 /// Moves one of our windows (its size kept).
 pub fn move_window(window: &WebviewWindow, x: i32, y: i32) {
-    if let Some(r) = window_bounds(window) {
+    if window_bounds(window).is_some() {
         if layer::is_layer(window) {
             layer::move_to(window, x, y);
         } else if let Some(handle) = window_handle(window) {
@@ -293,10 +290,17 @@ pub fn show_click_through(window: &WebviewWindow, area: Rect) -> Result<(), Stri
 }
 
 pub fn hide_window(window: &WebviewWindow) {
-    let _ = window.hide();
+    if layer::is_layer(window) {
+        layer::hide(window);
+    } else {
+        let _ = window.hide();
+    }
 }
 
 pub fn is_window_visible(window: &WebviewWindow) -> bool {
+    if layer::is_layer(window) {
+        return layer::is_shown(window);
+    }
     window.is_visible().unwrap_or(false)
 }
 
@@ -323,7 +327,7 @@ pub fn hide_for_capture(window: &WebviewWindow) -> Option<isize> {
         return None;
     }
     if layer::is_layer(window) {
-        let _ = window.hide();
+        layer::hide(window);
         CAPTURE_LAYERS.lock().unwrap_or_else(|e| e.into_inner()).push(window.clone());
         return Some(layer::handle(window.label()));
     }
@@ -337,7 +341,7 @@ pub fn hide_for_capture(window: &WebviewWindow) -> Option<isize> {
 pub fn show_after_capture(hidden: &[isize]) {
     for window in std::mem::take(&mut *CAPTURE_LAYERS.lock().unwrap_or_else(|e| e.into_inner())) {
         if hidden.contains(&layer::handle(window.label())) {
-            let _ = window.show();
+            let _ = layer::show(&window, None);
         }
     }
     let mut saved = CAPTURE_HIDDEN.lock().unwrap_or_else(|e| e.into_inner());
