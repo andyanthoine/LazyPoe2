@@ -71,9 +71,10 @@ function loadSnapshot(): Snapshot | null {
 
 /** Trade leagues, without the leftovers of the game's Early Access. */
 // Prices fetched in another window (the options' refresh button): shown here too.
-window.addEventListener("storage", (e) => {
-  if (e.key === STORAGE_KEY) prices.snapshot = loadSnapshot();
-});
+if (typeof window !== "undefined")
+  window.addEventListener("storage", (e) => {
+    if (e.key === STORAGE_KEY) prices.snapshot = loadSnapshot();
+  });
 
 /** Prices another window saved more recently than ours. */
 function adoptNewer() {
@@ -169,4 +170,44 @@ export function valueLabel(value: number, units: string[]): string {
   const s = prices.snapshot;
   const u = PRICE_UNITS.find((x) => units.includes(x.id) && s?.units[x.id]);
   return s && u ? `${formatPrice(value / s.units[u.id]!)} ${u.short}` : "";
+}
+
+/** Trade-site currency ids, by the poe.ninja name their value is stored under. */
+const LISTING_CURRENCIES: Record<string, string> = {
+  exalted: "Exalted Orb",
+  chaos: "Chaos Orb",
+  divine: "Divine Orb",
+  chance: "Orb of Chance",
+  annul: "Orb of Annulment",
+  regal: "Regal Orb",
+  alch: "Orb of Alchemy",
+  aug: "Orb of Augmentation",
+  transmute: "Orb of Transmutation",
+  vaal: "Vaal Orb",
+  mirror: "Mirror of Kalandra",
+  "greater-exalted": "Greater Exalted Orb",
+  "perfect-exalted": "Perfect Exalted Orb",
+  "greater-chaos": "Greater Chaos Orb",
+  "perfect-chaos": "Perfect Chaos Orb",
+};
+
+/**
+ * "≈ 2.5 ex · 0.04 div": a trade listing's price converted into the chosen units,
+ * when the seller priced it in another currency (Chance Orbs, say). "" when the
+ * listing already uses a chosen unit, or poe.ninja has no value for its currency.
+ */
+export function convertedPriceLabel(
+  amount: number,
+  currencyId: string,
+  units: string[],
+  snapshot: Pick<Snapshot, "values" | "units"> | null = prices.snapshot,
+): string {
+  if (!snapshot || !units.length || units.includes(currencyId)) return "";
+  const name = LISTING_CURRENCIES[currencyId];
+  const value = name ? snapshot.values[name] : undefined;
+  if (value === undefined) return "";
+  const label = PRICE_UNITS.filter((u) => units.includes(u.id) && snapshot.units[u.id])
+    .map((u) => `${formatPrice((value * amount) / snapshot.units[u.id]!)} ${u.short}`)
+    .join(" · ");
+  return label ? `≈ ${label}` : "";
 }

@@ -24,8 +24,9 @@ import {
 } from "../item/trade";
 import { debugLog } from "../debug";
 import { age, currencyIcon, currencyName, errorText } from "../item/listing";
+import { convertedPriceLabel } from "../prices";
 
-const props = defineProps<{ item: ParsedItem; options?: Partial<TradeOptions>; league: string }>();
+const props = defineProps<{ item: ParsedItem; options?: Partial<TradeOptions>; league: string; units?: string[] }>();
 const emit = defineEmits<{ back: []; layout: [] }>();
 
 const opts = computed<TradeOptions>(() => ({ ...DEFAULT_TRADE_OPTIONS, ...props.options }));
@@ -394,7 +395,12 @@ function openListing(l: Listing) {
         <table v-if="results.listings.length">
           <template v-for="l in results.listings" :key="l.id">
           <tr :class="{ open: opened[l.id] }">
-            <td class="amount">{{ l.amount }}</td>
+            <td class="amount">
+              {{ l.amount }}
+              <span v-if="convertedPriceLabel(l.amount, l.currency, props.units ?? [])" class="converted">
+                {{ convertedPriceLabel(l.amount, l.currency, props.units ?? []) }}
+              </span>
+            </td>
             <td class="currency">
               <img v-if="currencyIcon(l.currency)" :src="currencyIcon(l.currency)" alt="" />{{ currencyName(l.currency) }}
             </td>
@@ -527,6 +533,7 @@ function openListing(l: Listing) {
 .prices table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
 .prices td { padding: 0.12rem 0.25rem; border-bottom: 1px solid #241f18; color: #c9c2ad; }
 .prices .amount { text-align: right; color: #e8e2d0; font-weight: 600; width: 3.5rem; }
+.prices .converted { display: block; color: #8a8170; font-weight: 400; font-size: 0.85em; white-space: nowrap; }
 .prices .currency { white-space: nowrap; }
 .prices .currency img { width: 1.4em; height: 1.4em; vertical-align: middle; margin-right: 0.25rem; }
 .prices .age { color: #8a8170; white-space: nowrap; }
