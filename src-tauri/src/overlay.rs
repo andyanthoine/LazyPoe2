@@ -312,7 +312,12 @@ pub fn overlay_drag(app: AppHandle, window: WebviewWindow) -> Result<(), String>
     }
     #[cfg(target_os = "linux")]
     {
+        // One drag at a time (a second press while one runs would make two fight over the overlay).
+        static DRAGGING: AtomicBool = AtomicBool::new(false);
         let start = win::window_bounds(&window).ok_or("overlay not on screen")?;
+        if DRAGGING.swap(true, Ordering::SeqCst) {
+            return Ok(());
+        }
         let from = cursor_pos();
         std::thread::spawn(move || {
             let mut last = from;
@@ -326,6 +331,7 @@ pub fn overlay_drag(app: AppHandle, window: WebviewWindow) -> Result<(), String>
                     win::move_window(&window, start.left + now.0 - from.0, start.top + now.1 - from.1);
                 }
             }
+            DRAGGING.store(false, Ordering::SeqCst);
             if moved {
                 let _ = remember_overlay_position(app, window);
             }

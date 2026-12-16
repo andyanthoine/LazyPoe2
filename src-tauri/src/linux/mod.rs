@@ -499,6 +499,18 @@ pub fn start(app: AppHandle) {
                         match test {
                             "drag" => drop(crate::overlay::overlay_drag(app.clone(), w)),
                             "pin" => crate::overlay::set_overlay_pinned(app.clone(), w, true),
+                            "nudge" => layer::nudge(&w),
+                            // The current overlay's page on screen ("x y w h", or "hidden"), written
+                            // to the file LAZYPOE2_TEST names.
+                            "where" => {
+                                let text = match window_bounds(&w).filter(|_| is_window_visible(&w)) {
+                                    Some(r) => format!("{} {} {} {}", r.left, r.top, r.width, r.height),
+                                    None => "hidden".into(),
+                                };
+                                if let Some(path) = std::env::var_os("LAZYPOE2_TEST") {
+                                    let _ = std::fs::write(path, text);
+                                }
+                            }
                             "resize" => {
                                 std::thread::spawn(move || {
                                     if let Some(r) = window_bounds(&w) {

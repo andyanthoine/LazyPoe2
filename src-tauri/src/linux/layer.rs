@@ -3,6 +3,13 @@
 //! keyboard: the game keeps the focus, as WS_EX_NOACTIVATE does on Windows. A normal window
 //! can't do that on Hyprland: a click gives it the focus, and the fullscreen game loses it.
 //!
+//! Each overlay window is one transparent layer covering the game's monitor, mapped once and then
+//! never moved, resized or unmapped: the page (Tauri's box holding the webview) is placed inside
+//! it, with GTK margins, and only that part of the layer takes the mouse (its input region).
+//! Moving, resizing or remapping the surface itself, as each check and drag did at first, left
+//! WebKit no longer drawing the page after a while: an invisible overlay where only a hovered
+//! button showed.
+//!
 //! gtk-layer-shell is loaded when the app starts (dlopen): without it, the overlay stays a normal
 //! window (see mod.rs).
 
@@ -18,9 +25,13 @@ use super::Rect;
 
 const LAYER_OVERLAY: c_int = 3;
 const EDGE_LEFT: c_int = 0;
+const EDGE_RIGHT: c_int = 1;
 const EDGE_TOP: c_int = 2;
+const EDGE_BOTTOM: c_int = 3;
 const KEYBOARD_NONE: c_int = 0;
 const KEYBOARD_ON_DEMAND: c_int = 2;
+/// Smallest page, as the overlay window's minimum size on Windows.
+const MIN_SIZE: (i32, i32) = (280, 120);
 
 type Win = *mut gtk::ffi::GtkWindow;
 
@@ -28,7 +39,7 @@ struct Api {
     init_for_window: unsafe extern "C" fn(Win),
     set_layer: unsafe extern "C" fn(Win, c_int),
     set_anchor: unsafe extern "C" fn(Win, c_int, c_int),
-    set_margin: unsafe extern "C" fn(Win, c_int, c_int),
+    set_exclusive_zone: unsafe extern "C" fn(Win, c_int),
     set_keyboard_mode: unsafe extern "C" fn(Win, c_int),
     set_namespace: unsafe extern "C" fn(Win, *const c_char),
     set_monitor: unsafe extern "C" fn(Win, *mut gtk::gdk::ffi::GdkMonitor),
@@ -59,7 +70,7 @@ fn api() -> Option<&'static Api> {
                 init_for_window: std::mem::transmute(sym("gtk_layer_init_for_window")?),
                 set_layer: std::mem::transmute(sym("gtk_layer_set_layer")?),
                 set_anchor: std::mem::transmute(sym("gtk_layer_set_anchor")?),
-                set_margin: std::mem::transmute(sym("gtk_layer_set_margin")?),
+                set_exclusive_zone: std::mem::transmute(sym("gtk_layer_set_exclusive_zone")?),
                 set_keyboard_mode: std::mem::transmute(sym("gtk_layer_set_keyboard_mode")?),
                 set_namespace: std::mem::transmute(sym("gtk_layer_set_namespace")?),
                 set_monitor: std::mem::transmute(sym("gtk_layer_set_monitor")?),
@@ -73,11 +84,21 @@ pub fn available() -> bool {
     api().is_some()
 }
 
-/// Our layer windows (by label), with where each is on screen.
-static PLACES: Mutex<Option<HashMap<String, Rect>>> = Mutex::new(None);
+/// One layer window: where its page is on screen, the monitor the layer covers (its top-left
+/// corner, to place the page in it), whether the page shows, and whether the layer was mapped.
+#[derive(Clone, Copy)]
+struct Layer {
+    page: Rect,
+    monitor: Option<(i32, i32)>,
+    shown: bool,
+    mapped: bool,
+    click_through: bool,
+}
 
-fn with_places<T>(f: impl FnOnce(&mut HashMap<String, Rect>) -> T) -> T {
-    f(PLACES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new))
+static LAYERS: Mutex<Option<HashMap<String, Layer>>> = Mutex::new(None);
+
+fn with_layers<T>(f: impl FnOnce(&mut HashMap<String, Layer>) -> T) -> T {
+    f(LAYERS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new))
 }
 
 /// A layer window has no Hyprland window address: a stand-in handle of its own (negative, so
@@ -88,76 +109,20 @@ pub fn handle(label: &str) -> isize {
 }
 
 pub fn is_layer(window: &WebviewWindow) -> bool {
-    with_places(|p| p.contains_key(window.label()))
+    with_layers(|l| l.contains_key(window.label()))
 }
 
 pub fn rect_of_handle(handle_: isize) -> Option<Rect> {
-    with_places(|p| p.iter().find(|(label, _)| handle(label) == handle_).map(|(_, r)| *r))
+    with_layers(|l| l.iter().find(|(label, _)| handle(label) == handle_).map(|(_, layer)| layer.page))
 }
 
+/// Where the page is on screen.
 pub fn rect(window: &WebviewWindow) -> Option<Rect> {
-    with_places(|p| p.get(window.label()).copied())
+    with_layers(|l| l.get(window.label()).map(|layer| layer.page))
 }
-
-/// Layer windows on screen (shown), and the ones Wayland has a surface for (mapped once).
-/// A layer window is never unmapped: hidden, it moves off screen. Mapping and unmapping it at
-/// each check left it, after a few, no longer drawn (only a hovered button showed now and then).
-static SHOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
-static MAPPED: Mutex<Vec<String>> = Mutex::new(Vec::new());
-/// Where a hidden layer window waits, out of every screen.
-const AWAY: i32 = -30_000;
 
 pub fn is_shown(window: &WebviewWindow) -> bool {
-    SHOWN.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|l| l == window.label())
-}
-
-fn set_shown(window: &WebviewWindow, shown: bool) {
-    let mut list = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
-    list.retain(|l| l != window.label());
-    if shown {
-        list.push(window.label().to_string());
-    }
-}
-
-/// Shows a layer window, at `at` if given (else where it last was).
-pub fn show(window: &WebviewWindow, at: Option<Rect>) -> Result<(), String> {
-    match at {
-        Some(at) => place(window, at),
-        None => {
-            if let Some(r) = rect(window) {
-                move_to(window, r.left, r.top);
-            }
-        }
-    }
-    set_shown(window, true);
-    let first = {
-        let mut mapped = MAPPED.lock().unwrap_or_else(|e| e.into_inner());
-        let first = !mapped.iter().any(|l| l == window.label());
-        if first {
-            mapped.push(window.label().to_string());
-        }
-        first
-    };
-    if first {
-        window.show().map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
-/// Hides a layer window: off screen, still mapped.
-pub fn hide(window: &WebviewWindow) {
-    set_shown(window, false);
-    let Some(api) = api() else { return };
-    let target = window.clone();
-    on_main(window, move || {
-        let Ok(gtk_window) = target.gtk_window() else { return };
-        let w = gtk_ptr(&gtk_window);
-        // SAFETY: as in make_layer.
-        unsafe {
-            (api.set_margin)(w, EDGE_LEFT, AWAY);
-            (api.set_margin)(w, EDGE_TOP, AWAY);
-        }
-    });
+    with_layers(|l| l.get(window.label()).is_some_and(|layer| layer.shown))
 }
 
 /// Runs `f` on GTK's thread (now, if this is it) and returns its result.
@@ -166,9 +131,11 @@ fn on_main<T: Send + 'static>(window: &WebviewWindow, f: impl FnOnce() -> T + Se
         return Some(f());
     }
     let (send, receive) = mpsc::channel();
-    window.run_on_main_thread(move || {
-        let _ = send.send(f());
-    }).ok()?;
+    window
+        .run_on_main_thread(move || {
+            let _ = send.send(f());
+        })
+        .ok()?;
     receive.recv().ok()
 }
 
@@ -178,10 +145,9 @@ fn gtk_ptr(window: &gtk::ApplicationWindow) -> Win {
 }
 
 /// Turns one of our windows into an overlay layer surface (before it's ever shown). The price
-/// labels (`click_through`) also let every click through to the game.
+/// labels (`click_through`) let every click through to the game.
 pub fn make_layer(window: &WebviewWindow, click_through: bool) -> bool {
     let Some(api) = api() else { return false };
-    let label = window.label().to_string();
     let target = window.clone();
     let done = on_main(window, move || {
         let Ok(gtk_window) = target.gtk_window() else { return false };
@@ -198,75 +164,148 @@ pub fn make_layer(window: &WebviewWindow, click_through: bool) -> bool {
             (api.set_layer)(w, LAYER_OVERLAY);
             (api.set_namespace)(w, namespace.as_ptr());
             (api.set_keyboard_mode)(w, KEYBOARD_NONE);
-            (api.set_anchor)(w, EDGE_LEFT, 1);
-            (api.set_anchor)(w, EDGE_TOP, 1);
+            for edge in [EDGE_LEFT, EDGE_RIGHT, EDGE_TOP, EDGE_BOTTOM] {
+                (api.set_anchor)(w, edge, 1);
+            }
+            // The whole monitor, over the bar too.
+            (api.set_exclusive_zone)(w, -1);
         }
-        if click_through {
-            let empty = gtk::cairo::Region::create();
-            gtk_window.input_shape_combine_region(Some(&empty));
+        // The page in a corner of the layer, at its own size (placed later).
+        if let Some(page) = gtk_window.child() {
+            page.set_halign(gtk::Align::Start);
+            page.set_valign(gtk::Align::Start);
+            page.set_opacity(0.0);
         }
+        set_input(&gtk_window, None);
         true
     })
     .unwrap_or(false);
     if done {
-        with_places(|p| p.insert(label, Rect { left: 0, top: 0, width: 0, height: 0 }));
+        let page = Rect { left: 0, top: 0, width: MIN_SIZE.0, height: MIN_SIZE.1 };
+        with_layers(|l| l.insert(window.label().to_string(), Layer { page, monitor: None, shown: false, mapped: false, click_through }));
     }
     done
 }
 
-/// Places a layer window: its monitor (the one with the point), its corner and its size.
-pub fn place(window: &WebviewWindow, at: Rect) {
+/// The part of the layer that takes the mouse (none: every click goes through).
+fn set_input(gtk_window: &gtk::ApplicationWindow, area: Option<(i32, i32, i32, i32)>) {
+    let region = match area {
+        Some((x, y, w, h)) => gtk::cairo::Region::create_rectangle(&gtk::cairo::RectangleInt::new(x, y, w, h)),
+        None => gtk::cairo::Region::create(),
+    };
+    gtk_window.input_shape_combine_region(Some(&region));
+}
+
+/// Applies a layer's state to its GTK window (on GTK's thread): the monitor it covers, the
+/// page's place and size in it, shown or not, and where it takes the mouse.
+fn apply(window: &WebviewWindow, layer: Layer, monitor_changed: bool) {
     let Some(api) = api() else { return };
-    let (min_w, min_h) = (280, 120);
-    let at = Rect { width: at.width.max(min_w), height: at.height.max(min_h), ..at };
-    let before = with_places(|p| p.insert(window.label().to_string(), at));
-    // The size is only set when it changes (setting it again and again stops WebKit painting).
-    let resize = before.is_none_or(|b| (b.width, b.height) != (at.width, at.height));
     let target = window.clone();
     on_main(window, move || {
         let Ok(gtk_window) = target.gtk_window() else { return };
-        let w = gtk_ptr(&gtk_window);
-        let display = gtk::gdk::Display::default();
-        let monitor = display.as_ref().and_then(|d| d.monitor_at_point(at.left, at.top));
-        let origin = monitor.as_ref().map(|m| m.geometry()).map_or((0, 0), |g| (g.x(), g.y()));
-        // SAFETY: as in make_layer; the monitor pointer is borrowed for the call.
-        unsafe {
-            if let Some(m) = &monitor {
-                (api.set_monitor)(w, m.to_glib_none().0);
+        let origin = layer.monitor.unwrap_or((0, 0));
+        if monitor_changed {
+            let display = gtk::gdk::Display::default();
+            if let Some(monitor) = display.as_ref().and_then(|d| d.monitor_at_point(origin.0, origin.1)) {
+                // SAFETY: as in make_layer; the monitor pointer is borrowed for the call.
+                unsafe { (api.set_monitor)(gtk_ptr(&gtk_window), monitor.to_glib_none().0) };
             }
-            (api.set_margin)(w, EDGE_LEFT, at.left - origin.0);
-            (api.set_margin)(w, EDGE_TOP, at.top - origin.1);
         }
-        // A size request, not only a resize: on a layer surface already on screen, GTK takes a
-        // resize as a hint and doesn't grow the window.
-        if resize {
-            gtk_window.set_size_request(at.width, at.height);
-            gtk_window.resize(at.width, at.height);
+        let (x, y) = (layer.page.left - origin.0, layer.page.top - origin.1);
+        if let Some(page) = gtk_window.child() {
+            page.set_margin_start(x.max(0));
+            page.set_margin_top(y.max(0));
+            page.set_size_request(layer.page.width, layer.page.height);
+            page.set_opacity(if layer.shown { 1.0 } else { 0.0 });
         }
+        // The whole layer drawn again: a page shown again (opacity back to 1) or moved is not
+        // always repainted by itself, and then only a hovered button shows.
         gtk_window.queue_draw();
+        let input = (layer.shown && !layer.click_through).then_some((x.max(0), y.max(0), layer.page.width, layer.page.height));
+        set_input(&gtk_window, input);
+        if !layer.mapped {
+            // show_all, as Tauri's own show: the box and the webview inside are hidden until then.
+            gtk_window.show_all();
+        }
     });
 }
 
-/// Moves a layer window (dragged): only its margins change. Setting its size again at each step
-/// left WebKit no longer painting the page (only what the cursor then hovered showed again).
+/// The monitor with this point (x, y, width, height).
+fn monitor_at(window: &WebviewWindow, x: i32, y: i32) -> Option<(i32, i32, i32, i32)> {
+    on_main(window, move || {
+        let display = gtk::gdk::Display::default()?;
+        let g = display.monitor_at_point(x, y)?.geometry();
+        Some((g.x(), g.y(), g.width(), g.height()))
+    })
+    .flatten()
+}
+
+/// Updates a layer window: `change` edits its state, then it's applied.
+fn update(window: &WebviewWindow, change: impl FnOnce(&mut Layer)) {
+    let Some(mut layer) = with_layers(|l| l.get(window.label()).copied()) else { return };
+    let before = layer;
+    change(&mut layer);
+    layer.page.width = layer.page.width.max(MIN_SIZE.0);
+    layer.page.height = layer.page.height.max(MIN_SIZE.1);
+    // The layer covers the monitor the page is on (it moves only if the page changes monitor),
+    // and the page stays inside it.
+    let centre = (layer.page.left + layer.page.width / 2, layer.page.top + layer.page.height / 2);
+    let bounds = monitor_at(window, centre.0, centre.1);
+    if let Some((mx, my, mw, mh)) = bounds {
+        layer.page.left = layer.page.left.clamp(mx, (mx + mw - layer.page.width).max(mx));
+        layer.page.top = layer.page.top.clamp(my, (my + mh - layer.page.height).max(my));
+    }
+    let monitor = bounds.map(|(x, y, _, _)| (x, y)).or(layer.monitor);
+    let monitor_changed = monitor != before.monitor;
+    layer.monitor = monitor;
+    with_layers(|l| l.insert(window.label().to_string(), Layer { mapped: true, ..layer }));
+    apply(window, layer, monitor_changed);
+}
+
+/// Shows a layer window's page, at `at` if given (else where it last was).
+pub fn show(window: &WebviewWindow, at: Option<Rect>) -> Result<(), String> {
+    update(window, |layer| {
+        if let Some(at) = at {
+            layer.page = at;
+        }
+        layer.shown = true;
+    });
+    Ok(())
+}
+
+/// Hides a layer window's page: the layer stays, empty, and every click goes through it.
+pub fn hide(window: &WebviewWindow) {
+    if is_shown(window) {
+        update(window, |layer| layer.shown = false);
+    }
+}
+
+/// Places a layer window's page: its corner and its size.
+pub fn place(window: &WebviewWindow, at: Rect) {
+    update(window, |layer| layer.page = at);
+}
+
+/// Moves a layer window's page (dragged), its size kept.
 pub fn move_to(window: &WebviewWindow, x: i32, y: i32) {
-    let Some(api) = api() else { return };
-    let Some(r) = rect(window) else { return };
-    let at = Rect { left: x, top: y, ..r };
-    with_places(|p| p.insert(window.label().to_string(), at));
+    update(window, |layer| {
+        layer.page.left = x;
+        layer.page.top = y;
+    });
+}
+
+/// Makes WebKit draw the whole page again: one pixel wider for a moment, then back.
+pub fn nudge(window: &WebviewWindow) {
+    let Some(layer) = with_layers(|l| l.get(window.label()).copied()) else { return };
     let target = window.clone();
     on_main(window, move || {
         let Ok(gtk_window) = target.gtk_window() else { return };
-        let w = gtk_ptr(&gtk_window);
-        let display = gtk::gdk::Display::default();
-        let monitor = display.as_ref().and_then(|d| d.monitor_at_point(at.left, at.top));
-        let origin = monitor.as_ref().map(|m| m.geometry()).map_or((0, 0), |g| (g.x(), g.y()));
-        // SAFETY: as in make_layer.
-        unsafe {
-            (api.set_margin)(w, EDGE_LEFT, at.left - origin.0);
-            (api.set_margin)(w, EDGE_TOP, at.top - origin.1);
+        if let Some(page) = gtk_window.child() {
+            page.set_size_request(layer.page.width + 1, layer.page.height);
+            let page = page.clone();
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
+                page.set_size_request(layer.page.width, layer.page.height);
+            });
         }
-        gtk_window.queue_draw();
     });
 }
 
