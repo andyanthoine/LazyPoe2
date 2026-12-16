@@ -3,5 +3,12 @@
 #![windows_subsystem = "windows"]
 
 fn main() {
+    // Linux with NVIDIA's driver: WebKitGTK's DMA-BUF renderer ends the app with a Wayland
+    // protocol error (71) as soon as a window is shown. Its other renderer works.
+    #[cfg(target_os = "linux")]
+    if std::path::Path::new("/proc/driver/nvidia").exists() && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        // SAFETY: first thing in main, before any other thread exists.
+        unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+    }
     lazy_poe2_lib::run()
 }

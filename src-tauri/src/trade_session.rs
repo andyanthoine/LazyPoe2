@@ -1,16 +1,18 @@
 //! The user's trade-site login (POESESSID), for "Travel to Hideout" from the overlay's price
 //! check, as the trade site's own button does. Opt-in: the user pastes it in Options → Price check.
 //!
-//! - Stored encrypted with Windows (DPAPI, this Windows user only), in its own file, never in
-//!   settings.json, never sent to the frontend (only "set or not"), never written to the logs
-//!   or the diagnostic info.
+//! - Stored encrypted with Windows (DPAPI, this Windows user only) — on Linux, in a file only
+//!   this user can read (mode 600) —, in its own file, never in settings.json, never sent to the
+//!   frontend (only "set or not"), never written to the logs or the diagnostic info.
 //! - Sent only to www.pathofexile.com.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager};
+#[cfg(windows)]
 use windows::Win32::Foundation::{HLOCAL, LocalFree};
+#[cfg(windows)]
 use windows::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData};
 
 /// Loaded once, kept in memory while the app runs.
@@ -20,6 +22,7 @@ fn path(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|dir| dir.join("trade-login.bin"))
 }
 
+#[cfg(windows)]
 fn protect(data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
     let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
     let mut output = CRYPT_INTEGER_BLOB::default();
@@ -35,6 +38,26 @@ fn protect(data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
         let _ = LocalFree(Some(HLOCAL(output.pbData as _)));
         Some(bytes)
     }
+}
+
+/// Linux: no per-user encryption service is sure to be there; the file itself is private (600).
+#[cfg(not(windows))]
+fn protect(data: &[u8], _encrypt: bool) -> Option<Vec<u8>> {
+    Some(data.to_vec())
+}
+
+#[cfg(windows)]
+fn write_private(file: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::write(file, bytes)
+}
+
+#[cfg(unix)]
+fn write_private(file: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(file)?;
+    f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    f.write_all(bytes)
 }
 
 /// The POESESSID, if the user gave one.
@@ -56,7 +79,7 @@ pub(crate) fn store(app: &AppHandle, value: Option<String>) -> Result<(), String
             if let Some(dir) = file.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             }
-            std::fs::write(&file, encrypted).map_err(|e| e.to_string())?;
+            write_private(&file, &encrypted).map_err(|e| e.to_string())?;
         }
         None => {
             let _ = std::fs::remove_file(&file);
@@ -90,7 +113,7 @@ pub fn trade_login_clear(app: AppHandle) -> Result<(), String> {
     store(&app, None)
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::protect;
 
