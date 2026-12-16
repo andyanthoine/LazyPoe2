@@ -278,7 +278,7 @@ pub fn show_overlay_window(window: &WebviewWindow, at: Option<(i32, i32, i32, i3
 pub fn move_window(window: &WebviewWindow, x: i32, y: i32) {
     if let Some(r) = window_bounds(window) {
         if layer::is_layer(window) {
-            layer::place(window, Rect { left: x, top: y, ..r });
+            layer::move_to(window, x, y);
         } else if let Some(handle) = window_handle(window) {
             let _ = lua(&format!("hl.dispatch(hl.dsp.window.move({{ x = {x}, y = {y}, window = {} }})) return 'ok'", selector(handle)));
         }
@@ -487,7 +487,14 @@ pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         hypr::listen(|name, data| match name {
             "custom" => {
-                if let Some(rest) = data.strip_prefix("lazypoe2>>") {
+                // Testing (LAZYPOE2_TEST=1 only): a scripted drag of the overlay, the mouse
+                // button faked in LAZYPOE2.down and the cursor moved with hl.dsp.cursor.move.
+                if data == "lazypoe2>>test>>drag" && std::env::var_os("LAZYPOE2_TEST").is_some() {
+                    use tauri::Manager;
+                    if let Some(w) = app.get_webview_window(&crate::overlay::current_label(&app)) {
+                        let _ = crate::overlay::overlay_drag(app.clone(), w);
+                    }
+                } else if let Some(rest) = data.strip_prefix("lazypoe2>>") {
                     crate::hotkeys::on_hypr_event(&app, rest);
                 }
             }

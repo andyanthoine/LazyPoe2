@@ -158,7 +158,9 @@ pub fn place(window: &WebviewWindow, at: Rect) {
     let Some(api) = api() else { return };
     let (min_w, min_h) = (280, 120);
     let at = Rect { width: at.width.max(min_w), height: at.height.max(min_h), ..at };
-    with_places(|p| p.insert(window.label().to_string(), at));
+    let before = with_places(|p| p.insert(window.label().to_string(), at));
+    // The size is only set when it changes (setting it again and again stops WebKit painting).
+    let resize = before.is_none_or(|b| (b.width, b.height) != (at.width, at.height));
     let target = window.clone();
     on_main(window, move || {
         let Ok(gtk_window) = target.gtk_window() else { return };
@@ -176,8 +178,34 @@ pub fn place(window: &WebviewWindow, at: Rect) {
         }
         // A size request, not only a resize: on a layer surface already on screen, GTK takes a
         // resize as a hint and doesn't grow the window.
-        gtk_window.set_size_request(at.width, at.height);
-        gtk_window.resize(at.width, at.height);
+        if resize {
+            gtk_window.set_size_request(at.width, at.height);
+            gtk_window.resize(at.width, at.height);
+        }
+        gtk_window.queue_draw();
+    });
+}
+
+/// Moves a layer window (dragged): only its margins change. Setting its size again at each step
+/// left WebKit no longer painting the page (only what the cursor then hovered showed again).
+pub fn move_to(window: &WebviewWindow, x: i32, y: i32) {
+    let Some(api) = api() else { return };
+    let Some(r) = rect(window) else { return };
+    let at = Rect { left: x, top: y, ..r };
+    with_places(|p| p.insert(window.label().to_string(), at));
+    let target = window.clone();
+    on_main(window, move || {
+        let Ok(gtk_window) = target.gtk_window() else { return };
+        let w = gtk_ptr(&gtk_window);
+        let display = gtk::gdk::Display::default();
+        let monitor = display.as_ref().and_then(|d| d.monitor_at_point(at.left, at.top));
+        let origin = monitor.as_ref().map(|m| m.geometry()).map_or((0, 0), |g| (g.x(), g.y()));
+        // SAFETY: as in make_layer.
+        unsafe {
+            (api.set_margin)(w, EDGE_LEFT, at.left - origin.0);
+            (api.set_margin)(w, EDGE_TOP, at.top - origin.1);
+        }
+        gtk_window.queue_draw();
     });
 }
 
