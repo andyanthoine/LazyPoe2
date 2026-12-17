@@ -2,7 +2,7 @@
 // Price check in the overlay: the item as rows to tick (defences or DPS, totals, implicits,
 // prefixes, suffixes), each with its lowest value, pre-ticked by tier; then one click opens the
 // search on the official trade site. LazyPoe2 sends no request to the trade site itself.
-import { listingItem, type ListingItem } from "../item/listing-item";
+import type { ListingItem } from "../item/listing-item";
 import { gradeColourOf, hasScores, itemGrades, itemVerdict, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
 import { tiersTooltip } from "../item/tiers-tooltip";
 import { currentModTiers } from "../item/possible-mods";
@@ -26,7 +26,7 @@ import {
   type TradeRow,
 } from "../item/trade";
 import { debugLog } from "../debug";
-import { age, currencyIcon, currencyName, errorText } from "../item/listing";
+import { age, createTradePriceLoader, currencyIcon, currencyName, errorText, type TradeListing } from "../item/listing";
 
 const props = defineProps<{
   item: ParsedItem;
@@ -71,7 +71,10 @@ watch(
   (colours) => emit("frame", colours),
   { immediate: true, deep: true },
 );
-onUnmounted(() => emit("frame", {}));
+onUnmounted(() => {
+  priceLoader.invalidate();
+  emit("frame", {});
+});
 
 const opts = computed<TradeOptions>(() => ({ ...DEFAULT_TRADE_OPTIONS, ...props.options }));
 const found = computed(() => tradeRows(props.item, modData));
@@ -199,112 +202,44 @@ async function search() {
 }
 
 // Prices: the same search, sent from the app (the trade site's public API), cheapest first.
-interface Listing {
-  id: string;
-  amount: number;
-  currency: string;
-  seller: string;
-  /** Full account name ("Name#1234"), for the trade site's seller filter. */
-  account: string;
-  /** Instant Buyout (the trade site's "Travel to Hideout"). */
-  instant: boolean;
-  hideoutToken?: string;
-  indexed: string;
-  ilvl?: number;
-  corrupted?: boolean;
-  /** The listed item, from the same fetch answer. */
-  item?: ListingItem;
-}
-const results = ref<{ id: string; total: number; ids: string[]; fetched: number; listings: Listing[]; query: string } | null>(null);
+const priceLoader = createTradePriceLoader({
+  search: (league, query) => invoke<{ id: string; total: number; result: string[] }>("trade_search", { league, query }),
+  fetch: (searchId, ids) => invoke<any[]>("trade_fetch", { searchId, ids }),
+  onLayout: () => nextTick(() => emit("layout")),
+});
+const { results, loading, error: priceError } = priceLoader;
 /** The user saved their trade-site login: Instant Buyout prices get a Travel to Hideout button. */
 const loggedIn = ref(false);
 invoke<boolean>("trade_login_status").then((v) => (loggedIn.value = v), () => {});
-/** "Name#1234" or "Name": the user's own account, whose listings are left out. */
-const own = computed(() => opts.value.account?.trim().toLowerCase() ?? "");
-const isOwn = (account: string) => {
-  if (!own.value) return false;
-  const a = account.toLowerCase();
-  return own.value.includes("#") ? a === own.value : a.replace(/#\d+$/, "") === own.value;
-};
 const travelled = ref<Record<string, string>>({});
 /** The listings whose item is shown under their row. */
 const opened = ref<Record<string, boolean>>({});
-function toggleItem(l: Listing) {
+function toggleItem(l: TradeListing) {
   opened.value[l.id] = !opened.value[l.id];
   nextTick(() => emit("layout"));
 }
-const loading = ref(false);
-const priceError = ref("");
-/** The ticks changed since the prices were searched. */
-const stale = computed(() => !!results.value && results.value.query !== JSON.stringify(currentQuery()));
+/** The ticks or league changed since the prices were searched. */
+const stale = computed(() => !!results.value && (results.value.query !== JSON.stringify(currentQuery()) || results.value.league !== props.league));
 
-
-async function fetchMore() {
-  const r = results.value;
-  if (!r) return;
-  const next = r.ids.slice(r.fetched, r.fetched + 10);
-  r.fetched += next.length;
-  if (!next.length) return;
-  loading.value = true;
-  try {
-    const raw = await invoke<any[]>("trade_fetch", { searchId: r.id, ids: next });
-    r.listings.push(
-      ...raw.filter((x) => x && !isOwn(x.listing?.account?.name ?? "")).map((x) => ({
-        id: x.id,
-        amount: x.listing?.price?.amount ?? 0,
-        currency: x.listing?.price?.currency ?? "",
-        seller: (x.listing?.account?.name ?? "").replace(/#\d+$/, ""),
-        account: x.listing?.account?.name ?? "",
-        // Instant Buyout listings have no whisper: the trade site offers Travel to Hideout instead.
-        instant: !x.listing?.whisper,
-        // Only with the user's login: the ticket the trade site's Travel to Hideout button sends.
-        hideoutToken: x.listing?.hideout_token,
-        indexed: x.listing?.indexed ?? "",
-        ilvl: x.item?.ilvl,
-        corrupted: x.item?.corrupted,
-        item: listingItem(x.item),
-      })),
-    );
-  } catch (e) {
-    priceError.value = errorText(e);
-  } finally {
-    loading.value = false;
-    nextTick(() => emit("layout"));
-  }
+function searchPrices(clear = false) {
+  const wanted = opts.value.listings === 20 ? 20 : 10;
+  return priceLoader.searchPrices({ league: props.league, query: currentQuery(), wanted, ownAccount: opts.value.account, clear });
 }
 
-async function searchPrices() {
-  if (loading.value) return;
-  const query = currentQuery();
-  loading.value = true;
-  priceError.value = "";
-  try {
-    const r = await invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query });
-    results.value = { id: r.id, total: r.total, ids: r.result ?? [], fetched: 0, listings: [], query: JSON.stringify(query) };
-    loading.value = false;
-    // The listings chosen in the options: 10 a request.
-    const wanted = opts.value.listings === 20 ? 20 : 10;
-    // Your own listings are left out: one more request when they took room (3 at most).
-    for (let i = 0; i < 3 && results.value.listings.length < wanted && results.value.fetched < results.value.ids.length && !priceError.value; i++) {
-      await fetchMore();
-    }
-    results.value.listings.splice(wanted);
-  } catch (e) {
-    priceError.value = errorText(e);
-  } finally {
-    loading.value = false;
-    nextTick(() => emit("layout"));
-  }
-}
-// Each new item: its prices searched once, right away (two requests).
-watch(found, () => {
-  results.value = null;
-  searchPrices();
-}, { immediate: true });
+// Each new item or league: reset old results and search once, right away.
+watch(
+  [found, () => props.league],
+  () => {
+    opened.value = {};
+    travelled.value = {};
+    searchPrices(true);
+  },
+  { immediate: true },
+);
 
 /** The search on the trade site (to see the item, or use its Travel to Hideout button). */
 /** Travel to the seller's hideout, as the trade site's button (one click, one request). */
-async function travel(l: Listing) {
+async function travel(l: TradeListing) {
   if (!loggedIn.value || !l.hideoutToken) {
     priceError.value = t("To travel to hideouts from here, add your pathofexile.com login in Options → Price check.");
     nextTick(() => emit("layout"));
@@ -326,7 +261,7 @@ async function travel(l: Listing) {
  * One listing on the trade site: the trade site can't open a single listing, so the search is
  * opened limited to its seller (their item first, with its Travel to Hideout or whisper button).
  */
-function openListing(l: Listing) {
+function openListing(l: TradeListing) {
   const query = currentQuery() as { query: { filters?: Record<string, any> } };
   const filters = (query.query.filters ??= {});
   filters.trade_filters = { filters: { ...filters.trade_filters?.filters, account: { input: l.account } } };
@@ -435,7 +370,7 @@ function openListing(l: Listing) {
     <p v-if="found.unknown.length" class="unknown">{{ t("Not on the trade site:") }} {{ found.unknown.join(" · ") }}</p>
 
     <footer class="actions">
-      <button class="primary" :disabled="loading" @click="searchPrices">
+      <button class="primary" :disabled="loading" @click="searchPrices()">
         {{ loading ? t("Searching…") : t("Search prices") }} ({{ checkedCount }})
       </button>
       <button :title="t('Search on the trade site (opens your browser)')" @click="search">{{ t("Trade site") }} ↗</button>
