@@ -15,7 +15,7 @@ import HelpPage from "../components/HelpPage.vue";
 import { invoke } from "@tauri-apps/api/core";
 import { dailyUpdateCheck, installUpdate, updateState } from "../updates";
 import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
-import { prices, refreshPrices } from "../prices";
+import { currentLeague, prices, refreshPrices } from "../prices";
 import { marketName } from "../item/market";
 import MarketView from "../components/MarketView.vue";
 import type { ParsedItem } from "../item/parser";
@@ -174,7 +174,7 @@ onUnmounted(() => {
       :item="item"
       :name="market"
       :units="settings?.prices?.units"
-      :league="prices.snapshot?.league ?? 'Standard'"
+      :league="settings?.prices?.league || (!prices.cached && prices.snapshot?.league) || (prices.leagues.length ? currentLeague(prices.leagues) : 'Standard')"
       :sellers="false"
       :options="settings?.trade"
     />

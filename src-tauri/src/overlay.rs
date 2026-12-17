@@ -215,8 +215,14 @@ pub fn hide_for_capture(app: &AppHandle) -> Vec<isize> {
     hidden
 }
 
-pub fn show_after_capture(hidden: &[isize]) {
+/// Puts back the windows `hide_for_capture` hid, except the current overlay when it was closed
+/// meanwhile (Escape, a click in the game): it stays closed.
+pub fn show_after_capture(app: &AppHandle, hidden: &[isize]) {
+    let closed = if is_visible(app) { None } else { overlay_window(app).ok().as_ref().and_then(overlay_hwnd) };
     for &hwnd in hidden {
+        if Some(hwnd) == closed {
+            continue;
+        }
         // SAFETY: handles from `hide_for_capture`; shown again without taking the focus.
         let _ = unsafe { ShowWindow(HWND(hwnd as _), SW_SHOWNOACTIVATE) };
     }

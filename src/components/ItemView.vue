@@ -39,7 +39,7 @@ import {
   type CurrencyOutcome,
   type Grade,
 } from "../item/currency";
-import { priceLabel, prices } from "../prices";
+import { priceLabel, priceSourceLabel } from "../prices";
 import { defaultScope, gradeColourOf, hasScores, itemGrades, itemScore, modTypes, rangeLabel, ruleFor, verdict, withRule, type ItemRules, type RuleMode, type RuleRanges } from "../item/item-rules";
 import TierMarks from "./TierMarks.vue";
 import { debugLog, debugState } from "../debug";
@@ -785,7 +785,7 @@ onUnmounted(() => headObserver.disconnect());
         <img v-if="!p.outcome.materials" :src="iconOf(p.currency.id)" alt="" />
         <span class="currency-name"
           ><strong>{{ p.outcome.materials ? p.outcome.materials.map((m) => gameName(m.name)).join(" / ") : t(gameName(p.currency.name)) }}</strong
-          ><span v-if="priceOf(priceName(p))" class="price" :title="t('Price on poe.ninja ({league})', { league: prices.snapshot?.league ?? '' })">
+          ><span v-if="priceOf(priceName(p))" class="price" :title="priceSourceLabel(t, '', priceName(p))">
             {{ priceOf(priceName(p)) }}</span
           ><br /><span class="effect">{{ t(p.currency.effect) }}</span></span
         >

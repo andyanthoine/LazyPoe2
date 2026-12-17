@@ -44,23 +44,28 @@ struct LabelsEvent {
     labels: Vec<Label>,
     /// The lines' area, for the window to check they're still there; screen pixels.
     watch: Option<Area>,
-    /// The names read, to find them again.
-    names: Vec<String>,
 }
 
 fn hwnd(window: &WebviewWindow) -> Option<HWND> {
     window.hwnd().ok().map(|h| HWND(h.0 as _))
 }
 
+fn can_capture_region(screen_read: bool, game_focused: bool) -> bool {
+    screen_read && game_focused
+}
+
 /// Shows the labels over the game window, the mouse going through them.
 #[tauri::command]
-pub fn show_labels(app: AppHandle, labels: Vec<Label>, watch: Area, names: Vec<String>) -> Result<(), String> {
+pub fn show_labels(app: AppHandle, labels: Vec<Label>, watch: Area) -> Result<(), String> {
+    if !crate::settings::screen_read_enabled(&app) {
+        return Err("Screen read is disabled.".into());
+    }
     let window = app.get_webview_window(LABELS).ok_or("labels window missing")?;
     let game = win::game_client_rect().ok_or("no game window")?;
     window.set_size(PhysicalSize::new(game.width, game.height)).map_err(|e| e.to_string())?;
     window.set_position(PhysicalPosition::new(game.left, game.top)).map_err(|e| e.to_string())?;
     let relative = labels.into_iter().map(|l| Label { x: l.x - game.left, y: l.y - game.top, ..l }).collect();
-    let _ = app.emit_to(LABELS, "labels", LabelsEvent { labels: relative, watch: Some(watch), names });
+    let _ = app.emit_to(LABELS, "labels", LabelsEvent { labels: relative, watch: Some(watch) });
     let hwnd = hwnd(&window).ok_or("no labels window handle")?;
     // SAFETY: a live window handle of this app. Click-through (transparent to the mouse) and
     // never activated: the game keeps the focus and every click.
@@ -84,16 +89,9 @@ pub fn hide_labels(app: AppHandle) {
             // SAFETY: a live window handle of this app.
             let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
         }
-        let _ = app.emit_to(LABELS, "labels", LabelsEvent { labels: Vec::new(), watch: None, names: Vec::new() });
+        let _ = app.emit_to(LABELS, "labels", LabelsEvent { labels: Vec::new(), watch: None });
         crate::debug::line("[labels] hidden");
     }
-}
-
-#[derive(Serialize)]
-pub struct RegionRead {
-    /// The game is in front: when it isn't, nothing is read.
-    focused: bool,
-    lines: Vec<ocr::Line>,
 }
 
 /// Cells across and down of an area's signature.
@@ -105,13 +103,17 @@ const GRID: i32 = 24;
  * Empty while the game isn't in front.
  */
 #[tauri::command]
-pub async fn region_signature(area: Area) -> Result<Vec<u8>, String> {
+pub async fn region_signature(app: AppHandle, area: Area) -> Result<Vec<u8>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        if !win::is_game_focused() {
+        if !can_capture_region(crate::settings::screen_read_enabled(&app), win::is_game_focused()) {
             return Ok(Vec::new());
         }
         let rect = win::Rect { left: area.x, top: area.y, width: area.width, height: area.height };
-        Ok(signature(&ocr::capture(rect)?))
+        let sig = signature(&ocr::capture(rect)?);
+        if !crate::settings::screen_read_enabled(&app) {
+            return Ok(Vec::new());
+        }
+        Ok(sig)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -136,18 +138,15 @@ fn signature(image: &ocr::Image) -> Vec<u8> {
     sums.iter().zip(&counts).map(|(s, c)| if *c > 0 { (s / c) as u8 } else { 0 }).collect()
 }
 
-/// Reads one area of the screen again (the labels' lines), only while the game is in front.
-#[tauri::command]
-pub async fn read_region(area: Area) -> Result<RegionRead, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        if !win::is_game_focused() {
-            return Ok(RegionRead { focused: false, lines: Vec::new() });
-        }
-        let rect = win::Rect { left: area.x, top: area.y, width: area.width, height: area.height };
-        let image = ocr::capture(rect)?;
-        let lines = ocr::read_both(&image, "en", 2, (area.x, area.y))?;
-        Ok(RegionRead { focused: true, lines })
-    })
-    .await
-    .map_err(|e| e.to_string())?
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn region_capture_gate_blocks_disabled_or_unfocused_state() {
+        assert!(can_capture_region(true, true));
+        assert!(!can_capture_region(false, true));
+        assert!(!can_capture_region(true, false));
+        assert!(!can_capture_region(false, false));
+    }
 }

@@ -278,6 +278,7 @@ const FR: Record<string, string> = {
   League: "Ligue",
   "Current league (softcore)": "Ligue en cours (softcore)",
   "Current league: {league}": "Ligue en cours : {league}",
+  "Finding the current league…": "Recherche de la ligue en cours…",
   "Refresh prices now": "Mettre à jour les prix maintenant",
   "Refreshing…": "Mise à jour…",
   "Follows the new league by itself when it starts.": "Passe toute seule à la nouvelle ligue quand elle démarre.",
@@ -285,6 +286,15 @@ const FR: Record<string, string> = {
   "Couldn't get the prices:": "Impossible de récupérer les prix :",
   "Prices of {league}, updated at {time}. Refreshed every hour.": "Prix de {league}, mis à jour à {time}. Rafraîchis toutes les heures.",
   "Price on poe.ninja ({league})": "Prix sur poe.ninja ({league})",
+  "Cached poe.ninja price ({league}, {age})": "Prix poe.ninja en cache ({league}, {age})",
+  "Showing cached prices of {league} ({age}).": "Prix en cache de {league} affichés ({age}).",
+  "Cached prices: {league} ({age})": "Prix en cache : {league} ({age})",
+  "Screen read cancelled: the game was no longer in front, so nothing was captured. Press the key again in the game.":
+    "Lecture d'écran annulée : le jeu n'était plus au premier plan, rien n'a été capturé. Appuyez de nouveau sur la touche dans le jeu.",
+  "<1 min ago": "il y a <1 min",
+  "{n} min ago": "il y a {n} min",
+  "{n} h ago": "il y a {n} h",
+  "{n} d ago": "il y a {n} j",
   "When the overlay is too tall for the game window": "Quand l'overlay est trop haut pour la fenêtre du jeu",
   "Two columns: prefixes and suffixes side by side, to see everything":
     "Deux colonnes : préfixes et suffixes côte à côte, pour tout voir",

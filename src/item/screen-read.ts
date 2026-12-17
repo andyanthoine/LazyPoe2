@@ -3,6 +3,7 @@
  * checked can get (regular and desecrated), with the tier their values fall in. For what can't
  * be copied, like the Well of Souls' options.
  */
+import { ref } from "vue";
 import type { ModFamily, ModTier } from "./possible-mods";
 
 export interface ScreenLine {
@@ -257,4 +258,162 @@ export function unpricedRewards(lines: ScreenLine[], priced: NameMatch[]): Scree
   return lines.filter(
     (line) => !pricedAt.has(`${line.x},${line.y}`) && /^\s*([\dlI]+\s*[x×]\s+[a-z]{3}|(skill|support)\s*[:;]\s*[a-z]{3})/i.test(cleanOcr(line.text)),
   );
+}
+
+export interface LabelItem {
+  x: number;
+  y: number;
+  height: number;
+  text: string;
+  /** A reward without a price: greyed. */
+  muted?: boolean;
+  /** The note while the list is read again by itself: "OCR ON", green dot. */
+  live?: boolean;
+}
+
+export interface WatchArea {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const CHANGED_CELLS_PAGE = 0.04;
+const DISMISS_TICKS = 3;
+
+function sigDiff(a: number[], b: number[]): number {
+  if (a.length !== b.length || !a.length) return 0;
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+  return sum / a.length;
+}
+
+function changedCells(a: number[], b: number[]): number {
+  if (a.length !== b.length || !a.length) return 0;
+  let n = 0;
+  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) >= 10) n++;
+  return n / a.length;
+}
+
+/**
+ * Watches the screen region behind active price labels:
+ * - Respects `screenRead` (closes immediately and ignores in-flight results when disabled).
+ * - With `screenReadFollow` on, triggers `screenReread` on settled page changes or on interval.
+ * - With `screenReadFollow` off, never runs automatic OCR; dismisses labels after a sustained
+ *   visual change of the watched area (e.g. closing the tome/stash).
+ */
+export function createLabelWatcher(deps: {
+  regionSignature: (area: WatchArea) => Promise<number[]>;
+  screenReread: (area: WatchArea) => Promise<unknown>;
+  hideLabels: () => Promise<unknown> | void;
+  onReading?: () => void;
+  now?: () => number;
+}) {
+  const getNow = deps.now ?? Date.now;
+  const labels = ref<LabelItem[]>([]);
+  const away = ref(false);
+  const follow = ref(false);
+
+  let enabled = false;
+  let intervalMs = 2000;
+  let watch: WatchArea | null = null;
+  let misses = 0;
+  let reference: number[] | null = null;
+  let previous: number[] | null = null;
+  let lastReread = 0;
+  let busy = false;
+  let gen = 0;
+
+  function close() {
+    gen++;
+    watch = null;
+    reference = null;
+    previous = null;
+    misses = 0;
+    away.value = false;
+    labels.value = [];
+    deps.hideLabels();
+  }
+
+  function applySettings(s: { screenRead?: boolean; screenReadFollow?: boolean; screenReadInterval?: number } | null) {
+    enabled = s?.screenRead ?? false;
+    follow.value = enabled && (s?.screenReadFollow ?? false);
+    intervalMs = Math.max(0.5, s?.screenReadInterval ?? 2) * 1000;
+    if (!enabled) {
+      if (labels.value.length || watch || busy) close();
+      else gen++;
+      return;
+    }
+    if (!follow.value) {
+      previous = null;
+      misses = 0;
+    }
+  }
+
+  function onLabels(payload: { labels: LabelItem[]; watch: WatchArea | null }): boolean {
+    gen++;
+    previous = null;
+    reference = null;
+    misses = 0;
+    away.value = false;
+    if (!enabled) {
+      labels.value = [];
+      watch = null;
+      if (payload.labels.length) deps.hideLabels();
+      return false;
+    }
+    labels.value = payload.labels;
+    watch = payload.watch;
+    lastReread = getNow();
+    return labels.value.length > 0 && watch !== null;
+  }
+
+  async function tick() {
+    if (!enabled || !watch || !labels.value.length || busy) return;
+    const myGen = gen;
+    const area = watch;
+    busy = true;
+    try {
+      const sig = await deps.regionSignature(area);
+      if (myGen !== gen || !enabled || !labels.value.length) return;
+      away.value = !sig.length;
+      if (!sig.length) return;
+      if (!reference) {
+        reference = sig;
+        return;
+      }
+      if (follow.value) {
+        const moving = previous ? sigDiff(sig, previous) >= 2 : true;
+        previous = sig;
+        const since = getNow() - lastReread;
+        const newPage = !moving && changedCells(sig, reference) >= CHANGED_CELLS_PAGE && since > 700;
+        if (newPage || since > intervalMs) {
+          lastReread = getNow();
+          reference = sig;
+          if (myGen !== gen || !enabled || !follow.value || !labels.value.length) return;
+          const rereadArea: WatchArea = {
+            x: Math.round(area.x - area.width * 0.5),
+            y: Math.round(area.y - area.height * 0.1),
+            width: Math.round(area.width * 1.5),
+            height: Math.round(area.height * 1.4),
+          };
+          deps.onReading?.();
+          await deps.screenReread(rereadArea);
+        }
+        return;
+      }
+      // Conservative dismissal: match page-change sensitivity so old prices never linger beside new items.
+      const gone = changedCells(sig, reference) >= CHANGED_CELLS_PAGE;
+      misses = gone ? misses + 1 : 0;
+      if (misses >= DISMISS_TICKS) close();
+    } catch {
+      if (myGen !== gen) return;
+      misses++;
+      if (misses >= 3) close();
+    } finally {
+      busy = false;
+    }
+  }
+
+  return { labels, away, follow, applySettings, onLabels, tick, close };
 }
