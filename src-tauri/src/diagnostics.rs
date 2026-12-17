@@ -1,13 +1,16 @@
-//! "Copy diagnostic info": a report to paste into a bug report. Version, Windows, the game
+//! "Copy diagnostic info": a report to paste into a bug report. Version, system, the game
 //! window, settings and the end of the log; no donor name or code, nothing personal.
 
 use tauri::AppHandle;
+#[cfg(windows)]
 use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+#[cfg(windows)]
 use windows::core::{HSTRING, w};
 
 use crate::{log, settings, supporter, win};
 
 /// A string value under HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion.
+#[cfg(windows)]
 fn windows_value(name: &str) -> Option<String> {
     let mut buffer = [0u16; 128];
     let mut size = (buffer.len() * 2) as u32;
@@ -30,7 +33,8 @@ fn windows_value(name: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buffer[..len]))
 }
 
-fn windows_version() -> String {
+#[cfg(windows)]
+fn system_version() -> String {
     let product = windows_value("ProductName").unwrap_or_else(|| "Windows".into());
     let display = windows_value("DisplayVersion").unwrap_or_default();
     let build = windows_value("CurrentBuildNumber").unwrap_or_default();
@@ -43,6 +47,19 @@ fn windows_version() -> String {
     format!("{product} {display} (build {build})")
 }
 
+/// The distribution (os-release), the session (Wayland or X11) and the desktop.
+#[cfg(target_os = "linux")]
+fn system_version() -> String {
+    let release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let name = release
+        .lines()
+        .find_map(|l| l.strip_prefix("PRETTY_NAME="))
+        .map(|v| v.trim_matches('"').to_string())
+        .unwrap_or_else(|| "Linux".into());
+    let var = |k: &str| std::env::var(k).unwrap_or_else(|_| "?".into());
+    format!("{name} ({} session, {} desktop)", var("XDG_SESSION_TYPE"), var("XDG_CURRENT_DESKTOP"))
+}
+
 /// Version, system, game window and settings: the head of both reports.
 pub fn summary(app: &AppHandle) -> String {
     let s = settings::current(app);
@@ -53,7 +70,9 @@ pub fn summary(app: &AppHandle) -> String {
     };
     [
         format!("LazyPoe2 {}", app.package_info().version),
-        format!("System: {}", windows_version()),
+        format!("System: {}", system_version()),
+        #[cfg(target_os = "linux")]
+        format!("Linux: {}", win::describe()),
         format!("Game window: {game}"),
         format!(
             "Shortcuts: mod check = {}, stays open = {}, screen read = {}, price check = {}, trade site = {}, compare = {}, keep open = {}, close = {}",
@@ -119,11 +138,7 @@ pub fn summary(app: &AppHandle) -> String {
 }
 
 fn shortcut_code(binding: &settings::Binding) -> String {
-    if binding.is_set() {
-        format!("{} ({}, vk {})", binding.label, binding.code, binding.vk)
-    } else {
-        "none".into()
-    }
+    if binding.is_set() { format!("{} ({}, vk {})", binding.label, binding.code, binding.vk) } else { "none".into() }
 }
 
 #[tauri::command]

@@ -4,7 +4,9 @@
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+#[cfg(windows)]
 use windows::Win32::Foundation::HWND;
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     SetWindowLongPtrW, SetWindowPos, ShowWindow, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
@@ -48,6 +50,7 @@ struct LabelsEvent {
     names: Vec<String>,
 }
 
+#[cfg(windows)]
 fn hwnd(window: &WebviewWindow) -> Option<HWND> {
     window.hwnd().ok().map(|h| HWND(h.0 as _))
 }
@@ -57,13 +60,20 @@ fn hwnd(window: &WebviewWindow) -> Option<HWND> {
 pub fn show_labels(app: AppHandle, labels: Vec<Label>, watch: Area, names: Vec<String>) -> Result<(), String> {
     let window = app.get_webview_window(LABELS).ok_or("labels window missing")?;
     let game = win::game_client_rect().ok_or("no game window")?;
-    window.set_size(PhysicalSize::new(game.width, game.height)).map_err(|e| e.to_string())?;
-    window.set_position(PhysicalPosition::new(game.left, game.top)).map_err(|e| e.to_string())?;
+    place(&window, game)?;
     let relative = labels.into_iter().map(|l| Label { x: l.x - game.left, y: l.y - game.top, ..l }).collect();
     let _ = app.emit_to(LABELS, "labels", LabelsEvent { labels: relative, watch: Some(watch), names });
-    let hwnd = hwnd(&window).ok_or("no labels window handle")?;
-    // SAFETY: a live window handle of this app. Click-through (transparent to the mouse) and
-    // never activated: the game keeps the focus and every click.
+    show_click_through(&window)?;
+    crate::debug::line("[labels] shown");
+    Ok(())
+}
+
+/// Click-through (transparent to the mouse) and never activated: the game keeps the focus and
+/// every click.
+#[cfg(windows)]
+fn show_click_through(window: &WebviewWindow) -> Result<(), String> {
+    let hwnd = hwnd(window).ok_or("no labels window handle")?;
+    // SAFETY: a live window handle of this app.
     unsafe {
         let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let wanted = (WS_EX_NOACTIVATE.0 | WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0) as isize;
@@ -73,17 +83,49 @@ pub fn show_labels(app: AppHandle, labels: Vec<Label>, watch: Area, names: Vec<S
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
-    crate::debug::line("[labels] shown");
     Ok(())
+}
+
+/// Over the game's client area.
+#[cfg(windows)]
+fn place(window: &WebviewWindow, game: win::Rect) -> Result<(), String> {
+    window.set_size(PhysicalSize::new(game.width, game.height)).map_err(|e| e.to_string())?;
+    window.set_position(PhysicalPosition::new(game.left, game.top)).map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "linux")]
+fn place(window: &WebviewWindow, game: win::Rect) -> Result<(), String> {
+    if win::native_wayland() {
+        // KWin's logical pixels: the layer surface goes there when shown.
+        window.set_size(tauri::LogicalSize::new(game.width, game.height)).map_err(|e| e.to_string())?;
+        return win::layer::place(window, game.left, game.top);
+    }
+    window.set_size(PhysicalSize::new(game.width, game.height)).map_err(|e| e.to_string())?;
+    window.set_position(PhysicalPosition::new(game.left, game.top)).map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "linux")]
+fn show_click_through(window: &WebviewWindow) -> Result<(), String> {
+    if win::native_wayland() {
+        win::layer::show(window)?;
+        return window.set_ignore_cursor_events(true).map_err(|e| e.to_string());
+    }
+    let _ = window.set_focusable(false);
+    let _ = window.set_always_on_top(true);
+    window.show().map_err(|e| e.to_string())?;
+    window.set_ignore_cursor_events(true).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn hide_labels(app: AppHandle) {
     if let Some(window) = app.get_webview_window(LABELS) {
+        #[cfg(windows)]
         if let Some(hwnd) = hwnd(&window) {
             // SAFETY: a live window handle of this app.
             let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
         }
+        #[cfg(not(windows))]
+        let _ = window.hide();
         let _ = app.emit_to(LABELS, "labels", LabelsEvent { labels: Vec::new(), watch: None, names: Vec::new() });
         crate::debug::line("[labels] hidden");
     }

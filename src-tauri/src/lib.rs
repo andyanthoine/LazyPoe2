@@ -16,6 +16,12 @@ mod supporter;
 mod trade;
 mod trade_session;
 mod tray;
+mod vk;
+#[cfg(windows)]
+mod win;
+// Linux: the same functions, through X11 or KWin (see linux/mod.rs).
+#[cfg(target_os = "linux")]
+#[path = "linux/mod.rs"]
 mod win;
 
 use serde::Serialize;
@@ -27,8 +33,15 @@ use tauri_plugin_global_shortcut::ShortcutState;
 #[serde(tag = "status", rename_all = "camelCase")]
 enum ItemCopyEvent {
     /// trade: "panel" (price check in the overlay) or "site" (search opened in the browser).
-    Copied { text: String, trade: Option<&'static str>, window: String },
-    Failed { error: String, window: String },
+    Copied {
+        text: String,
+        trade: Option<&'static str>,
+        window: String,
+    },
+    Failed {
+        error: String,
+        window: String,
+    },
 }
 
 /// Mod check: copies the hovered item (one in-game action) and shows the overlay.
@@ -98,7 +111,15 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
         game.left,
         game.top
     ));
-    overlay::set_anchor(app, overlay::Anchor { cursor: win::cursor_pos(), game, sticky, trade: trade == Trade::Panel || trade == Trade::Site });
+    overlay::set_anchor(
+        app,
+        overlay::Anchor {
+            cursor: win::cursor_pos(),
+            game,
+            sticky,
+            trade: trade == Trade::Panel || trade == Trade::Site,
+        },
+    );
 
     // The copy shortcuts' own keys (the D of Ctrl + D, the V of Alt + V): released before the
     // copy, as Exiled Exchange 2 does, so the game never gets them (D may move the character).
@@ -213,7 +234,7 @@ fn screen_read(app: &AppHandle) {
         if !hidden.is_empty() {
             std::thread::sleep(std::time::Duration::from_millis(60));
         }
-        let image = ocr::capture(game);
+        let image = ocr::capture_fresh(game);
         overlay::show_after_capture(&hidden);
         // Small game text reads better enlarged: twice up to 1600 px high.
         let scale = if game.height <= 1600 { 2 } else { 1 };
@@ -238,6 +259,9 @@ fn screen_read(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Linux: X11 or KDE (native Wayland) mode, chosen before GTK starts.
+    #[cfg(target_os = "linux")]
+    win::prepare();
     tauri::Builder::default()
         // Must be the first plugin: a second launch just shows the running copy's window.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main_window(app)))
@@ -313,12 +337,21 @@ pub fn run() {
             // Loaded here unless a window already asked for them (see SettingsState).
             settings::current(&handle);
             hotkeys::start_mouse_hook(handle.clone());
+            #[cfg(target_os = "linux")]
+            win::start(&handle);
             hot_corner::start(handle.clone());
             let watch = handle.clone();
             std::thread::spawn(move || hotkeys::watch_show_window_key(watch));
             std::thread::spawn(move || hotkeys::sync_keyboard_shortcuts(handle));
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, event| {
+            if let tauri::RunEvent::Exit = event {
+                // KDE mode: the KWin scripts and shortcuts go with the app.
+                #[cfg(target_os = "linux")]
+                win::stop();
+            }
+        });
 }
