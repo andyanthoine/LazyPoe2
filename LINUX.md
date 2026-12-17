@@ -66,8 +66,8 @@ clipboard read once per key press, no game memory, no network traffic.
 - The screen read (tesseract) is less tested than Windows' OCR.
 - Some texts in the app still say "Windows" (Start with Windows, Windows OCR…).
 - Updates: there are no Linux builds in the releases, so the update check finds none.
-- NVIDIA: the app turns off WebKitGTK's DMA-BUF renderer itself (it ends the app with
-  "Error 71 (Protocol error) dispatching to Wayland display").
+- NVIDIA: the app keeps WebKitGTK's DMA-BUF renderer off the GPU buffers itself (they end the
+  app with "Error 71 (Protocol error) dispatching to Wayland display"): see Overlay drawing.
 
 ## Overlay drawing
 
