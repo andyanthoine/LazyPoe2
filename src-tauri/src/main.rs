@@ -10,13 +10,8 @@ fn main() {
         // SAFETY: first thing in main, before any other thread exists.
         unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
     }
-    // Linux: WebKit's accelerated compositing loses the overlay's picture when its layer surface
-    // is reconfigured (pinned, moved…) and then only repaints what changes (a hovered button):
-    // an invisible overlay that still takes the clicks. Drawn by GTK, the page is painted whole.
-    #[cfg(target_os = "linux")]
-    if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() {
-        // SAFETY: as above.
-        unsafe { std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1") };
-    }
+    // Not WEBKIT_DISABLE_COMPOSITING_MODE: without compositing, a page that changes size (each
+    // item checked) is only repainted where it changes, and the overlay turns invisible but for a
+    // few icons or a hovered button.
     lazy_poe2_lib::run()
 }

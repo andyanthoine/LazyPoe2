@@ -69,27 +69,20 @@ clipboard read once per key press, no game memory, no network traffic.
 - NVIDIA: the app turns off WebKitGTK's DMA-BUF renderer itself (it ends the app with
   "Error 71 (Protocol error) dispatching to Wayland display").
 
-## Open bug: the overlay stops being drawn (work in progress)
+## Overlay drawing
 
-In play (fullscreen game, NVIDIA, Hyprland), the overlay works for a while, then turns
-invisible: only a button under the cursor shows now and then, it still takes clicks, and
-Alt + V doesn't bring it back. Dragging it brings this on sooner.
+Each overlay window is one transparent layer surface over the game's monitor, mapped once and
+never moved, resized or unmapped: the page moves inside it (GTK margins), and only the page
+takes the mouse (input region). Moving or remapping the surface itself left WebKit not drawing
+the page after a while.
 
-Tried so far, none enough in play:
-
-- WebKitGTK's DMA-BUF renderer off (needed anyway on NVIDIA: protocol error 71) and its
-  accelerated compositing off (`WEBKIT_DISABLE_COMPOSITING_MODE`), set in `main.rs`.
-- The overlay as a layer surface mapped once: hidden off screen instead of unmapped.
-- Now (commit 2e6d007): one layer over the game's monitor, never moved or remapped; the page
-  moves inside it (GTK margins), input region = the page, full redraw on each change.
-
-Scripted tests (below) pass, but the user still sees it in play, so the scripts miss what
-triggers it. Next to look at: GTK/WebKit frame scheduling for a layer over a fullscreen game
-(frame callbacks), the web process' page visibility, and whether real mouse input (not the
-scripted cursor moves) is the trigger. A recording of the screen while it happens helped.
+WebKit's accelerated compositing stays on. Without it (`WEBKIT_DISABLE_COMPOSITING_MODE=1`), a
+page that changes size, as it does for nearly every item checked, is only repainted where its
+content changes: the overlay shows a few icons or a hovered button and is otherwise invisible.
 
 Test hooks (only with `LAZYPOE2_TEST=<file>` set): Hyprland custom events
 `lazypoe2>>test>>drag|pin|resize|nudge|where` (`where` writes the page's rectangle to the file).
+Check items of different sizes: one item over and over never shows the bug above.
 
 ## Troubleshooting
 
