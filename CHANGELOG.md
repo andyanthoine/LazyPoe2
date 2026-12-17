@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.3.23
+
+- Reforging: the upgrading materials renamed by patch 1.0.0c (Sanguar Resin, Thread and Oil, formerly Crimson Copper, Leather and Silver), with their icons and exchange ids.
+
+## 0.3.22
+
+- Item types left out: the game's singular type name matches too (Coin for Coins), so coins left out of the price check are no longer scored or dimmed.
+
+## 0.3.21
+
+- My gear: two weapon sets (main hand and off hand each); one "This is my gear…" button choosing the slot (weapons, rings); weapons saved under their type moved at load.
+- My saved gear (options): only the weapon set in use counts (swap button) or both sets; compare only with the set in use.
+- Mod data: Prospero's Coins (bases and modifiers).
+- Item types left out: Coins (Prospero's Coin), left out of both by default.
+- Overlay: the "possible mods are hidden" line opens the options searched for that setting.
+- Main window: an item copied in game no longer closes the options; unpinned when closed.
+
+## 0.3.20
+
+- My saved gear (options): each item's gear score in its verdict's colour, the total and the average; uniques counted as not scored.
+- Item types left out (Options → Item check): per type, of the gear score and of the price check's scores and colours; uniques, charms, life and mana flasks left out of both by default.
+- Gear score options: an endgame warning (while levelling nearly everything shows as bad gear).
+- My gear: two slots for one-handed weapons (dual wielding); the saved item itself shows "Saved as my gear" without Compare or Replace.
+- Tooltips: when one fits neither under nor above the hovered line, columns and smaller text on the roomier side instead of covering the line.
+
+## 0.3.19
+
+- Gear score: every tier worth points (100 for T1, 10 less per tier; per modifier or per tier in Options → Item check, 0 to ignore), summed with a verdict (Bad / Good / Awesome gear: name, colour, score range, listing look each); on by default.
+- Price check: each listing scored and coloured by its verdict (highlighted, normal or dimmed); per-line points in the opened listing; the item's own score and verdict; every tier listed on hover.
+- Overlay title bar or border in the verdict's colour or the most frequent tier mark's (Options → Item check).
+- Compare with my gear: "This is my gear" saves the copied item by slot (three rings), by hand only (GGG's rules); a Compare view side by side; the list in the options, each removable; an optional Compare shortcut (not set).
+- Uniques list their own modifiers; Default points and Clear all, with a confirmation; verdicts on the old scale reset at load.
+
 ## 0.3.18
 
 - About: the author's in-game name (CIDGENO#0748) with a copy button.

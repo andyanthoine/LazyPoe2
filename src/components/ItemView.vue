@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
-import { modData } from "../mod-data";
+import { computed, onUnmounted, ref, watch } from "vue";
+import { modData, readItem } from "../mod-data";
+import { tradeRows } from "../item/trade";
 import { gameName, itemModText, language, t } from "../i18n";
 import type { ItemSection } from "../settings";
 import { chaosChances, familyChances, familyKey, formatChance, mergeChances, tierShares, type Chances } from "../item/chances";
 import { affixSlots, canBeRare, isSimpleCopy, type ParsedItem } from "../item/parser";
 import { weaponDps } from "../item/weapon";
-import { TOOLTIP_DIM, TOOLTIP_HIGHLIGHT } from "../tooltip";
+import { TOOLTIP_HIGHLIGHT } from "../tooltip";
+import { gearSlotsFor, inactiveSlot, slotTitle } from "../item/gear-slots";
+import { tiersTooltip as sharedTiersTooltip } from "../item/tiers-tooltip";
 import {
   baseTiers,
   corruptionFamilies,
@@ -37,7 +40,7 @@ import {
   type Grade,
 } from "../item/currency";
 import { priceLabel, prices } from "../prices";
-import { defaultScope, itemGrades, modTypes, rangeLabel, ruleFor, withRule, type ItemRules, type RuleMode, type RuleRanges } from "../item/item-rules";
+import { defaultScope, gradeColourOf, hasScores, itemGrades, itemScore, modTypes, rangeLabel, ruleFor, verdict, withRule, type ItemRules, type RuleMode, type RuleRanges } from "../item/item-rules";
 import TierMarks from "./TierMarks.vue";
 import { debugLog, debugState } from "../debug";
 
@@ -57,11 +60,114 @@ const props = withDefaults(
     priceUnits?: string[];
     /** Item check: the build profile's tier rules (undefined: the item check is off). */
     rules?: ItemRules;
+    /** Gear score verdicts (undefined: the score isn't shown). */
+    scoreLevels?: { min: number | null; max?: number | null; label: string; color?: string }[];
+    /** The user's own gear, saved by hand (slot → item text), to compare with. */
+    myGear?: Record<string, string>;
+    /** Weapon sets: only the set in use is compared with ("swap"), or both. */
+    weaponSets?: "swap" | "both";
+    activeSet?: 1 | 2;
+    /** This item's copied text, to save it as the user's gear. */
+    itemText?: string;
+    /** "This is my gear" and "Compare" buttons shown. */
+    compare?: boolean;
+    /** Opened by the compare shortcut: the comparison is shown at once. */
+    compareNow?: boolean;
   }>(),
   { columns: 1, currencyBar: false, defaultCurrencies: () => BASIC_CURRENCIES, hidden: () => [], showChances: false },
 );
 /** Emitted when the content height may change (another currency picked). */
-const emit = defineEmits<{ layout: []; rules: [rules: ItemRules] }>();
+const emit = defineEmits<{
+  layout: [];
+  /** Opens the options searched for this text (a hidden part's setting). */
+  openOption: [search: string];
+  rules: [rules: ItemRules];
+  saveGear: [slot: string, text: string | null];
+  /** The item's colours for the overlay's title bar or border: its most frequent tier mark, its verdict. */
+  frame: [colours: { grade?: string; score?: string }];
+}>();
+
+// Gear score: the sum of the modifiers' points by the profile's rules, with its verdict.
+const score = computed(() => {
+  if (!props.scoreLevels || !hasScores(props.rules)) return undefined;
+  const result = itemScore(props.item, modData, props.rules);
+  // No modifier with a known tier (a plain copy, a normal item): nothing to score.
+  return result.parts.some((p) => p !== undefined) ? result : undefined;
+});
+const scoreVerdict = computed(() => (score.value && props.scoreLevels ? verdict(score.value.total, props.scoreLevels) : undefined));
+
+// My gear: saved by hand from a copy in game (never read from the game: GGG's rules), one per
+// slot (three rings: the Ritualist's third ring), and compared with the item shown.
+// Weapons: two weapon sets (swapped in game), a main hand and an off hand each.
+const gearSlots = computed(() => (!props.compare || !possible.value || props.item.rarity === "Currency" ? [] : gearSlotsFor(props.item.itemClass)));
+/** The slot choice of "This is my gear…", open when the item has several slots. */
+const picking = ref(false);
+watch(() => props.item, () => (picking.value = false));
+function saveIn(slot: string) {
+  picking.value = false;
+  emit("saveGear", slot, props.itemText!);
+}
+/** The name of the item saved in a slot, to say what saving there replaces. */
+const savedName = (slot: string) => {
+  const text = props.myGear?.[slot];
+  const item = text ? readItem(text) : null;
+  return item ? item.name || item.baseType : "";
+};
+/** The same item text (line ends and spaces aside). */
+const sameText = (a?: string, b?: string) => !!a && !!b && a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
+/** The slot this very item is saved in, if any: no Compare or Replace for it then. */
+const savedHere = computed(() => gearSlots.value.find((s) => sameText(props.myGear?.[s], props.itemText)));
+const comparing = ref<string | null>(null);
+const mine = computed(() => {
+  const text = comparing.value ? props.myGear?.[comparing.value] : undefined;
+  return text ? readItem(text) : null;
+});
+const mineScore = computed(() => (mine.value && score.value && props.rules ? itemScore(mine.value, modData, props.rules) : undefined));
+/** Weapon, defence and total values of both items, side by side (the price check's rows). */
+const compareRows = computed(() => {
+  if (!mine.value) return [];
+  const pick = (item: ParsedItem) =>
+    tradeRows(item, modData).rows.filter((r) => r.group === "weapon" || r.group === "defence" || r.group === "total");
+  const here = pick(props.item);
+  const theirs = pick(mine.value);
+  const ids = [...new Set([...here, ...theirs].map((r) => r.target.id))];
+  return ids.map((id) => {
+    const a = here.find((r) => r.target.id === id);
+    const b = theirs.find((r) => r.target.id === id);
+    const v = a?.value ?? 0;
+    const w = b?.value ?? 0;
+    return { id, label: (a ?? b)!.label, here: v, mine: w, diff: Math.round((v - w) * 10) / 10 };
+  });
+});
+/** The compare shortcut: the first saved slot's comparison, or the notice that none is saved. */
+const noGearSaved = ref(false);
+watch(
+  () => [props.item, props.compareNow] as const,
+  ([, now]) => {
+    comparing.value = null;
+    noGearSaved.value = false;
+    if (!now || !gearSlots.value.length) return;
+    const saved = gearSlots.value.find((s) => props.myGear?.[s] && s !== savedHere.value && !inactiveSlot(s, props.weaponSets, props.activeSet));
+    if (saved) comparing.value = saved;
+    else noGearSaved.value = true;
+  },
+  { immediate: true },
+);
+/** "Ring 1", or the item type as shown ("Gants"). */
+const slotLabel = (slot: string) => {
+  const title = slotTitle(slot);
+  if (title.params || /^Ring \d$/.test(slot)) return t(title.key, title.params);
+  return props.item.itemClassLabel ?? slot;
+};
+/** The notice shows until a piece of gear is saved for this item type, and in the comparison. */
+const anySaved = computed(() => gearSlots.value.some((s) => props.myGear?.[s]));
+function toggleCompare(slot: string) {
+  comparing.value = comparing.value === slot ? null : slot;
+  emit("layout");
+}
+const MANUAL =
+  "Your gear is saved by hand: copy your own item in game, then click \"This is my gear\". LazyPoe2 never reads what your character wears: doing it automatically would break GGG's rules.";
+const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `${n}` : "=");
 
 // Item check: each modifier coloured by the profile's rule on its family; its tier, a button
 // that opens the rule's editor under it.
@@ -69,6 +175,8 @@ const types = computed(() => (props.rules ? modTypes(props.item, data) : []));
 const modGrades = computed(() => (props.rules ? itemGrades(props.item, data, props.rules) : []));
 const gradeCount = (g: string) => modGrades.value.filter((x) => x === g).length;
 const hasGrades = computed(() => modGrades.value.some(Boolean));
+/** The most frequent tier mark's colour (a tie goes to the worse mark). */
+const gradeColour = computed(() => gradeColourOf(modGrades.value));
 /** The modifier whose rule is being edited (its index), and where the rule goes ("" = every item). */
 const editing = ref<number | null>(null);
 const editScope = ref("");
@@ -313,6 +421,10 @@ const withTiers = (kind: "prefix" | "suffix") =>
     .map((mod, i) => ({ mod, index: i, tiers: modTiers.value[i], removedBy: removable.value.get(i), fracture: fracturable.value.get(i) }))
     .filter(({ mod }) => mod.kind === kind);
 
+/** A unique's implicit and unique modifiers (shown in place of the empty prefixes and suffixes). */
+const uniqueMods = computed(() =>
+  props.item.rarity === "Unique" ? props.item.mods.filter((m) => m.kind === "implicit" || m.kind === "unique") : [],
+);
 const groups = computed(() => [
   {
     label: "Prefixes",
@@ -507,20 +619,7 @@ const defenceType = computed(() => {
 });
 
 /** Hover text listing every tier of a mod family. */
-function tiersTooltip(tiers: ModTier[] | undefined, currentTier?: number): string {
-  if (!tiers?.length) return "";
-  const itemLevel = props.item.itemLevel ?? 100;
-  const lines = tiers.map((tier) => {
-    const marks = [
-      tier.tier === currentTier ? t("◀ this item") : "",
-      tier.level > itemLevel ? t("(needs item level {level})", { level: tier.level }) : "",
-    ].filter(Boolean);
-    const name = props.item.language === "fr" ? "" : `  ${tier.name}`;
-    const line = `T${tier.tier}${name}  (ilvl ${tier.level}):  ${modText(tier.text).replace(/\n/g, " / ")}  ${marks.join(" ")}`.trimEnd();
-    return tier.tier === currentTier ? TOOLTIP_HIGHLIGHT + line : tier.level > itemLevel ? TOOLTIP_DIM + line : line;
-  });
-  return [t("All tiers (this item: level {level})", { level: itemLevel }), ...lines].join("\n");
-}
+const tiersTooltip = (tiers: ModTier[] | undefined, currentTier?: number) => sharedTiersTooltip(props.item, tiers, currentTier);
 
 function formatBaseProps(p: BaseProps): string {
   const parts: string[] = [];
@@ -556,13 +655,31 @@ const formatDps = (n: number) => (n >= 10 ? Math.round(n).toString() : n.toFixed
 const dpsTitle = computed(() =>
   t("Damage per second of the weapon alone, from the damage and attack speed shown in game (quality and the weapon's own mods included)."),
 );
+
+// The item's colours for the overlay's title bar or border (after everything they read).
+watch(
+  () => ({ grade: gradeColour.value, score: score.value ? scoreVerdict.value?.color : undefined }),
+  (colours) => emit("frame", colours),
+  { immediate: true, deep: true },
+);
+onUnmounted(() => emit("frame", {}));
+
+// The name's height: a coloured title bar keeps the currency bar under it (OverlayView's CSS).
+const head = ref<HTMLElement>();
+const headHeight = ref(0);
+const headObserver = new ResizeObserver(([e]) => (headHeight.value = Math.round(e.target.getBoundingClientRect().height)));
+watch(head, (el, old) => {
+  if (old) headObserver.unobserve(old);
+  if (el) headObserver.observe(el);
+});
+onUnmounted(() => headObserver.disconnect());
 </script>
 
 <template>
-  <div class="layout">
+  <div class="layout" :style="{ '--head-h': `${headHeight}px` }">
   <section class="item">
     <!-- Name and base: kept at the top while the overlay scrolls. -->
-    <header class="item-head">
+    <header ref="head" class="item-head">
       <h2 v-if="item.name">{{ item.name }}</h2>
       <h2 class="base" :class="{ hint: baseTooltip }" :title="baseTooltip">
         {{ item.baseLabel ?? (item.rarity === "Magic" ? item.baseType : baseLabel(baseName)) }}
@@ -584,6 +701,61 @@ const dpsTitle = computed(() =>
       <span v-if="gradeCount('fair')" class="g-fair">⚠ {{ t(gradeCount("fair") === 1 ? "1 fair" : "{n} fair", { n: gradeCount("fair") }) }}</span>
       <span v-if="gradeCount('low')" class="g-low">⛔ {{ t(gradeCount("low") === 1 ? "1 low tier" : "{n} low tiers", { n: gradeCount("low") }) }}</span>
     </p>
+    <p v-if="score" class="gear-score" :style="{ color: scoreVerdict?.color ?? '#a59d8a' }">
+      <b>{{ t("Gear score") }} {{ score.total }}</b><template v-if="scoreVerdict"> · {{ t(scoreVerdict.label) }}</template>
+    </p>
+    <div v-if="gearSlots.length && itemText" class="my-gear">
+      <span v-if="savedHere" class="saved-here">✓ {{ t("Saved as my gear ({slot})", { slot: slotLabel(savedHere) }) }}</span>
+      <template v-for="slot in gearSlots" :key="slot">
+        <button
+          v-if="slot !== savedHere && myGear?.[slot] && !inactiveSlot(slot, weaponSets, activeSet)"
+          :class="{ on: comparing === slot }"
+          :title="t('Compare this item with the one you saved as yours.')"
+          @click="toggleCompare(slot)"
+        >
+          ⇄ {{ t("Compare with my gear ({slot})", { slot: slotLabel(slot) }) }}
+        </button>
+      </template>
+      <template v-if="!savedHere">
+        <!-- One slot: saved at once. Several (rings, weapon sets): the slot is chosen first. -->
+        <button
+          v-if="gearSlots.length === 1"
+          :title="t('Save this item as the one you wear in this slot, to compare others with it.') + '\n' + t(MANUAL)"
+          @click="saveIn(gearSlots[0])"
+        >
+          {{ t(myGear?.[gearSlots[0]] ? "Replace my gear ({slot})" : "This is my gear ({slot})", { slot: slotLabel(gearSlots[0]) }) }}
+        </button>
+        <button v-else :class="{ on: picking }" :title="t('Save this item as the one you wear in a slot, to compare others with it.') + '\n' + t(MANUAL)" @click="picking = !picking">
+          {{ t("This is my gear…") }}
+        </button>
+      </template>
+      <div v-if="picking && !savedHere" class="slot-pick">
+        <span class="label">{{ t("Where do you wear it?") }}</span>
+        <button v-for="slot in gearSlots" :key="slot" @click="saveIn(slot)">
+          {{ slotLabel(slot) }}<span v-if="myGear?.[slot]" class="replaces"> · {{ t("replaces {name}", { name: savedName(slot) }) }}</span>
+        </button>
+      </div>
+      <span v-if="noGearSaved" class="no-gear">{{ t("No gear saved for this slot yet: copy your own item in game, then click \"This is my gear\".") }}</span>
+      <span v-if="!anySaved && !noGearSaved" class="manual">{{ t(MANUAL) }}</span>
+    </div>
+    <div v-if="comparing && mine" class="compare">
+      <p class="compare-head">
+        <span>{{ t("This item") }}</span>
+        <span>{{ t("Mine: {name}", { name: mine.name || mine.baseType }) }}</span>
+      </p>
+      <p v-if="score && mineScore" class="compare-row score-row">
+        <span class="label">{{ t("Gear score") }}</span>
+        <b>{{ score.total }}</b><b>{{ mineScore.total }}</b>
+        <span class="diff" :class="{ up: score.total > mineScore.total, down: score.total < mineScore.total }">{{ signed(Math.round((score.total - mineScore.total) * 10) / 10) }}</span>
+      </p>
+      <p v-for="r in compareRows" :key="r.id" class="compare-row">
+        <span class="label">{{ r.label }}</span>
+        <span>{{ r.here }}</span><span>{{ r.mine }}</span>
+        <span class="diff" :class="{ up: r.diff > 0, down: r.diff < 0 }">{{ signed(r.diff) }}</span>
+      </p>
+      <p v-if="!compareRows.length && !mineScore" class="effect">{{ t("Nothing to compare on these two items.") }}</p>
+      <p class="manual">{{ t(MANUAL) }}</p>
+    </div>
     <p v-if="dps && !hidden.includes('dps')" class="dps" :title="dpsTitle">
       <span class="dps-total">{{ t("DPS") }} {{ formatDps(dps.total) }}</span>
       <span v-if="dps.physical"> · {{ t("Physical") }} <b class="phys">{{ formatDps(dps.physical) }}</b></span>
@@ -655,7 +827,16 @@ const dpsTitle = computed(() =>
       <p v-if="!p.outcome.error && p.outcome.info" class="info">{{ t(p.outcome.info) }}</p>
     </div>
 
-    <div class="groups" :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }">
+    <!-- A unique has no prefixes or suffixes to craft: its own modifiers instead. -->
+    <div v-if="uniqueMods.length" class="group unique-mods">
+      <h3>{{ t("Unique modifiers") }}</h3>
+      <ul class="current">
+        <li v-for="(mod, i) in uniqueMods" :key="i" :class="{ implicit: mod.kind === 'implicit' }">
+          <span class="mod-lines"><span v-for="line in mod.lines" :key="line">{{ line.replace(/\s+[—-]\s+(Unscalable Value|Valeur non modifiable)$/i, "") }}</span></span>
+        </li>
+      </ul>
+    </div>
+    <div v-else class="groups" :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }">
     <div v-for="group in groups" :key="group.label" class="group">
       <h3>
         {{ t(group.label) }} {{ group.slot.used }}/{{ group.slot.max }}
@@ -694,6 +875,7 @@ const dpsTitle = computed(() =>
               >{{ line }}<span v-if="j === 0 && isFractured(mod)" class="fractured-badge">◈ {{ t("Fractured") }}</span></span
             ></span
           >
+          <span v-if="score?.parts[index] != null" class="pts" :title="t('Gear score points of this tier')">{{ t("{n} pts", { n: score.parts[index]! }) }}</span>
         </li>
         <li v-if="rules && editing === index" class="rule-edit">
           <select v-model="editScope" :title="scopeTitle">
@@ -770,7 +952,9 @@ const dpsTitle = computed(() =>
       </ul>
     </template>
     <p v-if="possible && !showPossibleMods" class="source">
-      {{ t("The possible mods are hidden in the overlay (⚙ Options → Overlay).") }}
+      <button class="link" :title="t('Open the setting')" @click="emit('openOption', t('Possible mods (Can roll…)'))">
+        {{ t("The possible mods are hidden in the overlay (⚙ Options → Overlay).") }}
+      </button>
     </p>
     <p v-if="possible && !hidden.includes('source')" class="source">
       {{ t("Values shown: best tier this item level ({level}) can roll. Hover a line to see every tier.", { level: item.itemLevel ?? "?" }) }}
@@ -808,14 +992,15 @@ const dpsTitle = computed(() =>
 .currency.unusable img { filter: grayscale(1); opacity: 0.4; }
 .currency.active { border-color: #2fd6a6; background: #10302a; }
 .currency-info { margin: 0.3em 0 0.2em; padding: 0.35em 0.5em; border: 1px solid #3a342a; border-radius: 4px; background: rgba(255, 255, 255, 0.02); }
-.currency-head { display: flex; align-items: center; gap: 0.5em; }
+.currency-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; }
 .currency-head img { width: 2em; height: 2em; }
 .currency-info p { margin: 0.25em 0 0; }
 .effect { color: #a59d8a; font-size: 0.85em; }
 .currency-name strong { white-space: nowrap; margin-right: 0.5em; }
 .price { display: inline-block; color: #e0c36a; font-size: 0.9em; white-space: nowrap; }
-.currency-name { flex: 1; min-width: 0; }
-.grades { display: flex; gap: 0.3em; flex: none; }
+/* The name and effect keep a readable width; the grade buttons go under them when short of room. */
+.currency-name { flex: 1 1 14em; min-width: 0; }
+.grades { display: flex; flex-wrap: wrap; gap: 0.3em; flex: 0 1 auto; }
 .by { display: flex; gap: 0.1em; flex: none; padding-top: 0.05em; }
 .by img { width: 1.15em; height: 1.15em; }
 .none-applies { margin: 0.4em 0 0; color: #a59d8a; }
@@ -832,6 +1017,36 @@ const dpsTitle = computed(() =>
 }
 .grades button.active { color: #2fd6a6; border-color: #2fd6a6; background: #10302a; }
 .lvl { color: #7d725d; margin-left: 0.3em; }
+.unique-mods li { list-style: none; }
+.unique-mods li:not(.implicit) .mod-lines { color: #c9a26a; }
+.unique-mods .mod-lines { display: flex; flex-direction: column; }
+.gear-score { margin: 0.2rem 0; font-size: 0.95em; }
+.gear-score.none { color: #7d725d; font-size: 0.8em; }
+/* A modifier's gear score points: a badge at the far right, apart from its stats. */
+.current li:has(.pts) { width: 100%; }
+.pts {
+  margin-left: auto; padding-left: 1em; flex: none; align-self: flex-start;
+  color: #8fc8e8; font-size: 0.75em; font-weight: 600; white-space: nowrap;
+}
+.pts::before { content: "◆ "; color: #2f6a8a; }
+.my-gear { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em; margin: 0.25rem 0; }
+.my-gear button {
+  font: inherit; font-size: 0.8em; padding: 0.1em 0.5em; cursor: pointer;
+  color: #c9c2ad; background: #1e1a15; border: 1px solid #4a4234; border-radius: 4px;
+}
+.my-gear button.on { color: #8fc8e8; border-color: #2f6a8a; }
+.my-gear .no-gear { flex-basis: 100%; color: #f0a65a; font-size: 0.85em; }
+.compare .manual { color: #7d725d; font-size: 0.75em; margin-top: 0.3em; }
+.my-gear .manual { flex-basis: 100%; color: #7d725d; font-size: 0.75em; }
+.compare { margin: 0.3rem 0; padding: 0.35em 0.5em; border: 1px solid #2a3a44; border-radius: 4px; font-size: 0.9em; }
+.compare p { margin: 0.1em 0; }
+.compare-head, .compare-row { display: grid; grid-template-columns: 1fr 4.5em 4.5em 4em; gap: 0.4em; align-items: baseline; }
+.compare-head { grid-template-columns: 1fr 1fr; color: #a59d8a; font-size: 0.85em; }
+.compare-row span:not(.label), .compare-row b { text-align: right; }
+.compare .label { color: #c9c2ad; }
+.compare .diff { color: #a59d8a; }
+.compare .diff.up { color: #8fd6a8; }
+.compare .diff.down { color: #ff8a8a; }
 .grades button.active .lvl { color: #2fd6a6; }
 h2 { margin: 0; color: #f0d98a; font-size: 1.05em; line-height: 1.25; }
 h2.base { color: #e8e2d0; }
@@ -912,4 +1127,10 @@ li { display: flex; width: fit-content; max-width: 100%; gap: 0.4em; margin-bott
 .bone img { width: 1.4em; height: 1.4em; vertical-align: middle; }
 .essence-icon { width: 1.2em; height: 1.2em; flex: none; }
 .essence-name { color: #a59d8a; font-size: 0.85em; min-width: 8.5em; padding-top: 0.1em; }
+.my-gear .saved-here { color: #8fd6a8; align-self: center; }
+.my-gear .slot-pick { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.my-gear .slot-pick .label { color: #a59d8a; font-size: 0.9em; }
+.my-gear .slot-pick .replaces { color: #8a8170; }
+.source button.link { background: none; border: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; }
+.source button.link:hover { color: #d8b36a; }
 </style>

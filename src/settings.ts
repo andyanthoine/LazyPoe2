@@ -60,6 +60,22 @@ export interface MapCheck {
   profiles: MapProfile[];
 }
 
+/** Where the overlay shows a colour: its title bar, its border, or nowhere. */
+export type FrameSpot = "none" | "title" | "border";
+
+/** A gear score verdict: scores from `min` to `max` (null: no limit). */
+export interface ScoreLevel {
+  min: number | null;
+  max?: number | null;
+  label: string;
+  /** "#rrggbb"; empty: red, orange or green by its place. */
+  color?: string;
+  /** Its price check listings (empty: the best verdict highlighted, the worst dimmed). */
+  listing?: ListingLook | "";
+}
+
+export type ListingLook = "highlight" | "normal" | "dim";
+
 export interface Settings {
   shortcuts: {
     modCheck: Binding;
@@ -72,6 +88,8 @@ export interface Settings {
     hideout: Binding;
     /** Reads the modifiers on screen (OCR): the Well of Souls' options… */
     screenRead: Binding;
+    /** Copies the hovered item and compares it with the saved gear; code "" = not set. */
+    compare: Binding;
     keepOpen: Binding;
     closeOverlay: Binding;
     /** Opens the LazyPoe2 window from anywhere; code "" = not set. */
@@ -112,7 +130,31 @@ export interface Settings {
   /** Map check: waystone and tablet modifiers marked dangerous or wanted, by profile (build). */
   mapCheck: MapCheck;
   /** Item check: modifiers coloured by the build profile's tier rules. */
-  itemCheck: { enabled: boolean };
+  itemCheck: {
+    enabled: boolean;
+    /** The item's gear score and verdict above its modifiers (when a rule has points). */
+    showScore: boolean;
+    /** "This is my gear" and "Compare" buttons on equipment. */
+    compare: boolean;
+    /** Verdicts, worst first: a score from `min` to `max` (null: no limit) gets this label. */
+    levels: ScoreLevel[];
+    /** Price check listings coloured by their verdict (the worst one dimmed). */
+    tradeVerdicts: boolean;
+    /** The overlay's title bar or border in the colour of the item's most frequent tier mark. */
+    gradeFrame: FrameSpot;
+    /** Same, in the colour of the gear score's verdict. */
+    scoreFrame: FrameSpot;
+    /** Item types without a gear score (item classes as shown, "Unique" for every unique). */
+    scoreSkip?: string[];
+    /** Item types whose price check listings are neither scored nor coloured. */
+    tradeSkip?: string[];
+    /** Weapon sets in my gear: only the set in use counts ("swap", the default), or both. */
+    weaponSets?: "swap" | "both";
+    /** The weapon set in use, in "swap" mode. */
+    activeSet?: 1 | 2;
+  };
+  /** The user's own gear, saved by hand from a copy in game (slot → item text), to compare with. */
+  myGear: Record<string, string>;
   /** Experimental: the screen read shortcut (OCR); off, its key is left to the game. */
   screenRead: boolean;
   /** Experimental: the screen read again by itself when the page under the price labels changes. */

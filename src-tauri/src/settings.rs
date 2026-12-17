@@ -79,6 +79,8 @@ pub struct Shortcuts {
     /// Reads the modifiers on screen (OCR), for what can't be copied (the Well of Souls…).
     #[serde(default = "default_screen_read")]
     pub screen_read: Binding,
+    /// Copies the hovered item and compares it with the user's saved gear. Not set by default.
+    pub compare: Binding,
 }
 
 impl Default for Shortcuts {
@@ -93,6 +95,7 @@ impl Default for Shortcuts {
             trade_site: default_trade_site(),
             hideout: default_hideout(),
             screen_read: default_screen_read(),
+            compare: Binding::none(),
         }
     }
 }
@@ -110,6 +113,7 @@ impl Shortcuts {
             trade_site: Binding::none(),
             hideout: Binding::none(),
             screen_read: Binding::none(),
+            compare: Binding::none(),
         }
     }
 }
@@ -288,6 +292,12 @@ pub struct ItemRule {
     pub fair: Option<Vec<u32>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub low: Option<Vec<u32>>,
+    /// Gear score: points of the best tier (T1); lower tiers get 10% of it less each.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
+    /// Points typed for some tiers (index 0 = T1), over the automatic ones.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scores: Option<Vec<Option<f64>>>,
 }
 
 /// Item check: modifiers coloured by the active build profile's tier rules.
@@ -295,11 +305,86 @@ pub struct ItemRule {
 #[serde(rename_all = "camelCase", default)]
 pub struct ItemCheck {
     pub enabled: bool,
+    /// The item's gear score and verdict above its modifiers (when a rule has points).
+    pub show_score: bool,
+    /// "Set as my gear" and "Compare" buttons on equipment.
+    pub compare: bool,
+    /// Verdicts, worst first: a score from `min` to `max` (either empty: no limit) gets this label.
+    pub levels: Vec<ScoreLevel>,
+    /// Price check listings coloured by their verdict (the worst one dimmed).
+    pub trade_verdicts: bool,
+    /// The overlay's title bar or border ("title", "border", "none") in the colour of the
+    /// item's most frequent tier mark.
+    pub grade_frame: String,
+    /// Same, in the colour of the gear score's verdict.
+    pub score_frame: String,
+    /// Item types without a gear score (item classes as shown, "Unique" for every unique).
+    pub score_skip: Vec<String>,
+    /// Item types whose price check listings are neither scored nor coloured.
+    pub trade_skip: Vec<String>,
+    /// Weapon sets in my gear: "swap" (only the set in use counts, swapped in the options) or
+    /// "both" (both sets count).
+    pub weapon_sets: String,
+    /// The weapon set in use (1 or 2), in "swap" mode.
+    pub active_set: u8,
+}
+
+/// Item types left out of the gear score and of the price check's colours by default: uniques
+/// (hard to scale), charms, flasks and coins (they would always look bad).
+fn default_skip() -> Vec<String> {
+    ["Unique", "Charms", "Life Flasks", "Mana Flasks", "Coins"].map(String::from).to_vec()
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ScoreLevel {
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub label: String,
+    /// "#rrggbb"; empty: red, orange or green by its place.
+    pub color: String,
+    /// Its price check listings: "highlight", "normal" or "dim" (empty: the best verdict
+    /// highlighted, the worst dimmed).
+    pub listing: String,
+}
+
+impl ItemCheck {
+    /// Verdicts set before every tier had 100 points by default (0, 20, 40…): far too low now,
+    /// back to the defaults. Run at each load; does nothing once the bounds are on the new scale.
+    fn migrate(&mut self) {
+        let bounds = self.levels.iter().flat_map(|l| [l.min, l.max]).flatten();
+        if !self.levels.is_empty() && bounds.clone().count() > 0 && bounds.fold(f64::MIN, f64::max) <= 60.0 {
+            self.levels = ItemCheck::default().levels;
+        }
+    }
 }
 
 impl Default for ItemCheck {
     fn default() -> Self {
-        Self { enabled: true }
+        let level = |min: Option<f64>, max: Option<f64>, label: &str, color: &str, listing: &str| ScoreLevel {
+            min,
+            max,
+            label: label.into(),
+            color: color.into(),
+            listing: listing.into(),
+        };
+        Self {
+            enabled: true,
+            show_score: true,
+            compare: true,
+            levels: vec![
+                level(None, Some(300.0), "Bad gear", "#ff8a8a", "dim"),
+                level(Some(300.0), Some(420.0), "Good gear", "#f0a65a", "normal"),
+                level(Some(420.0), None, "Awesome gear", "#8fd6a8", "highlight"),
+            ],
+            trade_verdicts: true,
+            grade_frame: "none".into(),
+            score_frame: "none".into(),
+            score_skip: default_skip(),
+            trade_skip: default_skip(),
+            weapon_sets: "swap".into(),
+            active_set: 1,
+        }
     }
 }
 
@@ -385,6 +470,8 @@ pub struct Settings {
     /// Also holds the build profiles (used by the map check and the item check).
     pub map_check: MapCheck,
     pub item_check: ItemCheck,
+    /// The user's own gear, saved by hand from a copy in game (slot → item text), to compare with.
+    pub my_gear: std::collections::HashMap<String, String>,
     /// Chat commands (F5 = /hideout): against GGG's one-action-per-key-press rule, so off until
     /// the user turns them on, at their own risk.
     pub chat_commands: bool,
@@ -428,6 +515,7 @@ impl Default for Settings {
             trade: TradeSettings::default(),
             map_check: MapCheck::default(),
             item_check: ItemCheck::default(),
+            my_gear: Default::default(),
             chat_commands: false,
             options_order: Vec::new(),
             options_collapsed: Vec::new(),
@@ -457,6 +545,37 @@ fn legacy_settings_path(app: &AppHandle) -> Option<PathBuf> {
 
 /// Reads and parses a settings file. A read that fails (file briefly locked, by an antivirus or
 /// the installer) is tried again a few times.
+/// The weapon set slots ("Weapon 1", "Offhand 1", "Weapon 2", "Offhand 2") an item type can take.
+/// Same lists as src/item/gear-slots.ts.
+fn weapon_slots(class: &str) -> Option<&'static [&'static str]> {
+    const TWO_HANDED: [&str; 8] = ["Two Hand Swords", "Two Hand Axes", "Two Hand Maces", "Quarterstaves", "Staves", "Bows", "Crossbows", "Talismans"];
+    const ONE_HANDED: [&str; 10] = ["One Hand Swords", "One Hand Axes", "One Hand Maces", "Spears", "Claws", "Daggers", "Flails", "Wands", "Sceptres", "Traps"];
+    const OFF_HAND: [&str; 4] = ["Shields", "Bucklers", "Foci", "Quivers"];
+    if TWO_HANDED.contains(&class) {
+        Some(&["Weapon 1", "Weapon 2"])
+    } else if ONE_HANDED.contains(&class) {
+        Some(&["Weapon 1", "Offhand 1", "Weapon 2", "Offhand 2"])
+    } else if OFF_HAND.contains(&class) {
+        Some(&["Offhand 1", "Offhand 2"])
+    } else {
+        None
+    }
+}
+
+/// Weapons saved by 0.3.19 and 0.3.20 under their own type ("Daggers", "Daggers #2") move to the
+/// weapon set slots, each to the first free one it can take.
+fn migrate_gear(gear: &mut std::collections::HashMap<String, String>) {
+    let mut old: Vec<String> = gear.keys().filter(|k| weapon_slots(k.trim_end_matches(" #2")).is_some()).cloned().collect();
+    old.sort();
+    for key in old {
+        let Some(text) = gear.remove(&key) else { continue };
+        let slots = weapon_slots(key.trim_end_matches(" #2")).unwrap_or(&[]);
+        if let Some(free) = slots.iter().find(|s| !gear.contains_key(**s)) {
+            gear.insert((*free).to_string(), text);
+        }
+    }
+}
+
 fn read_settings(path: &Path) -> Result<Settings, String> {
     let mut last = String::new();
     for attempt in 0..5 {
@@ -464,7 +583,12 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
             std::thread::sleep(std::time::Duration::from_millis(150));
         }
         match fs::read_to_string(path) {
-            Ok(text) => return serde_json::from_str(&text).map_err(|e| format!("unreadable ({e})")),
+            Ok(text) => {
+                let mut settings: Settings = serde_json::from_str(&text).map_err(|e| format!("unreadable ({e})"))?;
+                settings.item_check.migrate();
+                migrate_gear(&mut settings.my_gear);
+                return Ok(settings);
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err("missing".into()),
             Err(e) => last = format!("can't be read ({e})"),
         }
@@ -588,6 +712,26 @@ fn write_settings(app: &AppHandle, settings: Settings) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// The DPS and the possible mods are what the overlay is for: shown unless the user hides them.
+    #[test]
+    fn overlay_shows_every_section_by_default() {
+        assert!(Settings::default().overlay.hidden_sections.is_empty());
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert!(old.overlay.hidden_sections.is_empty());
+    }
+
+    #[test]
+    fn weapons_move_to_weapon_sets() {
+        let mut gear: std::collections::HashMap<String, String> =
+            [("Daggers", "a"), ("Daggers #2", "b"), ("Gloves", "g"), ("Bows", "c")].map(|(k, v)| (k.to_string(), v.to_string())).into();
+        migrate_gear(&mut gear);
+        assert_eq!(gear.get("Weapon 1").map(String::as_str), Some("c"));
+        assert_eq!(gear.get("Offhand 1").map(String::as_str), Some("a"));
+        assert_eq!(gear.get("Weapon 2").map(String::as_str), Some("b"));
+        assert_eq!(gear.get("Gloves").map(String::as_str), Some("g"));
+        assert_eq!(gear.len(), 4);
+    }
+
     /// A settings file written by 0.1.0 (fewer fields) keeps every value after an update.
     #[test]
     fn old_settings_file_loads() {
@@ -628,6 +772,13 @@ mod tests {
         fs::write(&file, r#"{"language":"fr","overlay":{"scale":1.2}}"#).unwrap();
         let s = read_settings(&file).unwrap();
         assert_eq!(s.language, "fr");
+        // Verdicts on the old scale (before 100 points per T1): back to the defaults.
+        fs::write(&file, r#"{"itemCheck":{"levels":[{"min":0,"max":19,"label":"Bad gear"},{"min":20,"max":39,"label":"Good gear"},{"min":40,"label":"Awesome gear"}]}}"#).unwrap();
+        assert_eq!(read_settings(&file).unwrap().item_check.levels[1].min, Some(300.0));
+        fs::write(&file, r#"{"itemCheck":{"levels":[{"min":0,"max":500,"label":"Bad gear"}]}}"#).unwrap();
+        assert_eq!(read_settings(&file).unwrap().item_check.levels[0].max, Some(500.0));
+        fs::write(&file, r#"{"language":"fr","overlay":{"scale":1.2}}"#).unwrap();
+        let s = read_settings(&file).unwrap();
         assert_eq!(s.overlay.scale, 1.2);
         let _ = fs::remove_dir_all(&dir);
     }

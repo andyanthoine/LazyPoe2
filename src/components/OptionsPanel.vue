@@ -20,7 +20,7 @@ import BackupSettings from "./BackupSettings.vue";
 import LeagueSetting from "./LeagueSetting.vue";
 import ChatCommandSettings from "./ChatCommandSettings.vue";
 
-const props = defineProps<{ startUnlock?: boolean }>();
+const props = defineProps<{ startUnlock?: boolean; startSearch?: { text: string } | null }>();
 
 interface Section {
   id: string;
@@ -200,6 +200,22 @@ onUnmounted(() => {
   window.removeEventListener("click", closeMenu);
   window.removeEventListener("blur", closeMenu);
 });
+// Opened from a line of the overlay: searched for its setting. The sections load their settings
+// once shown: until the text is there, the search runs again (2 s at most).
+async function startSearch(text: string) {
+  for (let i = 0; i < 20; i++) {
+    query.value = "";
+    await nextTick();
+    query.value = text;
+    await new Promise((r) => setTimeout(r, 100));
+    if (results.value.length || props.startSearch?.text !== text) return;
+  }
+}
+watch(
+  () => props.startSearch,
+  (search) => search && startSearch(search.text),
+  { immediate: true },
+);
 </script>
 
 <template>

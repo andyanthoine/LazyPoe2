@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow, LogicalSize, PhysicalPosition } from "@tauri-apps/api/window";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import ItemView from "../components/ItemView.vue";
+import { scoreSkipped } from "../item/item-rules";
 import TradePanel from "../components/TradePanel.vue";
 import ScreenReadView from "../components/ScreenReadView.vue";
 import MapCheckView from "../components/MapCheckView.vue";
@@ -38,6 +39,29 @@ const RESIZE_EDGES: ResizeDirection[] = [
 ];
 
 const item = ref<ParsedItem | null>(null);
+/** The copied text of the item shown (saved as "my gear" on request). */
+const itemText = ref("");
+/** The shown item's colours (most frequent tier mark, gear score verdict), for the title bar or border. */
+const frameColours = ref<{ grade?: string; score?: string }>({});
+/** The colour each spot gets, as the options place them. */
+const frameAt = (spot: "title" | "border") => {
+  const ic = settings.value?.itemCheck;
+  if (ic?.gradeFrame === spot && frameColours.value.grade) return frameColours.value.grade;
+  if (ic?.scoreFrame === spot && frameColours.value.score) return frameColours.value.score;
+  return undefined;
+};
+/** Opened with the compare shortcut: the comparison is shown at once. */
+const compareNow = ref(false);
+/** "This is my gear": the copied item saved in the settings, by hand only. */
+async function saveGear(slot: string, text: string | null) {
+  const fresh = await getSettings();
+  const myGear = { ...(fresh.myGear ?? {}) };
+  if (text) myGear[slot] = text;
+  else delete myGear[slot];
+  const next = { ...fresh, myGear };
+  settings.value = next;
+  await saveSettings(next);
+}
 // Each item shown: prices refreshed if they're over an hour old (one request at most).
 watch(item, () => {
   if (settings.value?.prices) refreshPrices(settings.value.prices);
@@ -91,6 +115,8 @@ const panelStyle = computed(() => ({
   background: `rgba(20, 17, 14, ${settings.value?.overlay.opacity ?? 0.95})`,
   // Behind the sticky item name: nearly opaque, so what scrolls under it doesn't show through.
   "--panel-bg": `rgba(20, 17, 14, ${Math.max(settings.value?.overlay.opacity ?? 0.95, 0.97)})`,
+  ...(frameAt("title") ? { "--head-tint": frameAt("title") } : {}),
+  ...(frameAt("border") ? { borderColor: frameAt("border"), boxShadow: `inset 0 0 0 1px ${frameAt("border")}` } : {}),
 }));
 
 /** Full height of the panel content, borders included, without scrolling. */
@@ -211,9 +237,9 @@ async function openHelp() {
   await invoke("open_help");
 }
 /** Gear button: closes the overlay and opens the options in the main window. */
-async function openOptions() {
+async function openOptions(search?: string) {
   await hide();
-  await invoke("open_options");
+  await invoke("open_options", { search: search ?? null });
 }
 
 async function toggleCurrencyBar() {
@@ -380,10 +406,12 @@ onMounted(async () => {
       screenRead.value = null;
       if (payload.status === "copied") {
         item.value = readItem(payload.text);
+        itemText.value = payload.text;
         error.value = item.value ? null : t("This text is not a Path of Exile 2 item.");
         tradeMode.value = payload.trade === "panel" && !!item.value && (tradeable.value || !!market.value);
         // A waystone or tablet copied with the mod check: the map check first.
-        mapView.value = isMap.value && !payload.trade;
+        mapView.value = isMap.value && payload.trade !== "panel" && payload.trade !== "site";
+        compareNow.value = payload.trade === "compare";
         if (payload.trade === "site" && item.value && tradeable.value) searchTrade();
         if (payload.trade === "site" && market.value) openExchange();
       } else if (item.value && shown.value) {
@@ -571,7 +599,7 @@ async function searchTrade() {
           </g>
         </svg>
       </button>
-      <button class="icon gear" :title="t('Options')" :aria-label="t('Options')" @click="openOptions">
+      <button class="icon gear" :title="t('Options')" :aria-label="t('Options')" @click="openOptions()">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <!-- Same outline gear as the main window's title bar. -->
           <path
@@ -635,6 +663,11 @@ async function searchTrade() {
       :item="item"
       :options="settings?.trade"
       :league="league"
+      :rules="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.tradeSkip) ? profileRules(settings) : undefined"
+      :grade-rules="profileRules(settings)"
+      :own-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
+      @frame="(c) => (frameColours = c)"
+      :score-levels="settings?.itemCheck?.tradeVerdicts !== false ? settings?.itemCheck?.levels : undefined"
       @back="toggleTrade"
       @layout="onLayout"
     />
@@ -645,7 +678,17 @@ async function searchTrade() {
       :hidden="settings?.overlay.hiddenSections"
       :show-chances="settings?.showChances"
       :rules="profileRules(settings)"
+      :score-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
+      :my-gear="settings?.myGear"
+      :item-text="itemText"
+      :compare-now="compareNow"
+      :compare="settings?.itemCheck?.compare !== false"
       @rules="async (r) => (settings = await saveProfileRules(r))"
+      @save-gear="saveGear"
+      :weapon-sets="settings?.itemCheck?.weaponSets"
+      :active-set="settings?.itemCheck?.activeSet"
+      @frame="(c) => (frameColours = c)"
+      @open-option="openOptions"
       @layout="onLayout"
     />
     <!-- Kept at the bottom while the overlay scrolls; hidden for donors. -->
@@ -728,6 +771,19 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
   /* A soft edge, so a line half under it reads as scrolled away. */
   box-shadow: 0 0.35rem 0.35rem -0.2rem var(--panel-bg);
   background: var(--panel-bg);
+}
+/* The title bar in the item's colour (Options → Item check): a tint behind the name. */
+/* The tint reaches both edges of the panel (a wide shadow, clipped to the bar's own height). */
+.panel[style*="--head-tint"] :deep(.item-head) {
+  --tint: color-mix(in srgb, var(--head-tint) 32%, rgb(20, 17, 14));
+  background: var(--tint);
+  box-shadow: 0 0 0 100vmax var(--tint);
+  clip-path: inset(0 -100vmax);
+}
+/* The currency bar starts under the coloured title bar. */
+.panel[style*="--head-tint"] :deep(.currency-bar) {
+  margin-top: calc(var(--head-h) + 0.3em);
+  top: calc(var(--head-h) - 0.3rem);
 }
 .icon {
   display: flex; align-items: center; justify-content: center;

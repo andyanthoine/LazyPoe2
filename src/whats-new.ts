@@ -18,6 +18,156 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
   {
+    version: "0.3.23",
+    kind: "fixes",
+    title: { en: "Patch 1.0.0c: renamed reforging materials", fr: "Patch 1.0.0c : matériaux de reforge renommés" },
+    sections: [
+      {
+        items: [
+          {
+            en: "Reforging shows the upgrading materials under their new names: Sanguar Resin (weapons), Sanguar Thread (armour and belts) and Sanguar Oil (jewellery), with their icons and prices.",
+            fr: "Le reforgeage affiche les matériaux d'amélioration sous leurs nouveaux noms : Sanguar Resin (armes), Sanguar Thread (armures et ceintures) et Sanguar Oil (bijoux), avec leurs icônes et leurs prix.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.22",
+    kind: "fixes",
+    title: { en: "Coins left out in the price check", fr: "Pièces exclues dans le price check" },
+    sections: [
+      {
+        items: [
+          {
+            en: "Prospero's Coins left out of the price check are no longer scored or dimmed there (the game names their type in the singular).",
+            fr: "Les pièces de Prospero exclues du price check n'y sont plus notées ni grisées (le jeu nomme leur type au singulier).",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.21",
+    kind: "features",
+    title: { en: "Weapon sets, and fixes", fr: "Sets d'armes, et corrections" },
+    sections: [
+      {
+        items: [
+          {
+            en: "My gear has the game's two weapon sets, a main hand and an off hand each. \"This is my gear…\" asks where you wear the item (weapons and rings).",
+            fr: "Mon équipement a les deux sets d'armes du jeu, avec une main droite et une main gauche chacun. « C'est mon équipement… » demande où vous portez l'objet (armes et anneaux).",
+          },
+          {
+            en: "Options → Item check → My saved gear: only the weapon set in use counts (swap it there, as in game), or both sets.",
+            fr: "Options → Contrôle d'objet → Mon équipement enregistré : seul le set d'armes utilisé compte (changez-en là, comme en jeu), ou les deux sets.",
+          },
+          {
+            en: "Coins (Prospero's Coin) can be left out of the gear score and the price check's colours, and are by default.",
+            fr: "Les pièces (Pièce de Prospero) peuvent être exclues du score d'équipement et des couleurs du price check, et le sont par défaut.",
+          },
+          {
+            en: "The overlay's \"possible mods are hidden\" line opens the options on that setting.",
+            fr: "La ligne « mods possibles masqués » de l'overlay ouvre les options sur ce réglage.",
+          },
+          {
+            en: "An item copied in game no longer closes the options in the main window, and the main window comes back unpinned after you close it.",
+            fr: "Un objet copié en jeu ne ferme plus les options de la fenêtre principale, et celle-ci revient désépinglée après sa fermeture.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.20",
+    kind: "features",
+    title: { en: "Your total gear score, item types left out, two weapon slots", fr: "Score total, types d'objets exclus, deux emplacements d'arme" },
+    sections: [
+      {
+        items: [
+          {
+            en: "Options → Item check → My saved gear shows each item's gear score and your total gear score.",
+            fr: "Options → Contrôle d'objet → Mon équipement enregistré affiche le score de chaque objet et votre score d'équipement total.",
+          },
+          {
+            en: "The gear score is an endgame feature: while levelling, almost everything shows as \"Bad gear\", which doesn't mean it is. The options now say so; turn it off while levelling if it gets in your way.",
+            fr: "Le score d'équipement est une fonction de fin de jeu : pendant le leveling, presque tout est marqué « mauvais équipement », ce qui ne veut pas dire qu'il l'est. Les options le précisent désormais ; désactivez-le pendant le leveling s'il vous gêne.",
+          },
+          {
+            en: "One-handed weapons have two gear slots, for dual wielding. An item you already saved says so, without Compare or Replace.",
+            fr: "Les armes à une main ont deux emplacements, pour le double maniement. Un objet déjà enregistré l'indique, sans Comparer ni Remplacer.",
+          },
+          {
+            en: "Choose which item types count: Options → Item check → Item types left out, one column for the gear score and one for the price check's colours (flasks and charms, for example). Uniques, charms and flasks are left out of both by default.",
+            fr: "Choisissez quels types d'objets comptent : Options → Contrôle d'objet → Types d'objets exclus, une colonne pour le score d'équipement et une pour les couleurs du price check (les flacons et les charmes, par exemple). Les uniques, charmes et flacons sont exclus des deux par défaut.",
+          },
+          {
+            en: "Tooltips no longer cover the line you hover in a small overlay: they shrink to fit beside it.",
+            fr: "Les info-bulles ne recouvrent plus la ligne survolée dans un petit overlay : elles se réduisent pour tenir à côté.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.19",
+    kind: "features",
+    title: { en: "Gear score, and compare with your own gear", fr: "Score d'équipement, et comparaison avec votre équipement" },
+    sections: [
+      {
+        heading: { en: "Gear score", fr: "Score d'équipement" },
+        items: [
+          {
+            en: "Every item gets a gear score: each modifier's tier is worth points (100 for T1, 90 for T2, 80 for T3…), added up at the top of the item with a verdict: Bad, Good or Awesome gear.",
+            fr: "Chaque objet a un score d'équipement : le tier de chaque modificateur vaut des points (100 pour T1, 90 pour T2, 80 pour T3…), additionnés en haut de l'objet avec un verdict : mauvais, bon ou excellent équipement.",
+          },
+          {
+            en: "Change any modifier's points in Options → Item check, or by clicking its tier in the overlay (\"pts\", or each tier by hand; 0 to ignore it). The verdicts' names, colours and score ranges are yours to set too.",
+            fr: "Changez les points de n'importe quel modificateur dans Options → Contrôle d'objet, ou en cliquant sur son tier dans l'overlay (« pts », ou chaque tier à la main ; 0 pour l'ignorer). Les noms, couleurs et plages de score des verdicts se règlent aussi.",
+          },
+          {
+            en: "The price check scores every listing, in its verdict's colour: each verdict's listings can be highlighted, normal or dimmed. Open a listing to see each line's points.",
+            fr: "Le price check note chaque annonce, dans la couleur de son verdict : les annonces de chaque verdict peuvent être surlignées, normales ou grisées. Dépliez une annonce pour voir les points de chaque ligne.",
+          },
+          {
+            en: "The overlay's title bar or border can take the colour of the verdict, or of the item's most frequent tier mark (★ ⚠ ⛔).",
+            fr: "La barre de titre ou la bordure de l'overlay peut prendre la couleur du verdict, ou de la marque de tier la plus fréquente de l'objet (★ ⚠ ⛔).",
+          },
+        ],
+      },
+      {
+        heading: { en: "Compare with your gear", fr: "Comparer avec votre équipement" },
+        items: [
+          {
+            en: "Copy your own item in game and click \"This is my gear\": other items of that slot get a Compare button, side by side with yours (gear score, defences, damage, totals). Rings have three slots.",
+            fr: "Copiez votre propre objet en jeu et cliquez sur « C'est mon équipement » : les autres objets de cet emplacement ont un bouton Comparer, côte à côte avec le vôtre (score, défenses, dégâts, totaux). Les anneaux ont trois emplacements.",
+          },
+          {
+            en: "Your gear is saved by hand only: reading what your character wears from the game would break GGG's rules. The saved items are listed in the options, each removable. An optional shortcut opens the comparison.",
+            fr: "Votre équipement s'enregistre uniquement à la main : lire ce que porte votre personnage depuis le jeu enfreindrait les règles de GGG. Les objets enregistrés sont listés dans les options, chacun supprimable. Un raccourci optionnel ouvre la comparaison.",
+          },
+        ],
+      },
+      {
+        heading: { en: "Also", fr: "Aussi" },
+        items: [
+          {
+            en: "Uniques show their own modifiers instead of empty prefixes and suffixes.",
+            fr: "Les uniques affichent leurs propres modificateurs au lieu de préfixes et suffixes vides.",
+          },
+          {
+            en: "In the price check, hovering a modifier lists every tier of it, as in the item view.",
+            fr: "Dans le price check, survoler un modificateur liste tous ses tiers, comme dans la fiche de l'objet.",
+          },
+          {
+            en: "Options → Item check: \"Default points\" and \"Clear all\", each asking first.",
+            fr: "Options → Contrôle d'objet : « Points par défaut » et « Tout effacer », chacun avec une confirmation.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.3.18",
     kind: "features",
     title: { en: "Find the author in game", fr: "Retrouver l'auteur en jeu" },

@@ -3,7 +3,10 @@
 // prefixes, suffixes), each with its lowest value, pre-ticked by tier; then one click opens the
 // search on the official trade site. LazyPoe2 sends no request to the trade site itself.
 import { listingItem, type ListingItem } from "../item/listing-item";
-import { computed, nextTick, ref, watch } from "vue";
+import { gradeColourOf, hasScores, itemGrades, itemVerdict, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
+import { tiersTooltip } from "../item/tiers-tooltip";
+import { currentModTiers } from "../item/possible-mods";
+import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
 import { modData } from "../mod-data";
@@ -25,8 +28,50 @@ import {
 import { debugLog } from "../debug";
 import { age, currencyIcon, currencyName, errorText } from "../item/listing";
 
-const props = defineProps<{ item: ParsedItem; options?: Partial<TradeOptions>; league: string }>();
-const emit = defineEmits<{ back: []; layout: [] }>();
+const props = defineProps<{
+  item: ParsedItem;
+  options?: Partial<TradeOptions>;
+  league: string;
+  /** Item check rules with points: each listing gets its gear score. */
+  rules?: ItemRules;
+  /** The item check's rules (its tier marks), for the title bar or border colour. */
+  gradeRules?: ItemRules;
+  /** The gear score verdicts, for this item's own score (undefined: the score is off). */
+  ownLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
+  /** Verdicts the listings are coloured by (undefined: not coloured). */
+  scoreLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
+}>();
+/** A listing's gear score (undefined: no points apply, or the score is off). */
+const scoreOf = (l: { item?: ListingItem }) => (props.rules && l.item ? listingScore(l.item.sections, props.item.itemClass, props.rules) : undefined);
+/** Each line's points of a listing (for the opened item). */
+const linePoints = (l: { item?: ListingItem }) => (props.rules && l.item ? listingLinePoints(l.item.sections, props.item.itemClass, props.rules) : []);
+const showScores = computed(() => !!props.rules && hasScores(props.rules));
+/** A listing's verdict (its colour; the worst one dimmed, the best one highlighted). */
+const verdictOf = (l: { item?: ListingItem }) => {
+  const s = scoreOf(l);
+  return s === undefined || !props.scoreLevels ? undefined : verdict(s, props.scoreLevels);
+};
+function scoreClass(l: { item?: ListingItem }) {
+  const v = verdictOf(l);
+  return v ? { high: v.listing === "highlight", dim: v.listing === "dim" } : {};
+}
+/** The verdict's colour on the score badge and the row. */
+function scoreStyle(l: { item?: ListingItem }) {
+  const v = verdictOf(l);
+  return v ? { "--verdict": v.color } : {};
+}
+const emit = defineEmits<{ back: []; layout: []; frame: [colours: { grade?: string; score?: string }] }>();
+
+// This item's own gear score and verdict, and its colours for the title bar or border, as in the
+// item view.
+const ownScore = computed(() => (props.ownLevels && props.gradeRules ? itemVerdict(props.item, modData, props.gradeRules, props.ownLevels) : undefined));
+const ownGrade = computed(() => (props.gradeRules ? gradeColourOf(itemGrades(props.item, modData, props.gradeRules)) : undefined));
+watch(
+  () => ({ grade: ownGrade.value, score: ownScore.value?.verdict?.color }),
+  (colours) => emit("frame", colours),
+  { immediate: true, deep: true },
+);
+onUnmounted(() => emit("frame", {}));
 
 const opts = computed<TradeOptions>(() => ({ ...DEFAULT_TRADE_OPTIONS, ...props.options }));
 const found = computed(() => tradeRows(props.item, modData));
@@ -90,6 +135,15 @@ const labelOf = (r: TradeRow) => found.value.rows.find((x) => x.key === r.key)?.
 /** "counted in Evasion Rating", for a modifier searched through a total or a defence. */
 const countedIn = (r: TradeRow) =>
   r.partOf?.length ? t("Counted in {totals}", { totals: r.partOf.map((k) => t(labelOf({ key: k } as TradeRow))).join(", ") }) : "";
+/** Every tier of each of the item's modifiers (as in the item view), for the rows' hover text. */
+const modTiers = computed(() => currentModTiers(props.item, modData));
+/** A modifier row's hover text: what it's counted in, then every tier of its family. */
+function rowTitle(r: TradeRow): string {
+  const m = /^m(\d+)l/.exec(r.key);
+  const index = m ? Number(m[1]) : -1;
+  const tiers = index >= 0 ? tiersTooltip(props.item, modTiers.value[index], props.item.mods[index]?.tier) : "";
+  return [countedIn(r), tiers].filter(Boolean).join("\n\n");
+}
 
 /** A total or a defence shows its value; a modifier line already has it. */
 const isComputed = (r: TradeRow) => r.group === "weapon" || r.group === "defence" || r.group === "total";
@@ -283,10 +337,13 @@ function openListing(l: Listing) {
 
 <template>
   <section class="trade">
-    <header class="head">
+    <header class="head item-head">
       <h2>{{ item.name ?? item.baseLabel ?? item.baseType }}</h2>
       <p class="meta">{{ t("Price check") }} · {{ league }} · {{ saleLabel }}</p>
     </header>
+    <p v-if="ownScore" class="own-score" :style="{ color: ownScore.verdict?.color ?? '#a59d8a' }">
+      <b>{{ t("Gear score") }} {{ ownScore.total }}</b><template v-if="ownScore.verdict"> · {{ t(ownScore.verdict.label) }}</template>
+    </p>
 
     <div class="presets">
       <button :class="{ active: preset === 'similar' }" :title="t('The good tiers, values a bit lowered (Options → Price check)')" @click="apply('similar')">
@@ -323,7 +380,7 @@ function openListing(l: Listing) {
         :key="r.key"
         class="row"
         :class="{ on: picks[r.key]?.checked, covered: r.partOf?.length && !picks[r.key]?.checked }"
-        :title="countedIn(r)"
+        :title="rowTitle(r)"
       >
         <label class="line">
           <input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" />
@@ -394,7 +451,8 @@ function openListing(l: Listing) {
         </p>
         <table v-if="results.listings.length">
           <template v-for="l in results.listings" :key="l.id">
-          <tr :class="{ open: opened[l.id] }">
+          <tr :class="{ open: opened[l.id], ...scoreClass(l) }" :style="scoreStyle(l)">
+            <td v-if="showScores" class="score" :title="verdictOf(l) ? `${t(verdictOf(l)!.label)} · ${t('Gear score of this listing, by your item check points')}` : t('Gear score of this listing, by your item check points')">{{ scoreOf(l) ?? "–" }}</td>
             <td class="amount">{{ l.amount }}</td>
             <td class="currency">
               <img v-if="currencyIcon(l.currency)" :src="currencyIcon(l.currency)" alt="" />{{ currencyName(l.currency) }}
@@ -437,16 +495,20 @@ function openListing(l: Listing) {
             </td>
           </tr>
           <tr v-if="opened[l.id] && l.item" class="item">
-            <td colspan="5">
+            <td :colspan="showScores ? 6 : 5">
               <div class="listed">
                 <p class="title">
                   <span v-if="l.item.name">{{ l.item.name }} · </span>{{ l.item.base }}
                   <span v-if="l.item.ilvl" class="ilvl">{{ t("ilvl {n}", { n: l.item.ilvl }) }}</span>
                 </p>
                 <p v-for="(p, i) in l.item.properties" :key="'p' + i" class="prop">{{ p }}</p>
-                <div v-for="s in l.item.sections" :key="s.kind" class="mods" :class="s.kind">
+                <p v-if="scoreOf(l) !== undefined" class="listed-score" :style="scoreStyle(l)">
+                  {{ t("Gear score") }} {{ scoreOf(l) }}<template v-if="verdictOf(l)"> · {{ t(verdictOf(l)!.label) }}</template>
+                </p>
+                <div v-for="(s, si) in l.item.sections" :key="s.kind" class="mods" :class="s.kind">
                   <p v-for="(m, i) in s.lines" :key="i">
                     <span v-if="m.tier" class="tier">{{ m.tier }}</span>{{ m.text }}
+                    <span v-if="linePoints(l)[si]?.[i] != null" class="pts">+{{ linePoints(l)[si][i] }}</span>
                   </p>
                 </div>
                 <p v-if="l.item.corrupted" class="corrupted">{{ t("Corrupted") }}</p>
@@ -556,4 +618,14 @@ function openListing(l: Listing) {
 .prices .travelled { color: #2fd6a6; font-size: 0.85em; }
 .prices .go button, .prices .more { background: #1e1a15; color: #2fd6a6; border: 1px solid #3a342a; border-radius: 3px; cursor: pointer; font: inherit; padding: 0 0.35rem; }
 .prices .more { margin-top: 0.3rem; color: #c9c2ad; padding: 0.1rem 0.6rem; }
+td.score {
+  --c: var(--verdict, #8fc8e8);
+  color: var(--c); font-size: 0.85em; font-weight: 700; text-align: center; padding: 0 0.3em;
+  border: 1px solid var(--c); border-radius: 3px; background: color-mix(in srgb, var(--c) 15%, transparent);
+}
+tr.high { background: color-mix(in srgb, var(--verdict) 10%, transparent); }
+tr.dim { opacity: 0.45; }
+.listed-score { margin: 0.1rem 0 0.2rem; color: var(--verdict, #8fc8e8); font-weight: 600; }
+.listed .pts { color: #8fc8e8; font-size: 0.85em; margin-left: 0.4em; }
+.own-score { margin: 0.2rem 0 0.3rem; font-size: 0.95em; }
 </style>
