@@ -174,7 +174,6 @@ pub fn make_layer(window: &WebviewWindow, click_through: bool) -> bool {
         if let Some(page) = gtk_window.child() {
             page.set_halign(gtk::Align::Start);
             page.set_valign(gtk::Align::Start);
-            page.set_opacity(0.0);
         }
         set_input(&gtk_window, None);
         true
@@ -216,17 +215,20 @@ fn apply(window: &WebviewWindow, layer: Layer, monitor_changed: bool) {
             page.set_margin_start(x.max(0));
             page.set_margin_top(y.max(0));
             page.set_size_request(layer.page.width, layer.page.height);
-            page.set_opacity(if layer.shown { 1.0 } else { 0.0 });
         }
-        // The whole layer drawn again: a page shown again (opacity back to 1) or moved is not
-        // always repainted by itself, and then only a hovered button shows.
-        gtk_window.queue_draw();
         let input = (layer.shown && !layer.click_through).then_some((x.max(0), y.max(0), layer.page.width, layer.page.height));
         set_input(&gtk_window, input);
         if !layer.mapped {
             // show_all, as Tauri's own show: the box and the webview inside are hidden until then.
             gtk_window.show_all();
         }
+        // A hidden page is unmapped, not just see-through: see-through, it still took the mouse
+        // and drew the button under it.
+        if let Some(page) = gtk_window.child() {
+            page.set_child_visible(layer.shown);
+        }
+        // The whole layer drawn again (a page moved or shown again).
+        gtk_window.queue_draw();
     });
 }
 
