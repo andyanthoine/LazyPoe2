@@ -1,27 +1,29 @@
-//! Configurable shortcuts: keyboard keys (RegisterHotKey, via the global-shortcut
-//! plugin) and mouse buttons (low-level mouse hook). The crafting shortcuts are only
+//! Configurable shortcuts: keyboard keys (RegisterHotKey on Windows, XGrabKey on Linux X11, via
+//! the global-shortcut plugin; KWin's own shortcuts in Linux KDE mode) and mouse buttons
+//! (low-level mouse hook on Windows, a button grab on Linux). The crafting shortcuts are only
 //! active while the game (or the overlay) is in front, and keep their key from other apps
 //! then: one press makes one action in the game (the item copy), never two.
 //! "Open the LazyPoe2 window" acts nowhere in the game, so its key is only watched, never
 //! reserved: it still reaches the game and other apps (Exiled Exchange's F5, a browser…).
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
+#[cfg(windows)]
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_MENU, VK_SHIFT};
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GetMessageW, KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, SetWindowsHookExW,
-    WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYUP, WM_SYSKEYUP, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    CallNextHookEx, GetMessageW, KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT,
+    SetWindowsHookExW, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
+    WM_MBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 
-use crate::{debug, overlay};
 use crate::settings::{self, Binding};
 use crate::win::{is_game_focused, is_key_down};
+use crate::{debug, overlay, vk};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
@@ -138,6 +140,12 @@ pub fn sync_keyboard_shortcuts(app: AppHandle) {
         } else {
             last_front.clear();
         }
+        #[cfg(target_os = "linux")]
+        if crate::win::native_wayland() {
+            sync_kwin_shortcuts(&app);
+            std::thread::sleep(Duration::from_millis(100));
+            continue;
+        }
         let mut desired: Vec<(Shortcut, Action)> = Vec::new();
         for (binding, action) in active_bindings(&app) {
             if let Some(s) = to_shortcut(&binding)
@@ -160,7 +168,9 @@ pub fn sync_keyboard_shortcuts(app: AppHandle) {
                 match shortcuts.register(*shortcut) {
                     Err(e) => {
                         crate::log::line(format!("[hotkeys] cannot register {action:?}: {e}"));
-                        debug::line(format!("[keys] CANNOT reserve {shortcut} ({action:?}): {e} (another app may hold this key)"));
+                        debug::line(format!(
+                            "[keys] CANNOT reserve {shortcut} ({action:?}): {e} (another app may hold this key)"
+                        ));
                     }
                     Ok(()) if !registered.iter().any(|(s, _)| s == shortcut) => debug::line(format!(
                         "[keys] reserved {shortcut} ({action:?}): other apps don't get this key while it is reserved ({})",
@@ -176,9 +186,114 @@ pub fn sync_keyboard_shortcuts(app: AppHandle) {
     }
 }
 
+// ---- KDE mode: shortcuts held by KWin --------------------------------------
+
+/// The shortcuts given to KWin, by name.
+#[cfg(target_os = "linux")]
+static KWIN_ACTIONS: Mutex<Vec<(String, Action)>> = Mutex::new(Vec::new());
+
+/// Qt's name for a binding's keys ("Alt+V", "Ctrl+Shift+F5"); None for a lone modifier.
+#[cfg(target_os = "linux")]
+fn qt_sequence(binding: &Binding) -> Option<String> {
+    let code = binding.code.as_str();
+    let key = if let Some(letter) = code.strip_prefix("Key") {
+        letter.to_string()
+    } else if let Some(digit) = code.strip_prefix("Digit") {
+        digit.to_string()
+    } else if let Some(n) =
+        code.strip_prefix("Numpad").filter(|n| n.len() == 1 && n.chars().all(|c| c.is_ascii_digit()))
+    {
+        format!("Num+{n}")
+    } else if code.starts_with('F') && code[1..].parse::<u8>().is_ok() {
+        code.to_string()
+    } else {
+        match code {
+            "Escape" => "Esc",
+            "Space" => "Space",
+            "Tab" => "Tab",
+            "Backspace" => "Backspace",
+            "Enter" => "Return",
+            "NumpadEnter" => "Num+Enter",
+            "Delete" => "Del",
+            "Insert" => "Ins",
+            "Home" => "Home",
+            "End" => "End",
+            "PageUp" => "PgUp",
+            "PageDown" => "PgDown",
+            "ArrowLeft" => "Left",
+            "ArrowRight" => "Right",
+            "ArrowUp" => "Up",
+            "ArrowDown" => "Down",
+            "Pause" => "Pause",
+            "PrintScreen" => "Print",
+            "ScrollLock" => "ScrollLock",
+            "Backquote" => "`",
+            "Minus" => "-",
+            "Equal" => "=",
+            "BracketLeft" => "[",
+            "BracketRight" => "]",
+            "Backslash" => "\\",
+            "Semicolon" => ";",
+            "Quote" => "'",
+            "Comma" => ",",
+            "Period" => ".",
+            "Slash" => "/",
+            "NumpadAdd" => "Num++",
+            "NumpadSubtract" => "Num+-",
+            "NumpadMultiply" => "Num+*",
+            "NumpadDivide" => "Num+/",
+            _ => return None,
+        }
+        .to_string()
+    };
+    let mut text = String::new();
+    for (modifier, qt) in [("Ctrl", "Ctrl+"), ("Alt", "Alt+"), ("Shift", "Shift+")] {
+        if binding.has(modifier) {
+            text.push_str(qt);
+        }
+    }
+    Some(text + &key)
+}
+
+/// KDE mode: gives KWin the keyboard shortcuts that should be active now (it keeps them from
+/// the game and other apps while held), and takes back the others.
+#[cfg(target_os = "linux")]
+fn sync_kwin_shortcuts(app: &AppHandle) {
+    let mut desired: Vec<(String, String, Action)> = Vec::new();
+    for (binding, action) in active_bindings(app) {
+        if binding.is_mouse() {
+            continue;
+        }
+        let Some(keys) = qt_sequence(&binding) else { continue };
+        if desired.iter().any(|(_, k, _)| *k == keys) {
+            continue;
+        }
+        desired.push((format!("{action:?} {keys}"), keys, action));
+    }
+    let mut actions = KWIN_ACTIONS.lock().unwrap();
+    let names: Vec<(String, Action)> = desired.iter().map(|(n, _, a)| (n.clone(), *a)).collect();
+    if *actions != names {
+        let list = desired.iter().map(|(_, k, a)| format!("{k} ({a:?})")).collect::<Vec<_>>().join(", ");
+        debug::line(format!("[keys] held by KWin now: {}", if list.is_empty() { "none".into() } else { list }));
+        crate::win::set_kwin_shortcuts(&desired.iter().map(|(n, k, _)| (n.clone(), k.clone())).collect::<Vec<_>>());
+        *actions = names;
+    }
+}
+
+/// KDE mode: KWin says a LazyPoe2 shortcut was pressed.
+#[cfg(target_os = "linux")]
+pub fn on_kwin_shortcut(app: &AppHandle, name: &str) {
+    let action = KWIN_ACTIONS.lock().unwrap().iter().find(|(n, _)| n == name).map(|(_, a)| *a);
+    debug::line(format!("[keys] KWin shortcut received: {name} -> {action:?}"));
+    if let Some(action) = action {
+        run_action(app, action);
+    }
+}
+
 // ---- Mouse buttons -------------------------------------------------------
 
-static HOOK_APP: OnceLock<AppHandle> = OnceLock::new();
+#[cfg(windows)]
+static HOOK_APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 /// Button-up message to swallow after a swallowed button-down (0 = none).
 static SWALLOW_UP: AtomicU32 = AtomicU32::new(0);
 
@@ -189,11 +304,12 @@ pub fn action_button_held() -> bool {
 }
 
 fn modifiers_match(binding: &Binding) -> bool {
-    binding.has("Ctrl") == is_key_down(VK_CONTROL)
-        && binding.has("Alt") == is_key_down(VK_MENU)
-        && binding.has("Shift") == is_key_down(VK_SHIFT)
+    binding.has("Ctrl") == is_key_down(vk::CONTROL)
+        && binding.has("Alt") == is_key_down(vk::MENU)
+        && binding.has("Shift") == is_key_down(vk::SHIFT)
 }
 
+#[cfg(windows)]
 unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0
         && let Some(app) = HOOK_APP.get()
@@ -217,7 +333,9 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
                     .find(|(b, _)| b.code == button && modifiers_match(b))
                     .map(|(_, a)| a);
                 if let Some(action) = action {
-                    debug::line(format!("[keys] mouse button {button} -> {action:?} (the click is kept from other apps)"));
+                    debug::line(format!(
+                        "[keys] mouse button {button} -> {action:?} (the click is kept from other apps)"
+                    ));
                     SWALLOW_UP.store(up_msg, Ordering::SeqCst);
                     let app = app.clone();
                     std::thread::spawn(move || run_action(&app, action));
@@ -252,12 +370,13 @@ pub fn watch_show_window_key(app: AppHandle) {
             refreshed = std::time::Instant::now();
         }
         // Down: one of the keys (main or alternate) with its modifiers.
-        let pressed = bindings.iter().find(|b| {
-            is_key_down(windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY(b.vk as u16)) && modifiers_match(b)
-        });
+        let pressed = bindings.iter().find(|b| is_key_down(b.vk as u16) && modifiers_match(b));
         let down = pressed.is_some();
         if let Some(b) = pressed.filter(|_| !was_down) {
-            debug::line(format!("[keys] {} seen: opening the LazyPoe2 window (the key still reaches other apps)", b.label));
+            debug::line(format!(
+                "[keys] {} seen: opening the LazyPoe2 window (the key still reaches other apps)",
+                b.label
+            ));
             let app = app.clone();
             std::thread::spawn(move || run_action(&app, Action::ShowWindow));
         }
@@ -279,16 +398,21 @@ fn reserve_reason(app: &AppHandle, action: Action) -> &'static str {
 /// Which kind of window is in front: never its title (it could be anything personal).
 fn front_window(app: &AppHandle) -> String {
     let fg = crate::win::foreground();
-    if crate::win::find_game_window().is_some_and(|g| g.0 as isize == fg) {
-        let size = crate::win::game_client_rect().map(|r| format!(", client area {}x{}", r.width, r.height)).unwrap_or_default();
+    if crate::win::find_game_window().is_some_and(|g| g == fg) {
+        let size = crate::win::game_client_rect()
+            .map(|r| format!(", client area {}x{}", r.width, r.height))
+            .unwrap_or_default();
         return format!("the game{size}");
     }
     if overlay::is_focused(app) {
         return "the LazyPoe2 overlay".into();
     }
-    if let Some(main) = app.get_webview_window("main")
-        && main.hwnd().is_ok_and(|h| h.0 as isize == fg)
-    {
+    #[cfg(windows)]
+    let main_in_front =
+        app.get_webview_window("main").is_some_and(|main| main.hwnd().is_ok_and(|h| h.0 as isize == fg));
+    #[cfg(not(windows))]
+    let main_in_front = app.get_webview_window("main").is_some_and(|main| main.is_focused().unwrap_or(false));
+    if main_in_front {
         return "the LazyPoe2 window".into();
     }
     let game = if crate::win::find_game_window().is_some() { "running" } else { "not found" };
@@ -309,6 +433,7 @@ static RELEASED_BY_COPY: [AtomicBool; 256] = [const { AtomicBool::new(false) }; 
 static KEYBOARD_HOOK: AtomicBool = AtomicBool::new(false);
 
 /// Ctrl, Alt, Shift: the keyboard says which side (0xA0–0xA5), the bindings say neither.
+#[cfg(windows)]
 fn either_side(vk: u32) -> u32 {
     match vk {
         0xA0 | 0xA1 => 0x10,
@@ -318,6 +443,7 @@ fn either_side(vk: u32) -> u32 {
     }
 }
 
+#[cfg(windows)]
 unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 && matches!(wparam.0 as u32, WM_KEYUP | WM_SYSKEYUP) {
         // SAFETY: for WH_KEYBOARD_LL, lparam points to a KBDLLHOOKSTRUCT.
@@ -344,11 +470,11 @@ pub fn released_by_copy(vk: u16) {
 
 /// Whether the user holds this key down (Ctrl, Alt, Shift: either side), released by the copy or not.
 pub fn key_held(vk: u16) -> bool {
-    is_key_down(windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY(vk))
-        || RELEASED_BY_COPY[(vk & 0xFF) as usize].load(Ordering::SeqCst)
+    is_key_down(vk) || RELEASED_BY_COPY[(vk & 0xFF) as usize].load(Ordering::SeqCst)
 }
 
 /// Installs the low-level mouse and keyboard hooks on their own thread (they need a message loop).
+#[cfg(windows)]
 pub fn start_mouse_hook(app: AppHandle) {
     let _ = HOOK_APP.set(app);
     std::thread::spawn(|| {
@@ -366,4 +492,71 @@ pub fn start_mouse_hook(app: AppHandle) {
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {}
         }
     });
+}
+
+/// Linux: the mouse buttons bound to an active shortcut are grabbed on the X screen while they
+/// are active (the game in front…): a grabbed click goes to LazyPoe2 only, as with the hook on
+/// Windows. Keys released by the item copy aren't tracked (no keyboard hook).
+#[cfg(target_os = "linux")]
+pub fn start_mouse_hook(app: AppHandle) {
+    use crate::win::{modifier_mask, mouse_button, run_button_grabs};
+    if crate::win::native_wayland() {
+        std::thread::spawn(move || poll_mouse_buttons(app));
+        return;
+    }
+    std::thread::spawn(move || {
+        let mask = |b: &Binding| modifier_mask(b.has("Ctrl"), b.has("Alt"), b.has("Shift"));
+        let wanted = || {
+            active_bindings(&app)
+                .iter()
+                .filter(|(b, _)| b.is_mouse())
+                .filter_map(|(b, _)| Some((mouse_button(&b.code)?, mask(b))))
+                .collect::<Vec<_>>()
+        };
+        let pressed = |button: u8, mods: u16| {
+            let action = active_bindings(&app)
+                .into_iter()
+                .find(|(b, _)| b.is_mouse() && mouse_button(&b.code) == Some(button) && mask(b) == mods)
+                .map(|(_, a)| a);
+            if let Some(action) = action {
+                debug::line(format!("[keys] mouse button {button} -> {action:?} (the click is kept from other apps)"));
+                SWALLOW_UP.store(button as u32, Ordering::SeqCst);
+                let app = app.clone();
+                std::thread::spawn(move || run_action(&app, action));
+            }
+        };
+        let released = |button: u8| {
+            if SWALLOW_UP.load(Ordering::SeqCst) == button as u32 {
+                SWALLOW_UP.store(0, Ordering::SeqCst);
+            }
+        };
+        run_button_grabs(wanted, pressed, released);
+    });
+}
+
+/// KDE mode: mouse buttons bound to shortcuts, watched in the input devices' state (when the user
+/// may read them). Wayland lets no app take a click from another: the game gets it too.
+#[cfg(target_os = "linux")]
+fn poll_mouse_buttons(app: AppHandle) {
+    let mut was_down: Vec<String> = Vec::new();
+    loop {
+        std::thread::sleep(Duration::from_millis(10));
+        let mouse: Vec<(Binding, Action)> = active_bindings(&app).into_iter().filter(|(b, _)| b.is_mouse()).collect();
+        let mut down_now = Vec::new();
+        for (binding, action) in &mouse {
+            if is_key_down(binding.vk as u16) && modifiers_match(binding) {
+                down_now.push(binding.code.clone());
+                if !was_down.contains(&binding.code) {
+                    debug::line(format!("[keys] mouse button {} -> {action:?}", binding.code));
+                    SWALLOW_UP.store(binding.vk, Ordering::SeqCst);
+                    let (app, action) = (app.clone(), *action);
+                    std::thread::spawn(move || run_action(&app, action));
+                }
+            }
+        }
+        if down_now.is_empty() {
+            SWALLOW_UP.store(0, Ordering::SeqCst);
+        }
+        was_down = down_now;
+    }
 }

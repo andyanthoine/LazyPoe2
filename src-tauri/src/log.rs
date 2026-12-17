@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
 use tauri::{AppHandle, Manager};
+#[cfg(windows)]
 use windows::Win32::System::SystemInformation::GetLocalTime;
 
 /// Past this size, the log is renamed to lazypoe2.old.log and a new one starts.
@@ -32,10 +33,31 @@ pub fn path() -> Option<&'static PathBuf> {
     PATH.get()
 }
 
+#[cfg(windows)]
 fn timestamp() -> String {
     // SAFETY: plain Win32 call, no arguments.
     let t = unsafe { GetLocalTime() };
     format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
+}
+
+#[cfg(unix)]
+fn timestamp() -> String {
+    // SAFETY: time() and localtime_r() with valid pointers; tm is plain data.
+    let t = unsafe {
+        let now = libc::time(std::ptr::null_mut());
+        let mut tm: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&now, &mut tm);
+        tm
+    };
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+        t.tm_year + 1900,
+        t.tm_mon + 1,
+        t.tm_mday,
+        t.tm_hour,
+        t.tm_min,
+        t.tm_sec
+    )
 }
 
 /// Appends a line to the log (and to the console in development).
