@@ -500,6 +500,10 @@ pub fn start(app: AppHandle) {
                             "drag" => drop(crate::overlay::overlay_drag(app.clone(), w)),
                             "pin" => crate::overlay::set_overlay_pinned(app.clone(), w, true),
                             "nudge" => layer::nudge(&w),
+                            // A small part of the page repainted, as a hovered line is.
+                            "poke" => {
+                                let _ = w.eval("(() => { const e = document.querySelectorAll('button')[1]; if (e) e.style.outline = e.style.outline ? '' : '2px solid red'; })()");
+                            }
                             // The current overlay's page on screen ("x y w h", or "hidden"), written
                             // to the file LAZYPOE2_TEST names.
                             "where" => {

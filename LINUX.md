@@ -80,8 +80,16 @@ WebKit's accelerated compositing stays on. Without it (`WEBKIT_DISABLE_COMPOSITI
 page that changes size, as it does for nearly every item checked, is only repainted where its
 content changes: the overlay shows a few icons or a hovered button and is otherwise invisible.
 
+On NVIDIA, WebKitGTK's DMA-BUF renderer ends the app (Wayland protocol error 71). From
+WebKitGTK 2.54, the usual way round it (`WEBKIT_DISABLE_DMABUF_RENDERER=1`) sends each frame
+with only what changed in it, and a transparent window then shows only a hovered line: the
+overlay vanished as soon as the mouse went over it. `main.rs` sets
+`WEBKIT_DMABUF_RENDERER_FORCE_SHM=1` instead (WebKitGTK 2.44 and later; whole frames, through
+shared memory), and the old variable on older WebKitGTK. Either variable set by the user wins.
+
 Test hooks (only with `LAZYPOE2_TEST=<file>` set): Hyprland custom events
-`lazypoe2>>test>>drag|pin|resize|nudge|where` (`where` writes the page's rectangle to the file).
+`lazypoe2>>test>>drag|pin|resize|nudge|poke|where` (`where` writes the page's rectangle to the
+file; `poke` outlines a button from inside the page, a small repaint as a hover makes).
 Check items of different sizes: one item over and over never shows the bug above.
 
 ## Troubleshooting
