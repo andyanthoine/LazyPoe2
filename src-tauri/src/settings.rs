@@ -644,10 +644,23 @@ pub fn load(app: &AppHandle) -> Settings {
     settings
 }
 
-pub fn current(app: &AppHandle) -> Settings {
+/// Reads a targeted slice of the current settings without cloning the entire struct.
+pub fn with_current<R>(app: &AppHandle, f: impl FnOnce(&Settings) -> R) -> R {
     let state = app.state::<SettingsState>();
-    let mut settings = state.0.lock().unwrap();
-    settings.get_or_insert_with(|| load(app)).clone()
+    let mut settings = state.0.lock().unwrap_or_else(|e| e.into_inner());
+    f(settings.get_or_insert_with(|| load(app)))
+}
+
+pub fn current(app: &AppHandle) -> Settings {
+    with_current(app, Clone::clone)
+}
+
+pub fn screen_read_enabled(app: &AppHandle) -> bool {
+    with_current(app, |s| s.screen_read)
+}
+
+pub fn screen_read_flags(app: &AppHandle) -> (bool, bool) {
+    with_current(app, |s| (s.screen_read, s.screen_read_follow))
 }
 
 #[tauri::command]

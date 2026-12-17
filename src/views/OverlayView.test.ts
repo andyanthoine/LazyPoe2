@@ -5,6 +5,8 @@ import source from "./OverlayView.vue?raw";
 import rareGloves from "../item/fixtures/rare-gloves.txt?raw";
 import rareBoots from "../item/fixtures/rare-boots.txt?raw";
 import rareWaystone from "../item/fixtures/rare-waystone.txt?raw";
+import backendSource from "../../src-tauri/src/lib.rs?raw";
+import { language, t } from "../i18n";
 import { findAll, mount, settle, textOf, type FakeNode } from "../test-mount";
 
 const host = vi.hoisted(() => ({
@@ -80,6 +82,9 @@ const settings = {
   trade: { saleType: "securable" },
   screenRead: true,
 };
+/** Said by the backend (lib.rs) when a screen read stops because the game lost the focus. */
+const FOCUS_LOST = "Screen read cancelled: the game was no longer in front, so nothing was captured. Press the key again in the game.";
+
 describe("overlay price check while the league is looked up", () => {
   let leagueAnswers: ReturnType<typeof deferred<unknown>>[];
   let shows: number;
@@ -95,6 +100,9 @@ describe("overlay price check while the league is looked up", () => {
   const hidden = () => emit("overlay-hidden", "overlay");
   const pendingShown = () => textOf(root).includes("Finding the current league…");
   const magnifier = () => findAll(root, (n) => n.tag === "button" && String(n.props.class).includes("trade"))[0];
+  /** A screen read by the key (not read again by itself). */
+  const screenRead = (error: string | null, lines: unknown[] = []) => emit("screen-read", { lines, error, window: "overlay", auto: false });
+  const screenReadShown = () => findAll(root, (n) => n.tag === "screen-read")[0];
   /** A tooltip in the overlay needs this height. */
   const tooltip = (height: number) => host.windowListeners.get("tooltip-space")!({ detail: { height } });
   /** The next height the game window allows is answered late, when resolved. */
@@ -345,5 +353,37 @@ describe("overlay price check while the league is looked up", () => {
     tooltip(700);
     await settle();
     expect(shows).toBe(before + 1);
+  });
+
+  it("screen read cancelled (the game lost the focus) after the overlay was hidden: it stays closed", async () => {
+    await copy(rareGloves);
+    await hidden();
+    const before = shows;
+    await screenRead(FOCUS_LOST);
+    expect(shows).toBe(before);
+    expect(screenReadShown()).toBeUndefined();
+  });
+
+  it("screen read cancelled while the overlay is open: said in it, translated", async () => {
+    await copy(rareGloves);
+    const before = shows;
+    await screenRead(FOCUS_LOST);
+    expect(screenReadShown().props.error).toBe(FOCUS_LOST);
+    expect(shows).toBe(before + 1);
+    // The backend's text, and a French version of it (the screen read view translates it).
+    expect(backendSource).toContain(`"${FOCUS_LOST}"`);
+    language.value = "fr";
+    expect(t(FOCUS_LOST)).not.toBe(FOCUS_LOST);
+    language.value = "en";
+  });
+
+  it("screen read by the key with the overlay closed: it opens, to show an error or what was read", async () => {
+    await screenRead("Windows OCR is not available.");
+    expect(shows).toBe(1);
+    expect(screenReadShown().props.error).toBe("Windows OCR is not available.");
+    await hidden();
+    await screenRead(null, [{ text: "Some line", x: 10, y: 10, width: 100, height: 20 }]);
+    expect(shows).toBe(2);
+    expect(screenReadShown().props.lines.length).toBe(1);
   });
 });

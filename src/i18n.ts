@@ -289,6 +289,8 @@ const FR: Record<string, string> = {
   "Cached poe.ninja price ({league}, {age})": "Prix poe.ninja en cache ({league}, {age})",
   "Showing cached prices of {league} ({age}).": "Prix en cache de {league} affichés ({age}).",
   "Cached prices: {league} ({age})": "Prix en cache : {league} ({age})",
+  "Screen read cancelled: the game was no longer in front, so nothing was captured. Press the key again in the game.":
+    "Lecture d'écran annulée : le jeu n'était plus au premier plan, rien n'a été capturé. Appuyez de nouveau sur la touche dans le jeu.",
   "<1 min ago": "il y a <1 min",
   "{n} min ago": "il y a {n} min",
   "{n} h ago": "il y a {n} h",

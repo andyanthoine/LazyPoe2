@@ -7,7 +7,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowRect,
+    FindWindowW, GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowRect, SetForegroundWindow,
 };
 use windows::core::w;
 
@@ -35,6 +35,14 @@ pub fn foreground() -> isize {
 /// True when the game window is in front.
 pub fn is_game_focused() -> bool {
     find_game_window().is_some_and(|game| game.0 as isize == foreground())
+}
+
+/// Returns focus to the game window (succeeds while one of this app's windows is foreground).
+pub fn focus_game_window() {
+    if let Some(game) = find_game_window() {
+        // SAFETY: valid window handle from FindWindowW.
+        let _ = unsafe { SetForegroundWindow(game) };
+    }
 }
 
 /// The game window's client area, on screen.

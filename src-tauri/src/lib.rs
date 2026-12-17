@@ -43,8 +43,27 @@ pub fn mod_check_repeating() -> bool {
     LAST_TRIGGER.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|at| at.elapsed() < REPEAT_WINDOW)
 }
 
-/// A copy is in progress: another one would fight over the clipboard.
-static COPYING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// A copy or chat clipboard action is in progress: another one would fight over the clipboard.
+pub(crate) static COPYING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Resets an atomic in-progress flag on drop, so early returns or panics cannot leave it stuck.
+pub(crate) struct FlagGuard(&'static std::sync::atomic::AtomicBool);
+
+impl FlagGuard {
+    pub(crate) fn acquire(flag: &'static std::sync::atomic::AtomicBool) -> Option<Self> {
+        if flag.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            None
+        } else {
+            Some(Self(flag))
+        }
+    }
+}
+
+impl Drop for FlagGuard {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
 
 /// `sticky`: the overlay doesn't close when the mouse moves away (Escape or a click outside do).
 /// What a mod check is for, besides showing the item.
@@ -82,10 +101,10 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
             return;
         }
     }
-    if COPYING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+    let Some(guard) = FlagGuard::acquire(&COPYING) else {
         debug::line("[copy] ignored: a copy is already in progress");
         return;
-    }
+    };
     let Some(game) = win::game_client_rect() else {
         debug::line("[copy] ignored: no game window");
         return;
@@ -114,7 +133,7 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
     // Clipboard polling blocks, so keep it off the shortcut thread.
     std::thread::spawn(move || {
         let copied = item_copy::copy_hovered_item(&shortcut_keys);
-        COPYING.store(false, std::sync::atomic::Ordering::SeqCst);
+        drop(guard);
         let event = match copied {
             Ok(text) => {
                 debug::line(format!("[copy] item text received:\n{text}"));
@@ -152,20 +171,44 @@ struct ScreenReadEvent {
     auto: bool,
 }
 
+/// Shown in the overlay when a screen read stops because the game lost the focus (translated there:
+/// same text in src/i18n.ts).
+const SCREEN_READ_FOCUS_LOST: &str = "Screen read cancelled: the game was no longer in front, so nothing was captured. Press the key again in the game.";
+
+fn can_capture_screen_read(screen_read: bool, game_focused: bool, overlay_focused: bool) -> Result<(), &'static str> {
+    if !screen_read {
+        return Err("screen read was turned off");
+    }
+    if !game_focused && !overlay_focused {
+        return Err("focus left the game before capture");
+    }
+    Ok(())
+}
+
+fn can_auto_screen_read(screen_read: bool, screen_read_follow: bool, game_focused: bool) -> bool {
+    screen_read && screen_read_follow && game_focused
+}
+
 /// The list under the price labels changed (a new stash page; Options → Experimental, "read
 /// again"): only that part of the screen read again, without the key. Only while the game is in
 /// front; nothing is sent to the game. The labels sit right of it, so they aren't read.
 #[tauri::command]
 fn screen_reread(app: AppHandle, area: labels::Area) {
-    if !settings::current(&app).screen_read_follow || !win::is_game_focused() {
+    let (enabled, follow) = settings::screen_read_flags(&app);
+    if !can_auto_screen_read(enabled, follow, win::is_game_focused()) {
         return;
     }
     let Some(game) = win::game_client_rect() else { return };
-    if READING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+    let Some(guard) = FlagGuard::acquire(&READING) else {
         return;
-    }
+    };
     std::thread::spawn(move || {
         let start = std::time::Instant::now();
+        let (enabled, follow) = settings::screen_read_flags(&app);
+        if !can_auto_screen_read(enabled, follow, win::is_game_focused()) {
+            debug::line("[ocr] auto reread cancelled: disabled or game lost focus");
+            return;
+        }
         // Inside the game window.
         let left = area.x.max(game.left);
         let top = area.y.max(game.top);
@@ -174,7 +217,11 @@ fn screen_reread(app: AppHandle, area: labels::Area) {
         let rect = win::Rect { left, top, width: (right - left).max(1), height: (bottom - top).max(1) };
         let scale = if game.height <= 1600 { 2 } else { 1 };
         let read = ocr::capture(rect).and_then(|image| ocr::read_both(&image, "en", scale, (left, top)));
-        READING.store(false, std::sync::atomic::Ordering::SeqCst);
+        drop(guard);
+        let (enabled, follow) = settings::screen_read_flags(&app);
+        if !enabled || !follow {
+            return;
+        }
         let window = overlay::current_label(&app);
         let lines = read.unwrap_or_default();
         debug::line(format!("[ocr] read again: {} lines in {} ms", lines.len(), start.elapsed().as_millis()));
@@ -186,6 +233,10 @@ fn screen_reread(app: AppHandle, area: labels::Area) {
 /// copied (the Well of Souls' options…). Nothing is sent to the game.
 pub fn on_screen_read(app: &AppHandle) {
     debug::line("[ocr] screen read pressed");
+    if !settings::screen_read_enabled(app) {
+        debug::line("[ocr] ignored: screen read is off");
+        return;
+    }
     if !win::is_game_focused() && !overlay::is_focused(app) {
         debug::line("[ocr] ignored: the game isn't in front");
         return;
@@ -195,12 +246,11 @@ pub fn on_screen_read(app: &AppHandle) {
 
 fn screen_read(app: &AppHandle) {
     let auto = false;
-    if READING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+    let Some(guard) = FlagGuard::acquire(&READING) else {
         debug::line("[ocr] ignored: a screen read is already in progress");
         return;
-    }
+    };
     let Some(game) = win::game_client_rect() else {
-        READING.store(false, std::sync::atomic::Ordering::SeqCst);
         debug::line("[ocr] ignored: no game window");
         return;
     };
@@ -208,17 +258,46 @@ fn screen_read(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let start = std::time::Instant::now();
+        // If our overlay holds focus, hand focus back to the game before hiding it so Windows
+        // does not activate another window behind it.
+        if overlay::is_focused(&app) {
+            win::focus_game_window();
+        }
         // Our overlays hidden for the capture: their own text isn't read.
         let hidden = overlay::hide_for_capture(&app);
         if !hidden.is_empty() {
             std::thread::sleep(std::time::Duration::from_millis(60));
         }
+        // Protection check immediately before capture: never capture another application.
+        let enabled = settings::screen_read_enabled(&app);
+        if let Err(reason) = can_capture_screen_read(enabled, win::is_game_focused(), overlay::is_focused(&app)) {
+            overlay::show_after_capture(&app, &hidden);
+            if !hidden.is_empty() && !enabled {
+                labels::hide_labels(app.clone());
+            }
+            debug::line(format!("[ocr] cancelled: {reason}"));
+            log::line(format!("Screen read: cancelled ({reason})."));
+            // Said in the overlay when it was open (shown again just above, without the focus). A
+            // closed overlay stays closed, and nothing is said once screen read is turned off.
+            if enabled && overlay::is_visible(&app) {
+                let error = Some(SCREEN_READ_FOCUS_LOST.to_string());
+                let _ = app.emit("screen-read", ScreenReadEvent { lines: Vec::new(), error, window: overlay::current_label(&app), auto });
+            }
+            return;
+        }
         let image = ocr::capture(game);
-        overlay::show_after_capture(&hidden);
+        overlay::show_after_capture(&app, &hidden);
         // Small game text reads better enlarged: twice up to 1600 px high.
         let scale = if game.height <= 1600 { 2 } else { 1 };
         let read = image.and_then(|image| ocr::read_both(&image, "en", scale, (game.left, game.top)));
-        READING.store(false, std::sync::atomic::Ordering::SeqCst);
+        drop(guard);
+        if !settings::screen_read_enabled(&app) {
+            if !hidden.is_empty() {
+                labels::hide_labels(app.clone());
+            }
+            debug::line("[ocr] cancelled: screen read was turned off");
+            return;
+        }
         let window = overlay::current_label(&app);
         let event = match read {
             Ok(lines) => {
@@ -269,7 +348,6 @@ pub fn run() {
             overlay::overlay_ready,
             labels::show_labels,
             labels::hide_labels,
-            labels::read_region,
             labels::region_signature,
             trade::trade_search,
             trade::trade_exchange,
@@ -321,4 +399,48 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FlagGuard, can_auto_screen_read, can_capture_screen_read};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    #[test]
+    fn screen_read_gates_require_enabled_and_valid_focus() {
+        assert_eq!(can_capture_screen_read(true, true, false), Ok(()));
+        assert_eq!(can_capture_screen_read(true, false, true), Ok(()));
+        assert_eq!(can_capture_screen_read(true, false, false), Err("focus left the game before capture"));
+        assert_eq!(can_capture_screen_read(false, true, true), Err("screen read was turned off"));
+
+        assert!(can_auto_screen_read(true, true, true));
+        assert!(!can_auto_screen_read(true, false, true));
+        assert!(!can_auto_screen_read(false, true, true));
+        assert!(!can_auto_screen_read(true, true, false));
+    }
+
+    #[test]
+    fn flag_guard_releases_on_early_return_and_blocks_reentry() {
+        static TEST_FLAG: AtomicBool = AtomicBool::new(false);
+
+        fn try_with_early_return(abort: bool) -> bool {
+            let Some(guard) = FlagGuard::acquire(&TEST_FLAG) else {
+                return false;
+            };
+            if abort {
+                return false;
+            }
+            assert!(FlagGuard::acquire(&TEST_FLAG).is_none());
+            drop(guard);
+            true
+        }
+
+        // Simulates game_client_rect() returning None after acquiring COPYING.
+        assert!(!try_with_early_return(true));
+        assert!(!TEST_FLAG.load(Ordering::SeqCst));
+
+        // Subsequent call must still be able to acquire the flag.
+        assert!(try_with_early_return(false));
+        assert!(!TEST_FLAG.load(Ordering::SeqCst));
+    }
 }

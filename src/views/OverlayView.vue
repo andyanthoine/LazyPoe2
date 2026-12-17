@@ -96,6 +96,8 @@ const mapView = ref(false);
 const isMap = computed(() => !!item.value && isMapItem(item.value) && settings.value?.mapCheck?.enabled !== false);
 /** A screen read shown (the screen read shortcut), over the item. */
 const screenRead = ref<{ lines: ScreenLine[]; error: string | null } | null>(null);
+/** Said by the backend (same text in lib.rs) when a screen read stops because the game lost the focus. */
+const SCREEN_READ_FOCUS_LOST = "Screen read cancelled: the game was no longer in front, so nothing was captured. Press the key again in the game.";
 /** The league searched (the one chosen at the top of the options; "" = the current one). */
 const { league, refresh: setLeague } = createLeagueResolver();
 const refreshLeague = (force = false) =>
@@ -413,6 +415,9 @@ onMounted(async () => {
       currencyBar.value = payload.overlay.currencyBar !== false;
       refreshSupporter();
       refreshPrices(payload.prices);
+      if (!payload.screenRead) {
+        screenRead.value = null;
+      }
     }),
   );
   unlisteners.push(
@@ -429,15 +434,18 @@ onMounted(async () => {
   );
   unlisteners.push(
     await listen<{ lines: ScreenLine[]; error: string | null; window: string; auto: boolean }>("screen-read", async ({ payload }) => {
-      if (!forMe(payload.window)) return;
+      if (!forMe(payload.window) || !settings.value?.screenRead) return;
       // Read again by itself (the page changed): new labels, or none; never the panel.
       if (payload.auto) {
+        if (!settings.value.screenReadFollow) return;
         if (!(await showPriceLabels(payload.lines, true))) invoke("hide_labels").catch(() => {});
         return;
       }
       // Priced items on screen (the Runeshape tome's runes…): their prices beside each line,
       // over the game, instead of this panel.
       if (await showPriceLabels(payload.lines)) return;
+      // Stopped because the game lost the focus: said in an overlay still open, a closed one stays closed.
+      if (payload.error === SCREEN_READ_FOCUS_LOST && !shown.value) return;
       screenRead.value = { lines: payload.lines, error: payload.error };
       tradeMode.value = false;
       error.value = null;
@@ -501,6 +509,7 @@ type PriceTag = { x: number; y: number; height: number; text: string; muted: boo
 /** The labels last put (without the note), to keep a line one read misses (read again: same page). */
 let lastTags: PriceTag[] = [];
 async function showPriceLabels(lines: ScreenLine[], again = false): Promise<boolean> {
+  if (!settings.value?.screenRead) return false;
   const units = settings.value?.prices?.enabled ? settings.value.prices.units : [];
   const values = prices.snapshot?.values;
   if (!values || !units.length) return false;
@@ -556,7 +565,7 @@ async function showPriceLabels(lines: ScreenLine[], again = false): Promise<bool
   const right = Math.max(...all.map((m) => m.x + m.width)) + 10;
   const bottom = Math.max(...all.map((m) => m.y + m.height)) + 10;
   try {
-    await invoke("show_labels", { labels, watch: { x: left, y: top, width: right - left, height: bottom - top }, names: found.map((m) => m.name) });
+    await invoke("show_labels", { labels, watch: { x: left, y: top, width: right - left, height: bottom - top } });
     return true;
   } catch {
     return false;

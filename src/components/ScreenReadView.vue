@@ -40,7 +40,7 @@ onMounted(() => nextTick(() => emit("layout")));
       ><template v-if="item.name"> · {{ item.baseType }}</template><template v-if="item.itemLevel"> · ilvl {{ item.itemLevel }}</template>
     </p>
     <p v-else class="warn">{{ t("Check the item first (mod check), so its tiers are known: then read the screen again.") }}</p>
-    <p v-if="error" class="error">{{ error }}</p>
+    <p v-if="error" class="error">{{ t(error) }}</p>
 
     <ul v-if="matches.length" class="found">
       <li v-for="(m, i) in matches" :key="i">

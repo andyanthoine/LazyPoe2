@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import modData from "../data/mod-data.json";
 import { parseItem } from "./parser";
 import { desecratedMods, type ModData } from "./possible-mods";
-import { matchNames, unpricedRewards, matchScreen, ranges, similarity, skeleton, values, type ScreenLine, noteAnchor, inList } from "./screen-read";
+import { createLabelWatcher, matchNames, unpricedRewards, matchScreen, ranges, similarity, skeleton, values, type ScreenLine, noteAnchor, inList } from "./screen-read";
 import rareCrossbow from "./fixtures/rare-crossbow.txt?raw";
 
 const data = modData as unknown as ModData;
@@ -166,5 +166,176 @@ describe("negative values on screen", () => {
     expect(ranges("(-15--10)% to Cold Resistance")).toEqual([[-15, -10]]);
     expect(ranges("Adds (10-15) to (20-25) Fire Damage")).toEqual([[10, 15], [20, 25]]);
     expect(skeleton("-13(-15--10)% to Cold Resistance")).toBe(skeleton("-13% to Cold Resistance"));
+  });
+});
+
+describe("createLabelWatcher", () => {
+  const sampleLabel = { x: 100, y: 100, height: 20, text: "5 ex", live: true };
+  const sampleArea = { x: 100, y: 100, width: 200, height: 100 };
+  const flatSig = (val: number) => Array.from({ length: 100 }, () => val);
+
+  it("never triggers automatic OCR when follow is off, keeps steady labels, and dismisses after sustained visual change", async () => {
+    let now = 1000;
+    let sig = flatSig(50);
+    const screenReread = vi.fn(async () => {});
+    const hideLabels = vi.fn();
+    const regionSignature = vi.fn(async () => sig);
+
+    const watcher = createLabelWatcher({
+      regionSignature,
+      screenReread,
+      hideLabels,
+      now: () => now,
+    });
+    watcher.applySettings({ screenRead: true, screenReadFollow: false, screenReadInterval: 2 });
+    expect(watcher.onLabels({ labels: [sampleLabel], watch: sampleArea })).toBe(true);
+
+    // Baseline + 10 seconds of unchanged ticks: zero OCR rereads, labels stay up.
+    for (let i = 0; i < 10; i++) {
+      now += 1500;
+      await watcher.tick();
+    }
+    expect(screenReread).not.toHaveBeenCalled();
+    expect(hideLabels).not.toHaveBeenCalled();
+    expect(watcher.labels.value).toHaveLength(1);
+
+    // Brief 1-tick flicker does not dismiss.
+    sig = flatSig(120);
+    await watcher.tick();
+    expect(hideLabels).not.toHaveBeenCalled();
+    sig = flatSig(50);
+    await watcher.tick();
+    expect(hideLabels).not.toHaveBeenCalled();
+
+    // Sustained change (list closed, 3 ticks): dismisses labels cleanly with zero OCR.
+    sig = flatSig(120);
+    await watcher.tick();
+    await watcher.tick();
+    expect(hideLabels).not.toHaveBeenCalled();
+    await watcher.tick();
+    expect(hideLabels).toHaveBeenCalledTimes(1);
+    expect(watcher.labels.value).toEqual([]);
+    expect(screenReread).not.toHaveBeenCalled();
+  });
+
+  it("closes active labels and drops in-flight work when screenRead is disabled", async () => {
+    let resolveSig!: (v: number[]) => void;
+    const screenReread = vi.fn(async () => {});
+    const hideLabels = vi.fn();
+    let call = 0;
+
+    const watcher = createLabelWatcher({
+      regionSignature: () => {
+        call++;
+        if (call === 1) return Promise.resolve(flatSig(50));
+        return new Promise<number[]>((res) => {
+          resolveSig = res;
+        });
+      },
+      screenReread,
+      hideLabels,
+      now: () => 10_000,
+    });
+    watcher.applySettings({ screenRead: true, screenReadFollow: true, screenReadInterval: 1 });
+    watcher.onLabels({ labels: [sampleLabel], watch: sampleArea });
+
+    // First tick sets reference.
+    await watcher.tick();
+    // Second tick is in-flight when user disables screenRead.
+    const inFlight = watcher.tick();
+    watcher.applySettings({ screenRead: false, screenReadFollow: true, screenReadInterval: 1 });
+    expect(hideLabels).toHaveBeenCalledTimes(1);
+    expect(watcher.labels.value).toEqual([]);
+
+    // In-flight signature resolves after disable: must NOT call screenReread.
+    resolveSig(flatSig(150));
+    await inFlight;
+    expect(screenReread).not.toHaveBeenCalled();
+
+    // Subsequent ticks while disabled do not capture at all.
+    await watcher.tick();
+    expect(call).toBe(2);
+  });
+
+  it("triggers screenReread when follow is on and stops when follow turns off mid-flight", async () => {
+    let now = 1000;
+    let resolveSig!: (v: number[]) => void;
+    const screenReread = vi.fn(async () => {});
+    const hideLabels = vi.fn();
+    let call = 0;
+
+    const watcher = createLabelWatcher({
+      regionSignature: () => {
+        call++;
+        if (call === 1) return Promise.resolve(flatSig(50));
+        if (call === 2) return Promise.resolve(flatSig(50));
+        return new Promise<number[]>((res) => {
+          resolveSig = res;
+        });
+      },
+      screenReread,
+      hideLabels,
+      now: () => now,
+    });
+    watcher.applySettings({ screenRead: true, screenReadFollow: true, screenReadInterval: 2 });
+    watcher.onLabels({ labels: [sampleLabel], watch: sampleArea });
+
+    await watcher.tick(); // reference
+    now += 2500;
+    await watcher.tick(); // interval elapsed -> rereads
+    expect(screenReread).toHaveBeenCalledTimes(1);
+
+    // Start another tick after interval, disable follow while in-flight.
+    now += 2500;
+    const inFlight = watcher.tick();
+    watcher.applySettings({ screenRead: true, screenReadFollow: false, screenReadInterval: 2 });
+    resolveSig(flatSig(50));
+    await inFlight;
+    expect(screenReread).toHaveBeenCalledTimes(1);
+  });
+
+  it("dismisses stale labels on a sustained page switch (86/576 cells +60) with follow off while tolerating brief disturbances", async () => {
+    const baseGrid = () => Array.from({ length: 576 }, () => 40);
+    const pageSwitchGrid = (changedCount: number, delta: number) =>
+      Array.from({ length: 576 }, (_, i) => (i < changedCount ? 40 + delta : 40));
+
+    let sig = baseGrid();
+    const screenReread = vi.fn(async () => {});
+    const hideLabels = vi.fn();
+
+    const watcher = createLabelWatcher({
+      regionSignature: async () => sig,
+      screenReread,
+      hideLabels,
+      now: () => 1000,
+    });
+    watcher.applySettings({ screenRead: true, screenReadFollow: false, screenReadInterval: 2 });
+    watcher.onLabels({ labels: [sampleLabel], watch: sampleArea });
+
+    await watcher.tick(); // baseline
+
+    // Minor background noise (< 4% cells changed): keeps labels, zero OCR.
+    sig = pageSwitchGrid(15, 40);
+    for (let i = 0; i < 6; i++) await watcher.tick();
+    expect(hideLabels).not.toHaveBeenCalled();
+
+    // Brief 2-tick disturbance (e.g. cursor/tooltip flicker) followed by return to baseline: tolerated.
+    sig = pageSwitchGrid(86, 60);
+    await watcher.tick();
+    await watcher.tick();
+    expect(hideLabels).not.toHaveBeenCalled();
+    sig = baseGrid();
+    await watcher.tick();
+    expect(hideLabels).not.toHaveBeenCalled();
+
+    // Sustained page switch (86 of 576 cells changed by 60): dismisses after 3 ticks with zero OCR.
+    sig = pageSwitchGrid(86, 60);
+    await watcher.tick();
+    await watcher.tick();
+    expect(hideLabels).not.toHaveBeenCalled();
+    await watcher.tick();
+    expect(hideLabels).toHaveBeenCalledTimes(1);
+    expect(watcher.labels.value).toEqual([]);
+    expect(screenReread).not.toHaveBeenCalled();
   });
 });
