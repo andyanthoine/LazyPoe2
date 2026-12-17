@@ -58,9 +58,11 @@ clipboard read once per key press, no game memory, no network traffic.
 
 ## Known gaps
 
-- **Not yet tried with the real game in all setups.** The whole chain (shortcut,
-  Ctrl + C, clipboard, overlay) was tested against a stand-in window; please report
-  what happens in the game: the overlay over a fullscreen game, the copy from Proton.
+- **Tried in the game on one setup so far:** Arch (Omarchy), Hyprland 0.56.2, NVIDIA
+  RTX 4080, WebKitGTK 2.54, the game under Proton, fullscreen. The mod check, the overlay
+  over the game, dragging and pinning it work there. Other setups: please report.
+- Holding Alt (the keep-open key) to keep the overlay open while moving away: untested;
+  the "Mod check (stays open)" shortcut doesn't need it.
 - Mouse-button shortcuts go through Hyprland bindings: untested.
 - The overlay can't be resized from its edges (layer-shell surfaces have no window frame).
 - The screen read (tesseract) is less tested than Windows' OCR.
