@@ -14,8 +14,8 @@ import HelpGuide from "../components/HelpGuide.vue";
 import HelpPage from "../components/HelpPage.vue";
 import { invoke } from "@tauri-apps/api/core";
 import { dailyUpdateCheck, installUpdate, updateState } from "../updates";
-import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
-import { prices, refreshPrices } from "../prices";
+import { applyStrikeRemoved, applyTextColors, getSettings, updateSettings, type Settings } from "../settings";
+import { currentLeague, prices, refreshPrices } from "../prices";
 import { marketName } from "../item/market";
 import MarketView from "../components/MarketView.vue";
 import type { ParsedItem } from "../item/parser";
@@ -68,13 +68,12 @@ watch([optionsOpen, helpOpen], ([options, help]) => {
 const itemText = ref("");
 /** "This is my gear": the item saved in the settings, by hand only. */
 async function saveGear(slot: string, text: string | null) {
-  const fresh = await getSettings();
-  const myGear = { ...(fresh.myGear ?? {}) };
-  if (text) myGear[slot] = text;
-  else delete myGear[slot];
-  const next = { ...fresh, myGear };
-  settings.value = next;
-  await saveSettings(next);
+  settings.value = await updateSettings((fresh) => {
+    const myGear = { ...(fresh.myGear ?? {}) };
+    if (text) myGear[slot] = text;
+    else delete myGear[slot];
+    return { ...fresh, myGear };
+  });
 }
 
 /**
@@ -174,7 +173,7 @@ onUnmounted(() => {
       :item="item"
       :name="market"
       :units="settings?.prices?.units"
-      :league="prices.snapshot?.league ?? 'Standard'"
+      :league="settings?.prices?.league || (!prices.cached && prices.snapshot?.league) || (prices.leagues.length ? currentLeague(prices.leagues) : 'Standard')"
       :sellers="false"
       :options="settings?.trade"
     />

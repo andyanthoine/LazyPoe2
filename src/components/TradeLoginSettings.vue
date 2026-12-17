@@ -6,7 +6,7 @@ import { onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { getSettings, saveSettings, type Settings } from "../settings";
+import { getSettings, updateSettings, type Settings } from "../settings";
 import { DEFAULT_TRADE_OPTIONS } from "../item/trade";
 import { t } from "../i18n";
 
@@ -25,10 +25,10 @@ const openSite = () => openUrl("https://www.pathofexile.com/my-account");
 const trade = () => ({ ...DEFAULT_TRADE_OPTIONS, ...settings.value?.trade });
 
 async function setAccount(account: string) {
-  const fresh = await getSettings();
-  const next: Settings = { ...fresh, trade: { ...DEFAULT_TRADE_OPTIONS, ...fresh.trade, account: account.trim() } };
-  settings.value = next;
-  await saveSettings(next);
+  settings.value = await updateSettings((fresh) => ({
+    ...fresh,
+    trade: { ...DEFAULT_TRADE_OPTIONS, ...fresh.trade, account: account.trim() },
+  }));
 }
 
 function changeAccount() {
@@ -66,10 +66,15 @@ async function saveLogin() {
 }
 
 async function removeLogin() {
-  await invoke("trade_login_clear");
-  saved.value = false;
-  editing.value = false;
-  message.value = t("Login removed from this PC.");
+  message.value = "";
+  try {
+    await invoke("trade_login_clear");
+    saved.value = false;
+    editing.value = false;
+    message.value = t("Login removed from this PC.");
+  } catch (e) {
+    message.value = String(e);
+  }
 }
 
 let unlisten: UnlistenFn | undefined;

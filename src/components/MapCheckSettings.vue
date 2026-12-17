@@ -44,9 +44,10 @@ const groups = computed(() =>
 
 async function save(next: MapCheck) {
   if (!settings.value) return;
-  const fresh = { ...settings.value, mapCheck: next };
+  const base = settings.value;
+  const fresh = { ...base, mapCheck: next };
   settings.value = fresh;
-  await saveSettings(fresh);
+  await saveSettings(fresh, base);
 }
 
 const setMark = (key: string, mark: Mark | undefined) => save(withProfile(check.value, withMark(profile.value, key, mark)));

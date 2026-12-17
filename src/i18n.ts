@@ -278,6 +278,7 @@ const FR: Record<string, string> = {
   League: "Ligue",
   "Current league (softcore)": "Ligue en cours (softcore)",
   "Current league: {league}": "Ligue en cours : {league}",
+  "Finding the current league…": "Recherche de la ligue en cours…",
   "Refresh prices now": "Mettre à jour les prix maintenant",
   "Refreshing…": "Mise à jour…",
   "Follows the new league by itself when it starts.": "Passe toute seule à la nouvelle ligue quand elle démarre.",
@@ -285,6 +286,15 @@ const FR: Record<string, string> = {
   "Couldn't get the prices:": "Impossible de récupérer les prix :",
   "Prices of {league}, updated at {time}. Refreshed every hour.": "Prix de {league}, mis à jour à {time}. Rafraîchis toutes les heures.",
   "Price on poe.ninja ({league})": "Prix sur poe.ninja ({league})",
+  "Cached poe.ninja price ({league}, {age})": "Prix poe.ninja en cache ({league}, {age})",
+  "Showing cached prices of {league} ({age}).": "Prix en cache de {league} affichés ({age}).",
+  "Cached prices: {league} ({age})": "Prix en cache : {league} ({age})",
+  "Screen read cancelled: the game was no longer in front, so nothing was captured. Press the key again in the game.":
+    "Lecture d'écran annulée : le jeu n'était plus au premier plan, rien n'a été capturé. Appuyez de nouveau sur la touche dans le jeu.",
+  "<1 min ago": "il y a <1 min",
+  "{n} min ago": "il y a {n} min",
+  "{n} h ago": "il y a {n} h",
+  "{n} d ago": "il y a {n} j",
   "When the overlay is too tall for the game window": "Quand l'overlay est trop haut pour la fenêtre du jeu",
   "Two columns: prefixes and suffixes side by side, to see everything":
     "Deux colonnes : préfixes et suffixes côte à côte, pour tout voir",
@@ -509,6 +519,10 @@ const FR: Record<string, string> = {
   "Settings exported.": "Réglages exportés.",
   "Build profiles added.": "Profils de build ajoutés.",
   "Settings imported.": "Réglages importés.",
+  "Settings imported, except the trade-site login in the file: it couldn't be saved. Your previous login and account name are kept. To use the file's account, sign in again in Options → Price check.":
+    "Réglages importés, sauf la connexion au site d'échange du fichier : elle n'a pas pu être enregistrée. Votre connexion et votre nom de compte précédents sont conservés. Pour utiliser le compte du fichier, reconnectez-vous dans Options → Prix (site d'échange).",
+  "The settings couldn't be saved, and your previous trade-site login couldn't be put back: sign in again (Options → Price check).":
+    "Les réglages n'ont pas pu être enregistrés, et votre connexion précédente au site d'échange n'a pas pu être rétablie : reconnectez-vous (Options → Prix (site d'échange)).",
   "Build profiles from LazyPoe2 {version}: {names}. They will be added next to yours.": "Profils de build de LazyPoe2 {version} : {names}. Ils seront ajoutés à côté des vôtres.",
   "Settings from LazyPoe2 {version}, with the profiles {names}.": "Réglages de LazyPoe2 {version}, avec les profils {names}.",
   "They replace all your current settings (shortcuts, overlay, profiles…).": "Ils remplacent tous vos réglages actuels (raccourcis, overlay, profils…).",
@@ -537,6 +551,7 @@ const FR: Record<string, string> = {
   "{marks} map marks · {rules} item rules": "{marks} marques de cartes · {rules} règles d'objets",
   "Create, copy or rename profiles in Build profiles.": "Créez, copiez ou renommez les profils dans Profils de build.",
   "Item check": "Vérif. des objets",
+  "Not saved: {error}": "Non enregistré : {error}",
   "Colour each modifier by its tier": "Colorer chaque modificateur selon son tier",
   Global: "Global",
   "One rule per modifier, for every item.": "Une règle par modificateur, pour tous les objets.",

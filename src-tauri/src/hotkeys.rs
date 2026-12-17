@@ -7,7 +7,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
@@ -118,16 +118,108 @@ pub fn run_action(app: &AppHandle, action: Action) {
 
 /// Called by the global-shortcut plugin when a registered key is pressed.
 pub fn on_shortcut(app: &AppHandle, shortcut: &Shortcut) {
-    let action = app.state::<Registered>().0.lock().unwrap().iter().find(|(s, _)| s == shortcut).map(|(_, a)| *a);
+    let action = app
+        .state::<Registered>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .find(|(s, _)| s == shortcut)
+        .map(|(_, a)| *a);
     debug::line(format!("[keys] shortcut received: {shortcut} -> {action:?}"));
     if let Some(action) = action {
         run_action(app, action);
     }
 }
 
+/// Minimum delay before retrying a shortcut registration that failed (e.g. held by another app).
+const RETRY_INTERVAL: Duration = Duration::from_secs(2);
+
+struct SyncDiff<K, A> {
+    changed: bool,
+    freed: Vec<(K, A)>,
+    reserved: Vec<(K, A)>,
+    /// First-time failures for a (key, action) pair; retries stay silent to avoid log spam.
+    new_failures: Vec<(K, A, String)>,
+}
+
+/// Tracks actually-registered shortcuts and failed attempts so failed registrations are never
+/// recorded as active, valid keys are not churned, and retries happen at a bounded rate.
+struct ShortcutSync<K, A> {
+    active: Vec<(K, A)>,
+    failed: Vec<(K, A, Instant)>,
+}
+
+impl<K: Copy + PartialEq, A: Copy + PartialEq> ShortcutSync<K, A> {
+    fn new() -> Self {
+        Self { active: Vec::new(), failed: Vec::new() }
+    }
+
+    fn sync<R, U>(&mut self, desired: &[(K, A)], now: Instant, mut register: R, mut unregister: U) -> SyncDiff<K, A>
+    where
+        R: FnMut(K) -> Result<(), String>,
+        U: FnMut(K),
+    {
+        let mut diff = SyncDiff { changed: false, freed: Vec::new(), reserved: Vec::new(), new_failures: Vec::new() };
+
+        // 1. Unregister shortcuts no longer desired; keep already-valid registrations untouched.
+        let mut kept = Vec::with_capacity(self.active.len());
+        for &(key, action) in &self.active {
+            if let Some(&(_, next_action)) = desired.iter().find(|(dk, _)| *dk == key) {
+                if next_action != action {
+                    diff.changed = true;
+                }
+                kept.push((key, next_action));
+            } else {
+                unregister(key);
+                diff.freed.push((key, action));
+                diff.changed = true;
+            }
+        }
+        self.active = kept;
+
+        // 2. Forget failure records for shortcuts no longer desired with the same action.
+        self.failed.retain(|(fk, fa, _)| desired.iter().any(|(dk, da)| dk == fk && da == fa));
+
+        // 3. Register missing desired shortcuts, respecting the retry interval for prior failures.
+        for &(key, action) in desired {
+            if self.active.iter().any(|(ak, _)| *ak == key) {
+                continue;
+            }
+            let prev_failure = self.failed.iter().position(|(fk, fa, _)| *fk == key && *fa == action);
+            if let Some(idx) = prev_failure
+                && now.saturating_duration_since(self.failed[idx].2) < RETRY_INTERVAL
+            {
+                continue;
+            }
+            match register(key) {
+                Ok(()) => {
+                    self.active.push((key, action));
+                    if let Some(idx) = prev_failure {
+                        self.failed.swap_remove(idx);
+                    }
+                    diff.reserved.push((key, action));
+                    diff.changed = true;
+                }
+                Err(e) => {
+                    if let Some(idx) = prev_failure {
+                        self.failed[idx].2 = now;
+                    } else {
+                        self.failed.push((key, action, now));
+                        diff.new_failures.push((key, action, e));
+                    }
+                }
+            }
+        }
+
+        diff
+    }
+}
+
 /// Keeps the registered keyboard shortcuts in sync with focus and settings.
 pub fn sync_keyboard_shortcuts(app: AppHandle) {
     let mut last_front = String::new();
+    let mut sync = ShortcutSync::<Shortcut, Action>::new();
     loop {
         if debug::on() {
             let front = front_window(&app);
@@ -146,32 +238,32 @@ pub fn sync_keyboard_shortcuts(app: AppHandle) {
                 desired.push((s, action));
             }
         }
-        let state = app.state::<Registered>();
-        let mut registered = state.0.lock().unwrap();
-        if *registered != desired {
-            let shortcuts = app.global_shortcut();
-            for (shortcut, action) in registered.iter() {
-                let _ = shortcuts.unregister(*shortcut);
-                if !desired.iter().any(|(s, _)| s == shortcut) {
-                    debug::line(format!("[keys] freed {shortcut} ({action:?}): other apps get this key again"));
-                }
-            }
-            for (shortcut, action) in &desired {
-                match shortcuts.register(*shortcut) {
-                    Err(e) => {
-                        crate::log::line(format!("[hotkeys] cannot register {action:?}: {e}"));
-                        debug::line(format!("[keys] CANNOT reserve {shortcut} ({action:?}): {e} (another app may hold this key)"));
-                    }
-                    Ok(()) if !registered.iter().any(|(s, _)| s == shortcut) => debug::line(format!(
-                        "[keys] reserved {shortcut} ({action:?}): other apps don't get this key while it is reserved ({})",
-                        reserve_reason(&app, *action)
-                    )),
-                    Ok(()) => {}
-                }
-            }
-            *registered = desired;
+        let shortcuts = app.global_shortcut();
+        // Run plugin register/unregister calls outside the Registered lock so on_shortcut cannot contend or deadlock.
+        let diff = sync.sync(
+            &desired,
+            Instant::now(),
+            |s| shortcuts.register(s).map_err(|e| e.to_string()),
+            |s| {
+                let _ = shortcuts.unregister(s);
+            },
+        );
+        if diff.changed {
+            *app.state::<Registered>().0.lock().unwrap_or_else(|e| e.into_inner()) = sync.active.clone();
         }
-        drop(registered);
+        for (shortcut, action) in diff.freed {
+            debug::line(format!("[keys] freed {shortcut} ({action:?}): other apps get this key again"));
+        }
+        for (shortcut, action) in diff.reserved {
+            debug::line(format!(
+                "[keys] reserved {shortcut} ({action:?}): other apps don't get this key while it is reserved ({})",
+                reserve_reason(&app, action)
+            ));
+        }
+        for (shortcut, action, err) in diff.new_failures {
+            crate::log::line(format!("[hotkeys] cannot register {action:?}: {err}"));
+            debug::line(format!("[keys] CANNOT reserve {shortcut} ({action:?}): {err} (another app may hold this key)"));
+        }
         std::thread::sleep(Duration::from_millis(100));
     }
 }
@@ -297,7 +389,7 @@ fn front_window(app: &AppHandle) -> String {
 
 /// Writes the shortcuts reserved right now, and the mouse bindings, to the problem recording.
 pub fn log_registered(app: &AppHandle) {
-    let registered = app.state::<Registered>().0.lock().unwrap().clone();
+    let registered = app.state::<Registered>().0.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let list = registered.iter().map(|(s, a)| format!("{s} ({a:?})")).collect::<Vec<_>>().join(", ");
     debug::line(format!("[keys] reserved now: {}", if list.is_empty() { "none".into() } else { list }));
 }
@@ -366,4 +458,126 @@ pub fn start_mouse_hook(app: AppHandle) {
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {}
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_registration_is_not_recorded_and_retries_at_bounded_rate_without_log_spam() {
+        let mut sync = ShortcutSync::<u32, Action>::new();
+        let t0 = Instant::now();
+        let desired = [(1, Action::ModCheck), (2, Action::TradeSearch)];
+
+        // Key 2 fails initially; only key 1 becomes active.
+        let mut attempts = Vec::new();
+        let diff = sync.sync(
+            &desired,
+            t0,
+            |k| {
+                attempts.push(k);
+                if k == 2 { Err("in use".into()) } else { Ok(()) }
+            },
+            |_| panic!("nothing to unregister"),
+        );
+        assert_eq!(sync.active, [(1, Action::ModCheck)]);
+        assert_eq!(attempts, [1, 2]);
+        assert_eq!(diff.new_failures.len(), 1);
+        assert_eq!(diff.new_failures[0].0, 2);
+
+        // Before RETRY_INTERVAL: key 1 is not re-registered, key 2 is not retried.
+        attempts.clear();
+        let diff = sync.sync(
+            &desired,
+            t0 + Duration::from_millis(500),
+            |k| {
+                attempts.push(k);
+                Ok(())
+            },
+            |_| panic!("nothing to unregister"),
+        );
+        assert!(attempts.is_empty());
+        assert!(!diff.changed);
+        assert!(diff.new_failures.is_empty());
+
+        // After RETRY_INTERVAL: key 2 is retried, still fails -> silent (no new_failures spam).
+        attempts.clear();
+        let diff = sync.sync(
+            &desired,
+            t0 + RETRY_INTERVAL,
+            |k| {
+                attempts.push(k);
+                Err("still in use".into())
+            },
+            |_| panic!("nothing to unregister"),
+        );
+        assert_eq!(attempts, [2]);
+        assert!(diff.new_failures.is_empty());
+        assert_eq!(sync.active, [(1, Action::ModCheck)]);
+
+        // After another RETRY_INTERVAL: key 2 now succeeds and joins active; key 1 was never re-registered.
+        attempts.clear();
+        let diff = sync.sync(
+            &desired,
+            t0 + RETRY_INTERVAL * 2,
+            |k| {
+                attempts.push(k);
+                Ok(())
+            },
+            |_| panic!("nothing to unregister"),
+        );
+        assert_eq!(attempts, [2]);
+        assert!(diff.changed);
+        assert_eq!(sync.active, [(1, Action::ModCheck), (2, Action::TradeSearch)]);
+    }
+
+    #[test]
+    fn adding_or_removing_one_shortcut_does_not_churn_valid_keys() {
+        let mut sync = ShortcutSync::<u32, Action>::new();
+        let t0 = Instant::now();
+        let mut registered_calls = Vec::new();
+        let mut unregistered_calls = Vec::new();
+
+        sync.sync(
+            &[(1, Action::ModCheck)],
+            t0,
+            |k| {
+                registered_calls.push(k);
+                Ok(())
+            },
+            |k| unregistered_calls.push(k),
+        );
+        assert_eq!(registered_calls, [1]);
+        assert!(unregistered_calls.is_empty());
+
+        // Adding CloseOverlay keeps ModCheck registered without touching it.
+        registered_calls.clear();
+        sync.sync(
+            &[(1, Action::ModCheck), (2, Action::CloseOverlay)],
+            t0 + Duration::from_millis(100),
+            |k| {
+                registered_calls.push(k);
+                Ok(())
+            },
+            |k| unregistered_calls.push(k),
+        );
+        assert_eq!(registered_calls, [2]);
+        assert!(unregistered_calls.is_empty());
+
+        // Removing CloseOverlay unregisters only key 2.
+        registered_calls.clear();
+        sync.sync(
+            &[(1, Action::ModCheck)],
+            t0 + Duration::from_millis(200),
+            |k| {
+                registered_calls.push(k);
+                Ok(())
+            },
+            |k| unregistered_calls.push(k),
+        );
+        assert!(registered_calls.is_empty());
+        assert_eq!(unregistered_calls, [2]);
+        assert_eq!(sync.active, [(1, Action::ModCheck)]);
+    }
 }

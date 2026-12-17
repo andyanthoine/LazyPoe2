@@ -16,12 +16,15 @@ interface ImportSummary {
 const profilesOnly = ref(false);
 const leaveOutPersonal = ref(true);
 const message = ref("");
+/** Imported, but not all of it: the file's login couldn't be saved. */
+const warning = ref("");
 const error = ref("");
 const pending = ref<ImportSummary | null>(null);
 const busy = ref(false);
 
 async function run(action: () => Promise<void>) {
   message.value = "";
+  warning.value = "";
   error.value = "";
   busy.value = true;
   try {
@@ -49,8 +52,10 @@ const apply = (yes: boolean) =>
   run(async () => {
     const kind = pending.value?.kind;
     pending.value = null;
-    await invoke("import_apply", { apply: yes });
-    if (yes) message.value = t(kind === "profiles" ? "Build profiles added." : "Settings imported.");
+    const complete = await invoke<boolean>("import_apply", { apply: yes });
+    if (!yes) return;
+    if (complete) message.value = t(kind === "profiles" ? "Build profiles added." : "Settings imported.");
+    else warning.value = t("Settings imported, except the trade-site login in the file: it couldn't be saved. Your previous login and account name are kept. To use the file's account, sign in again in Options → Price check.");
   });
 </script>
 
@@ -83,6 +88,7 @@ const apply = (yes: boolean) =>
       <span v-if="message" class="ok">{{ message }}</span>
       <span v-if="error" class="error">{{ error }}</span>
     </div>
+    <p v-if="warning" class="warning">{{ warning }}</p>
 
     <div v-if="pending" class="pending">
       <p v-if="pending.kind === 'profiles'">

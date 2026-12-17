@@ -2,43 +2,38 @@
 // How the overlay looks: text size, background opacity and which parts of the item view it shows.
 import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { DEFAULT_TEXT_COLORS, getSettings, ITEM_SECTIONS, saveSettings, type ItemSection, type Settings } from "../settings";
+import {
+  createOverlaySettingsSaver,
+  DEFAULT_TEXT_COLORS,
+  getSettings,
+  ITEM_SECTIONS,
+  patchOverlaySettings,
+  type EditableOverlayPatch,
+  type ItemSection,
+  type Settings,
+} from "../settings";
 import { t } from "../i18n";
 
 const settings = ref<Settings | null>(null);
+const saver = createOverlaySettingsSaver({
+  patch: patchOverlaySettings,
+  onUpdate: (next) => (settings.value = next),
+});
 
-let saveTimer: number | undefined;
 /** Shown at once; saved (and sent to the overlay) a moment after the last change, while dragging too. */
-function update(change: Partial<Settings["overlay"]>, delay = 0) {
+function update(change: EditableOverlayPatch, delay = 0) {
   if (!settings.value) return;
-  const next: Settings = { ...settings.value, overlay: { ...settings.value.overlay, ...change } };
-  settings.value = next;
-  window.clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => {
-    saveTimer = undefined;
-    saveSettings(next);
-  }, delay);
+  saver.schedule(settings.value, { overlay: change }, delay);
 }
 
 /** Text colours: shown at once while picking, saved a moment after. */
 function setColor(key: keyof Settings["textColors"], e: Event) {
   if (!settings.value) return;
-  const next: Settings = {
-    ...settings.value,
-    textColors: { ...settings.value.textColors, [key]: (e.target as HTMLInputElement).value },
-  };
-  settings.value = next;
-  window.clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => {
-    saveTimer = undefined;
-    saveSettings(next);
-  }, 60);
+  saver.schedule(settings.value, { textColors: { [key]: (e.target as HTMLInputElement).value } }, 60);
 }
 function resetColors() {
   if (!settings.value) return;
-  const next: Settings = { ...settings.value, textColors: { ...DEFAULT_TEXT_COLORS } };
-  settings.value = next;
-  saveSettings(next);
+  saver.schedule(settings.value, { textColors: { ...DEFAULT_TEXT_COLORS } }, 0);
 }
 const COLOR_ROWS: { key: keyof Settings["textColors"]; name: string }[] = [
   { key: "currentMods", name: "Item's modifiers" },
@@ -59,12 +54,13 @@ function toggleSection(id: ItemSection) {
 let unlisten: UnlistenFn | undefined;
 onMounted(async () => {
   settings.value = await getSettings();
-  // While a slider is moving, an older saved value coming back mustn't make it jump.
-  unlisten = await listen<Settings>("settings-changed", ({ payload }) => {
-    if (saveTimer === undefined) settings.value = payload;
-  });
+  // Keep in-progress slider/colour drags intact while adopting unrelated changes from other panels.
+  unlisten = await listen<Settings>("settings-changed", ({ payload }) => saver.onExternal(payload));
 });
-onUnmounted(() => unlisten?.());
+onUnmounted(() => {
+  saver.dispose();
+  unlisten?.();
+});
 </script>
 
 <template>

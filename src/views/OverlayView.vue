@@ -19,8 +19,8 @@ import { readItem } from "../mod-data";
 import { applyLanguage, t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
 import type { ItemCopyEvent } from "../events";
-import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
-import { priceLabel, prices, refreshPrices, resolveLeague } from "../prices";
+import { applyStrikeRemoved, applyTextColors, getSettings, updateSettings, type Settings } from "../settings";
+import { createLeagueResolver, priceLabel, prices, refreshPrices, snapshotAge } from "../prices";
 import { modData } from "../mod-data";
 import { tradeSearch, tradeUrl } from "../item/trade";
 import { debugLog } from "../debug";
@@ -54,17 +54,18 @@ const frameAt = (spot: "title" | "border") => {
 const compareNow = ref(false);
 /** "This is my gear": the copied item saved in the settings, by hand only. */
 async function saveGear(slot: string, text: string | null) {
-  const fresh = await getSettings();
-  const myGear = { ...(fresh.myGear ?? {}) };
-  if (text) myGear[slot] = text;
-  else delete myGear[slot];
-  const next = { ...fresh, myGear };
-  settings.value = next;
-  await saveSettings(next);
+  settings.value = await updateSettings((fresh) => {
+    const myGear = { ...(fresh.myGear ?? {}) };
+    if (text) myGear[slot] = text;
+    else delete myGear[slot];
+    return { ...fresh, myGear };
+  });
 }
-// Each item shown: prices refreshed if they're over an hour old (one request at most).
-watch(item, () => {
-  if (settings.value?.prices) refreshPrices(settings.value.prices);
+// Each item shown: prices and automatic league refreshed (one request at most, respecting cooldowns).
+watch(item, (current) => {
+  if (!current || !settings.value) return;
+  refreshLeague();
+  if (settings.value.prices) refreshPrices(settings.value.prices);
 });
 const error = ref<string | null>(null);
 const panel = ref<HTMLElement | null>(null);
@@ -94,10 +95,37 @@ const mapView = ref(false);
 const isMap = computed(() => !!item.value && isMapItem(item.value) && settings.value?.mapCheck?.enabled !== false);
 /** A screen read shown (the screen read shortcut), over the item. */
 const screenRead = ref<{ lines: ScreenLine[]; error: string | null } | null>(null);
+/** Said by the backend (same text in lib.rs) when a screen read stops because the game lost the focus. */
+const SCREEN_READ_FOCUS_LOST = "Screen read cancelled: the game was no longer in front, so nothing was captured. Press the key again in the game.";
 /** The league searched (the one chosen at the top of the options; "" = the current one). */
-const league = ref("Standard");
-async function refreshLeague() {
-  league.value = await resolveLeague(settings.value?.prices?.league ?? "").catch(() => "Standard");
+const { league, refresh: setLeague } = createLeagueResolver();
+const refreshLeague = (force = false) =>
+  settings.value ? setLeague(settings.value.prices?.league, force) : Promise.resolve(league.value);
+/**
+ * Each price check or trade site action, each item and each hiding of the overlay: a new number.
+ * An action waiting for the league goes on only if it is still the last one.
+ */
+let tradeSwitchSeq = 0;
+/** The latest price check or trade site action waits for the current league (being looked up). */
+const leaguePending = ref(false);
+/** A new action (or the overlay hidden): the one before stops waiting. */
+function nextSwitch(): number {
+  leaguePending.value = false;
+  return ++tradeSwitchSeq;
+}
+/**
+ * The league for a user action, looked up now in automatic mode (once loaded, at once). The overlay
+ * stays shown and usable meanwhile (Escape closes it). False when the action is outdated once it is
+ * known: overlay hidden, another item, another action.
+ */
+async function leagueFor(mySwitch: number): Promise<boolean> {
+  leaguePending.value = !settings.value?.prices?.league && !prices.leagues.length;
+  try {
+    await refreshLeague(true);
+  } finally {
+    if (mySwitch === tradeSwitchSeq) leaguePending.value = false;
+  }
+  return mySwitch === tradeSwitchSeq;
 }
 /** Donors don't see the "Support LazyPoe2" line at the bottom. */
 const supporter = ref(true);
@@ -128,6 +156,11 @@ function measure(): number {
 
 /** The overlay is on screen. */
 const shown = ref(false);
+/**
+ * Each fitting of the window to its content, and each hiding: a new number. A fitting that waited
+ * (for the game window's height) goes on only if it is still the last one.
+ */
+let layoutSeq = 0;
 
 /** Resizes made by the app itself (fitting the content) aren't the user's: ignored until then. */
 let autoResizeUntil = 0;
@@ -144,6 +177,7 @@ async function fitWindow(contentWidth: number, contentHeight: number) {
 /** keepColumns: a refit while the user works in the overlay keeps its width, so what they click stays under the cursor. */
 async function show(keepColumns = false) {
   shown.value = true;
+  const myLayout = ++layoutSeq;
   if (pinned.value) {
     // Pinned: keep the user's position, size and layout (the backend ignores the size).
     await invoke("show_overlay", { contentWidth: window.innerWidth, contentHeight: window.innerHeight });
@@ -154,6 +188,8 @@ async function show(keepColumns = false) {
   if (!keepColumns) columns.value = 1;
   await nextTick();
   const maxHeight = await invoke<number>("overlay_max_height");
+  // Hidden meanwhile (Escape, a click in the game) or fitted again since: never shown again from here.
+  if (myLayout !== layoutSeq) return;
   let height = measure();
   if (height > maxHeight && settings.value?.overlay.twoColumns !== false && !tradeMode.value) {
     // Too tall for the game window: prefixes and suffixes side by side.
@@ -161,6 +197,7 @@ async function show(keepColumns = false) {
     await nextTick();
     height = measure();
   }
+  if (myLayout !== layoutSeq) return;
   await fitWindow(contentWidth() * zoom.value, Math.min(height, maxHeight));
 }
 
@@ -176,12 +213,12 @@ function onResize() {
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(async () => {
     // Saved over the settings as they are now (never over an older copy of this window's).
-    const fresh = await getSettings();
-    if (Number.isFinite(zoom.value) && Math.abs(fresh.overlay.scale - zoom.value) > 0.01) {
-      const next = { ...fresh, overlay: { ...fresh.overlay, scale: zoom.value } };
-      settings.value = next;
-      await saveSettings(next);
-    }
+    const wantedZoom = zoom.value;
+    settings.value = await updateSettings((fresh) =>
+      Number.isFinite(wantedZoom) && Math.abs(fresh.overlay.scale - wantedZoom) > 0.01
+        ? { ...fresh, overlay: { ...fresh.overlay, scale: wantedZoom } }
+        : null,
+    );
     // Resizing from the top or left edges moves the window too.
     const pos = await getCurrentWindow().outerPosition();
     if (detached.value || !placedAt || pos.x !== placedAt.x || pos.y !== placedAt.y) await invoke("remember_overlay_position");
@@ -238,11 +275,9 @@ async function openOptions(search?: string) {
 
 async function toggleCurrencyBar() {
   currencyBar.value = !currencyBar.value;
+  const wanted = currencyBar.value;
   // Remembered: saved over the settings as they are now.
-  const fresh = await getSettings();
-  const next = { ...fresh, overlay: { ...fresh.overlay, currencyBar: currencyBar.value } };
-  settings.value = next;
-  await saveSettings(next);
+  settings.value = await updateSettings((fresh) => ({ ...fresh, overlay: { ...fresh.overlay, currencyBar: wanted } }));
   if (detached.value) {
     // Keep the text size: widen or narrow the window by the bar's width.
     markAutoResize();
@@ -266,7 +301,8 @@ function naturalHeight(): number {
  * its height follows, as far as the game window allows; its place and width stay the user's.
  */
 async function onLayout() {
-  if (!item.value) return;
+  // Hidden (Escape, a click in the game): late results never bring it back.
+  if (!item.value || !shown.value) return;
   if (!detached.value) return show(true);
   markAutoResize();
   await invoke("fit_overlay_height", { contentHeight: naturalHeight() });
@@ -274,9 +310,12 @@ async function onLayout() {
 
 /** A tooltip taller than the window: grow it (down to the game's height), then back. */
 async function onTooltipSpace(event: Event) {
-  if (detached.value || !item.value) return;
+  if (detached.value || !item.value || !shown.value) return;
+  const myLayout = layoutSeq;
   const wanted = (event as CustomEvent<{ height: number }>).detail.height;
   const maxHeight = await invoke<number>("overlay_max_height");
+  // Hidden or fitted again meanwhile: left as it is.
+  if (myLayout !== layoutSeq) return;
   const height = Math.min(Math.max(measure(), wanted), maxHeight);
   if (Math.abs(height - window.innerHeight) < 2) return;
   await fitWindow(window.innerWidth, height);
@@ -338,7 +377,14 @@ const tradePanel = ref<InstanceType<typeof TradePanel> | null>(null);
 /** Magnifier: opens the price check; once in it, searches the ticked rows on the trade site. */
 async function onMagnifier() {
   if (tradeMode.value && market.value) return openExchange();
-  if (tradeMode.value && tradePanel.value) return tradePanel.value.search();
+  if (tradeMode.value && tradePanel.value) {
+    const mySwitch = nextSwitch();
+    if (!(await leagueFor(mySwitch))) return;
+    await nextTick();
+    // Still the same item and price check (anything else made a new number): its panel, in the league known now.
+    if (mySwitch !== tradeSwitchSeq || !tradeMode.value) return;
+    return tradePanel.value?.search();
+  }
   await toggleTrade();
 }
 
@@ -366,11 +412,17 @@ onMounted(async () => {
       currencyBar.value = payload.overlay.currencyBar !== false;
       refreshSupporter();
       refreshPrices(payload.prices);
+      if (!payload.screenRead) {
+        screenRead.value = null;
+      }
     }),
   );
   unlisteners.push(
     await listen<string | null>("overlay-hidden", ({ payload }) => {
       if (!forMe(payload)) return;
+      // Hidden: an action still waiting for the league, or a fitting for the height, is dropped.
+      nextSwitch();
+      layoutSeq++;
       shown.value = false;
       pinned.value = false;
       detached.value = false;
@@ -379,15 +431,18 @@ onMounted(async () => {
   );
   unlisteners.push(
     await listen<{ lines: ScreenLine[]; error: string | null; window: string; auto: boolean }>("screen-read", async ({ payload }) => {
-      if (!forMe(payload.window)) return;
+      if (!forMe(payload.window) || !settings.value?.screenRead) return;
       // Read again by itself (the page changed): new labels, or none; never the panel.
       if (payload.auto) {
+        if (!settings.value.screenReadFollow) return;
         if (!(await showPriceLabels(payload.lines, true))) invoke("hide_labels").catch(() => {});
         return;
       }
       // Priced items on screen (the Runeshape tome's runes…): their prices beside each line,
       // over the game, instead of this panel.
       if (await showPriceLabels(payload.lines)) return;
+      // Stopped because the game lost the focus: said in an overlay still open, a closed one stays closed.
+      if (payload.error === SCREEN_READ_FOCUS_LOST && !shown.value) return;
       screenRead.value = { lines: payload.lines, error: payload.error };
       tradeMode.value = false;
       error.value = null;
@@ -395,17 +450,29 @@ onMounted(async () => {
     }),
   );
   unlisteners.push(
-    await listen<ItemCopyEvent>("item-copy", ({ payload }) => {
+    await listen<ItemCopyEvent>("item-copy", async ({ payload }) => {
       if (!forMe(payload.window)) return;
+      const myCopy = nextSwitch();
       screenRead.value = null;
       if (payload.status === "copied") {
         item.value = readItem(payload.text);
         itemText.value = payload.text;
         error.value = item.value ? null : t("This text is not a Path of Exile 2 item.");
-        tradeMode.value = payload.trade === "panel" && !!item.value && (tradeable.value || !!market.value);
+        const wantsTrade = payload.trade === "panel" && !!item.value && (tradeable.value || !!market.value);
         // A waystone or tablet copied with the mod check: the map check first.
         mapView.value = isMap.value && payload.trade !== "panel" && payload.trade !== "site";
         compareNow.value = payload.trade === "compare";
+        // Automatic league not known yet: the overlay shows at once (Escape works), the price check once
+        // the league is (never searched in a league about to change).
+        if (wantsTrade && settings.value && !settings.value.prices?.league && !prices.leagues.length) {
+          tradeMode.value = false;
+          show();
+          if (!(await leagueFor(myCopy))) return;
+          tradeMode.value = true;
+          await nextTick();
+          return onLayout();
+        }
+        tradeMode.value = wantsTrade;
         if (payload.trade === "site" && item.value && tradeable.value) searchTrade();
         if (payload.trade === "site" && market.value) openExchange();
       } else if (item.value && shown.value) {
@@ -439,6 +506,7 @@ type PriceTag = { x: number; y: number; height: number; text: string; muted: boo
 /** The labels last put (without the note), to keep a line one read misses (read again: same page). */
 let lastTags: PriceTag[] = [];
 async function showPriceLabels(lines: ScreenLine[], again = false): Promise<boolean> {
+  if (!settings.value?.screenRead) return false;
   const units = settings.value?.prices?.enabled ? settings.value.prices.units : [];
   const values = prices.snapshot?.values;
   if (!values || !units.length) return false;
@@ -468,11 +536,21 @@ async function showPriceLabels(lines: ScreenLine[], again = false): Promise<bool
   // Above the first line: the prices come from an experimental screen read.
   // Of all the labels, kept ones included.
   const first = noteAnchor(tags.map((tag) => ({ ...tag, width: 0 })))!;
+  // The oldest price shown, if not fresh: all of them cached, or some kept from an earlier fetch.
+  const s = prices.snapshot;
+  const oldest = Math.min(...tags.map((tag) => s?.staleAt?.[tag.key] ?? Infinity), prices.cached && s ? s.fetchedAt : Infinity);
+  const noteText =
+    s && Number.isFinite(oldest)
+      ? `${t("Experimental OCR: a line may be missed or misread")} · ${t("Cached prices: {league} ({age})", {
+          league: s.league,
+          age: snapshotAge(oldest, t),
+        })}`
+      : t("Experimental OCR: a line may be missed or misread");
   labels.push({
     x: first.x,
     y: Math.round(first.y - first.height * 1.4),
     height: first.height,
-    text: t("Experimental OCR: a line may be missed or misread"),
+    text: noteText,
     muted: true,
     // Read again by itself (Options → Experimental): "OCR ON" with a green dot while it runs.
     live: !!settings.value?.screenReadFollow,
@@ -484,7 +562,7 @@ async function showPriceLabels(lines: ScreenLine[], again = false): Promise<bool
   const right = Math.max(...all.map((m) => m.x + m.width)) + 10;
   const bottom = Math.max(...all.map((m) => m.y + m.height)) + 10;
   try {
-    await invoke("show_labels", { labels, watch: { x: left, y: top, width: right - left, height: bottom - top }, names: found.map((m) => m.name) });
+    await invoke("show_labels", { labels, watch: { x: left, y: top, width: right - left, height: bottom - top } });
     return true;
   } catch {
     return false;
@@ -501,6 +579,8 @@ async function closeScreenRead() {
 
 /** The tabs of a waystone or tablet: map check, crafting (the mods view) or price. */
 async function showTab(tab: "map" | "craft" | "price") {
+  const mySwitch = nextSwitch();
+  if (tab === "price" && !(await leagueFor(mySwitch))) return;
   mapView.value = tab === "map";
   tradeMode.value = tab === "price";
   await nextTick();
@@ -509,15 +589,15 @@ async function showTab(tab: "map" | "craft" | "price") {
 
 /** A mark or the profile changed in the map check: saved over the settings as they are now. */
 async function saveMapCheck(check: MapCheck) {
-  const fresh = await getSettings();
-  const next = { ...fresh, mapCheck: check };
-  settings.value = next;
-  await saveSettings(next);
+  settings.value = await updateSettings((fresh) => ({ ...fresh, mapCheck: check }));
 }
 
 /** Magnifier: the price check instead of the mods, and back. */
 async function toggleTrade() {
-  tradeMode.value = !tradeMode.value;
+  const mySwitch = nextSwitch();
+  const opening = !tradeMode.value;
+  if (opening && !(await leagueFor(mySwitch))) return;
+  tradeMode.value = opening;
   mapView.value = false;
   await nextTick();
   onLayout();
@@ -525,16 +605,19 @@ async function toggleTrade() {
 
 /** Opens the item's search on the official trade site with the usual ticks (Alt + T). */
 async function openExchange() {
-  if (!market.value) return;
-  await refreshLeague();
-  const url = exchangeUrl(market.value, modData, league.value, settings.value?.trade?.saleType);
+  // The item asked for, not whatever is shown once the league is known.
+  const name = market.value;
+  if (!name) return;
+  if (!(await leagueFor(nextSwitch()))) return;
+  const url = exchangeUrl(name, modData, league.value, settings.value?.trade?.saleType);
   if (url) await openUrl(url);
 }
 
 async function searchTrade() {
-  if (!item.value) return;
-  await refreshLeague();
-  const search = tradeSearch(item.value, modData, settings.value?.trade);
+  const target = item.value;
+  if (!target) return;
+  if (!(await leagueFor(nextSwitch()))) return;
+  const search = tradeSearch(target, modData, settings.value?.trade);
   const unknown = search.found.unknown;
   debugLog(`trade search in ${league.value}: ${JSON.stringify(search.query)}${unknown.length ? ` (not on the trade site: ${unknown.join(" | ")})` : ""}`);
   await openUrl(tradeUrl(search.query, league.value));
@@ -621,6 +704,7 @@ async function searchTrade() {
       </button>
     </div>
     <p v-if="error" class="error">{{ error }}</p>
+    <p v-if="leaguePending" class="pending">{{ t("Finding the current league…") }}</p>
     <nav v-if="isMap && !screenRead" class="tabs">
       <button :class="{ active: mapView }" @click="showTab('map')">{{ t("Map check") }}</button>
       <button :class="{ active: !mapView && !tradeMode }" @click="showTab('craft')">{{ t("Crafting") }}</button>
@@ -720,6 +804,7 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
 .panel { user-select: none; }
 .panel.dragging { cursor: move; }
 .error { color: #e07a5f; margin: 0; padding-right: 8.4rem; }
+.pending { color: #a59e8a; margin: 0; padding-right: 8.4rem; }
 .tabs { display: flex; gap: 0.3rem; margin: 0 8.4rem 0.5rem 0; }
 .tabs button {
   background: #1e1a15; color: #a59e8a; border: 1px solid #3a342a; border-radius: 4px;

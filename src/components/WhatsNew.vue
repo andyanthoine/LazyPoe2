@@ -5,7 +5,7 @@ import { onMounted, ref } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { getSettings, saveSettings } from "../settings";
+import { getSettings, updateSettings } from "../settings";
 import { RELEASES_URL, recentNotes, unseenNotes, type ReleaseNotes, type Text } from "../whats-new";
 import { language, t } from "../i18n";
 
@@ -18,8 +18,9 @@ const say = (text: Text) => (language.value === "fr" ? text.fr : text.en);
 
 /** Remembers this version as seen (from the settings saved now: the user may have changed some). */
 async function markSeen() {
-  const settings = await getSettings();
-  if (settings.lastSeenVersion !== version) await saveSettings({ ...settings, lastSeenVersion: version });
+  await updateSettings((settings) =>
+    settings.lastSeenVersion !== version ? { ...settings, lastSeenVersion: version } : null,
+  );
 }
 
 async function close() {

@@ -215,8 +215,14 @@ pub fn hide_for_capture(app: &AppHandle) -> Vec<isize> {
     hidden
 }
 
-pub fn show_after_capture(hidden: &[isize]) {
+/// Puts back the windows `hide_for_capture` hid, except the current overlay when it was closed
+/// meanwhile (Escape, a click in the game): it stays closed.
+pub fn show_after_capture(app: &AppHandle, hidden: &[isize]) {
+    let closed = if is_visible(app) { None } else { overlay_window(app).ok().as_ref().and_then(overlay_hwnd) };
     for &hwnd in hidden {
+        if Some(hwnd) == closed {
+            continue;
+        }
         // SAFETY: handles from `hide_for_capture`; shown again without taking the focus.
         let _ = unsafe { ShowWindow(HWND(hwnd as _), SW_SHOWNOACTIVATE) };
     }
@@ -316,15 +322,21 @@ fn beside_pinned(app: &AppHandle, window: &WebviewWindow, at: (i32, i32), width:
 
 /// Saves the overlay's current position (relative to the game window) for next time.
 #[tauri::command]
-pub fn remember_overlay_position(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+pub async fn remember_overlay_position(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
     if !is_current(&app, &window) {
         return Ok(()); // A pinned overlay left on screen: its place is its own.
     }
     let game = win::game_client_rect().ok_or("game window not found")?;
     let pos = window.outer_position().map_err(|e| e.to_string())?;
-    let mut current = settings::current(&app);
-    current.overlay.position = Some(settings::Offset { x: pos.x - game.left, y: pos.y - game.top });
-    settings::persist(&app, current)
+    let offset = settings::Offset { x: pos.x - game.left, y: pos.y - game.top };
+    tauri::async_runtime::spawn_blocking(move || {
+        settings::update(&app, |current| {
+            current.overlay.position = Some(offset);
+        })
+        .map(|_| ())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// A box to type in got the focus in the overlay (on: true): the overlay takes the keyboard,
