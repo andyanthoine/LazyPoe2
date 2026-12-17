@@ -3,7 +3,7 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type Settings } from "../settings";
-import { prices, PRICE_UNITS, refreshPrices, type PriceUnit } from "../prices";
+import { prices, PRICE_UNITS, refreshPrices, snapshotAge, type PriceUnit } from "../prices";
 import { gameName, t } from "../i18n";
 
 const settings = ref<Settings | null>(null);
@@ -36,6 +36,7 @@ const updated = computed(() => {
   const s = prices.snapshot;
   return s ? new Date(s.fetchedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
 });
+const cachedAge = computed(() => (prices.snapshot ? snapshotAge(prices.snapshot.fetchedAt, t) : ""));
 
 let unlisten: UnlistenFn | undefined;
 onMounted(async () => {
@@ -65,7 +66,12 @@ onUnmounted(() => unlisten?.());
         {{ refreshing ? t("Refreshing…") : t("Refresh prices now") }}
       </button>
       <p class="help">
-        <template v-if="prices.error">{{ t("Couldn't get the prices:") }} {{ prices.error }}</template>
+        <template v-if="prices.error">
+          {{ t("Couldn't get the prices:") }} {{ prices.error
+          }}<template v-if="prices.snapshot">
+            · {{ t("Showing cached prices of {league} ({age}).", { league: prices.snapshot.league, age: cachedAge }) }}</template
+          >
+        </template>
         <template v-else-if="prices.snapshot">{{ t("Prices of {league}, updated at {time}. Refreshed every hour.", { league: prices.snapshot.league, time: updated }) }}</template>
       </p>
     </template>

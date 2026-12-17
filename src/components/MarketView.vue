@@ -2,13 +2,13 @@
 // Currency, essences, fragments, soul cores, runes…: items traded by name.
 // Alt + V: poe.ninja's price (one, the stack), its last 7 days and its volume.
 // Alt + F (sellers): also the trade site's exchange offers, cheapest first, as the price check.
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { ParsedItem } from "../item/parser";
-import { exchangeOffers, exchangeQuery, exchangeUrl, type Offer } from "../item/market";
-import { age, currencyIcon, currencyName, errorText } from "../item/listing";
-import { formatPrice, ninjaUrl, priceLabel, prices, valueLabel } from "../prices";
+import { exchangeUrl, type Offer } from "../item/market";
+import { age, createSellerLoader, currencyIcon, currencyName, errorText } from "../item/listing";
+import { formatPrice, ninjaUrl, priceLabel, prices, priceSourceLabel, valueLabel } from "../prices";
 import { modData } from "../mod-data";
 import type { TradeOptions } from "../item/trade";
 import { t } from "../i18n";
@@ -31,6 +31,7 @@ const units = computed(() => (props.units?.length ? props.units : ["exalted", "d
 const one = computed(() => priceLabel(props.name, units.value));
 const stack = computed(() => (props.item.stackSize && props.item.stackSize > 1 ? priceLabel(props.name, units.value, props.item.stackSize) : ""));
 const exchange = computed(() => exchangeUrl(props.name, modData, props.league, props.options?.saleType));
+const priceSource = computed(() => priceSourceLabel(t, props.league, props.name));
 
 // --- Last 7 days (poe.ninja) -------------------------------------------------------------------
 const trend = computed(() => prices.snapshot?.trends?.[props.name]);
@@ -53,40 +54,24 @@ const change = computed(() => {
 const volume = computed(() => (trend.value?.volume ? valueLabel(trend.value.volume, units.value) : ""));
 
 // --- Sellers (the trade site's exchange) -------------------------------------------------------
-const offers = ref<Offer[] | null>(null);
-const total = ref(0);
-const loading = ref(false);
-const error = ref("");
+const sellerLoader = createSellerLoader({
+  exchange: (league, query) => invoke<{ total?: number; result?: Record<string, unknown> }>("trade_exchange", { league, query }),
+  onLayout: layout,
+});
+const { offers, total, loading, error } = sellerLoader;
 const loggedIn = ref(false);
 invoke<boolean>("trade_login_status").then((v) => (loggedIn.value = v), () => {});
 const travelled = ref<Record<string, string>>({});
-/** "Name#1234" or "Name": the user's own offers are left out. */
-const own = computed(() => props.options?.account?.trim().toLowerCase() ?? "");
-const isOwn = (account: string) => {
-  if (!own.value) return false;
-  const a = account.toLowerCase();
-  return own.value.includes("#") ? a === own.value : a.replace(/#\d+$/, "") === own.value;
-};
 
-async function loadSellers() {
-  const id = modData.exchange?.[props.name];
-  if (!id || loading.value) return;
-  loading.value = true;
-  error.value = "";
-  try {
-    const answer = await invoke<{ total?: number; result?: Record<string, unknown> }>("trade_exchange", {
-      league: props.league,
-      query: exchangeQuery(id, props.options?.saleType),
-    });
-    total.value = answer.total ?? 0;
-    const wanted = props.options?.listings === 20 ? 20 : 10;
-    offers.value = exchangeOffers(answer).filter((o) => !isOwn(o.account)).slice(0, wanted);
-  } catch (e) {
-    error.value = errorText(e);
-  } finally {
-    loading.value = false;
-    layout();
-  }
+function loadSellers() {
+  const wanted = props.options?.listings === 20 ? 20 : 10;
+  return sellerLoader.loadSellers({
+    exchangeId: modData.exchange?.[props.name],
+    league: props.league,
+    saleType: props.options?.saleType,
+    wanted,
+    ownAccount: props.options?.account,
+  });
 }
 
 /** Travel to the seller's hideout, as the trade site's button (one click, one request). */
@@ -110,17 +95,25 @@ async function travel(o: Offer) {
   }
 }
 
-// Sellers asked for: searched once per item (one request).
+// Sellers asked for: searched once per item/league (one request); invalidates in-flight on change.
 watch(
-  () => [props.sellers, props.name] as const,
-  ([sellers], old) => {
-    if (old && old[1] !== props.name) offers.value = null;
-    if (sellers && !offers.value) loadSellers();
+  () => [props.sellers, props.name, props.league] as const,
+  ([sellers, name, league], old) => {
+    if (old && (old[1] !== name || old[2] !== league)) {
+      sellerLoader.reset();
+      travelled.value = {};
+    }
+    if (!sellers) {
+      sellerLoader.invalidate();
+    } else if (!offers.value) {
+      loadSellers();
+    }
     layout();
   },
   { immediate: true },
 );
 onMounted(layout);
+onUnmounted(() => sellerLoader.invalidate());
 watch([one, stack, sparkline], layout);
 </script>
 
@@ -150,9 +143,9 @@ watch([one, stack, sparkline], layout);
       </p>
       <p class="source">
         <a v-if="ninjaPage" :href="ninjaPage" :title="t('Open this item on poe.ninja')" @click.prevent="openUrl(ninjaPage)"
-          >{{ t("Price on poe.ninja ({league})", { league: prices.snapshot?.league ?? league }) }} ↗</a
+          >{{ priceSource }} ↗</a
         >
-        <template v-else>{{ t("Price on poe.ninja ({league})", { league: prices.snapshot?.league ?? league }) }}</template>
+        <template v-else>{{ priceSource }}</template>
       </p>
     </template>
     <p v-else class="source">{{ prices.error ? prices.error : t("No poe.ninja price for this item yet.") }}</p>
