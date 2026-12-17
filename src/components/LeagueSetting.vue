@@ -2,7 +2,7 @@
 // The league, at the top of the options: used by every check (currency prices, price check).
 import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { getSettings, saveSettings, type Settings } from "../settings";
+import { getSettings, updateSettings, type Settings } from "../settings";
 import { currentLeague, loadLeagues, prices, refreshPrices } from "../prices";
 import { t } from "../i18n";
 
@@ -11,10 +11,8 @@ const leagueError = ref("");
 
 async function setLeague(league: string) {
   // Saved over the settings as they are now.
-  const fresh = await getSettings();
-  const next: Settings = { ...fresh, prices: { ...fresh.prices, league } };
+  const next = await updateSettings((fresh) => ({ ...fresh, prices: { ...fresh.prices, league } }));
   settings.value = next;
-  await saveSettings(next);
   refreshPrices(next.prices);
 }
 

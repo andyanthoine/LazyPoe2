@@ -3,7 +3,7 @@
 // (arrows on the title, drag a title onto another, or right-click it). Saved in the settings.
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, type Component } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { getSettings, saveSettings, type Settings } from "../settings";
+import { getSettings, updateSettings, type Settings } from "../settings";
 import { t } from "../i18n";
 import ShortcutSettings from "./ShortcutSettings.vue";
 import WindowSettings from "./WindowSettings.vue";
@@ -61,9 +61,7 @@ function isCollapsed(id: string): boolean {
 
 /** Saved over the settings as they are now (another section may have just saved its own). */
 async function save(change: Partial<Pick<Settings, "optionsOrder" | "optionsCollapsed">>) {
-  const next = { ...(await getSettings()), ...change };
-  settings.value = next;
-  await saveSettings(next);
+  settings.value = await updateSettings((fresh) => ({ ...fresh, ...change }));
 }
 
 function toggle(id: string) {

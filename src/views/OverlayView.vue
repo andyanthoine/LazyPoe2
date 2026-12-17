@@ -19,7 +19,7 @@ import { readItem } from "../mod-data";
 import { applyLanguage, t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
 import type { ItemCopyEvent } from "../events";
-import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
+import { applyStrikeRemoved, applyTextColors, getSettings, updateSettings, type Settings } from "../settings";
 import { createLeagueResolver, priceLabel, prices, refreshPrices, snapshotAge } from "../prices";
 import { modData } from "../mod-data";
 import { tradeSearch, tradeUrl } from "../item/trade";
@@ -54,13 +54,12 @@ const frameAt = (spot: "title" | "border") => {
 const compareNow = ref(false);
 /** "This is my gear": the copied item saved in the settings, by hand only. */
 async function saveGear(slot: string, text: string | null) {
-  const fresh = await getSettings();
-  const myGear = { ...(fresh.myGear ?? {}) };
-  if (text) myGear[slot] = text;
-  else delete myGear[slot];
-  const next = { ...fresh, myGear };
-  settings.value = next;
-  await saveSettings(next);
+  settings.value = await updateSettings((fresh) => {
+    const myGear = { ...(fresh.myGear ?? {}) };
+    if (text) myGear[slot] = text;
+    else delete myGear[slot];
+    return { ...fresh, myGear };
+  });
 }
 // Each item shown: prices and automatic league refreshed (one request at most, respecting cooldowns).
 watch(item, (current) => {
@@ -214,12 +213,12 @@ function onResize() {
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(async () => {
     // Saved over the settings as they are now (never over an older copy of this window's).
-    const fresh = await getSettings();
-    if (Number.isFinite(zoom.value) && Math.abs(fresh.overlay.scale - zoom.value) > 0.01) {
-      const next = { ...fresh, overlay: { ...fresh.overlay, scale: zoom.value } };
-      settings.value = next;
-      await saveSettings(next);
-    }
+    const wantedZoom = zoom.value;
+    settings.value = await updateSettings((fresh) =>
+      Number.isFinite(wantedZoom) && Math.abs(fresh.overlay.scale - wantedZoom) > 0.01
+        ? { ...fresh, overlay: { ...fresh.overlay, scale: wantedZoom } }
+        : null,
+    );
     // Resizing from the top or left edges moves the window too.
     const pos = await getCurrentWindow().outerPosition();
     if (detached.value || !placedAt || pos.x !== placedAt.x || pos.y !== placedAt.y) await invoke("remember_overlay_position");
@@ -276,11 +275,9 @@ async function openOptions(search?: string) {
 
 async function toggleCurrencyBar() {
   currencyBar.value = !currencyBar.value;
+  const wanted = currencyBar.value;
   // Remembered: saved over the settings as they are now.
-  const fresh = await getSettings();
-  const next = { ...fresh, overlay: { ...fresh.overlay, currencyBar: currencyBar.value } };
-  settings.value = next;
-  await saveSettings(next);
+  settings.value = await updateSettings((fresh) => ({ ...fresh, overlay: { ...fresh.overlay, currencyBar: wanted } }));
   if (detached.value) {
     // Keep the text size: widen or narrow the window by the bar's width.
     markAutoResize();
@@ -592,10 +589,7 @@ async function showTab(tab: "map" | "craft" | "price") {
 
 /** A mark or the profile changed in the map check: saved over the settings as they are now. */
 async function saveMapCheck(check: MapCheck) {
-  const fresh = await getSettings();
-  const next = { ...fresh, mapCheck: check };
-  settings.value = next;
-  await saveSettings(next);
+  settings.value = await updateSettings((fresh) => ({ ...fresh, mapCheck: check }));
 }
 
 /** Magnifier: the price check instead of the mods, and back. */

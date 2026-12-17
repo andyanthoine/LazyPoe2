@@ -87,6 +87,7 @@ pub fn merged(current: &Settings, backup: &Backup) -> Result<Settings, String> {
     }
     let value = backup.settings.clone().ok_or("This file holds no settings.")?;
     let mut next: Settings = serde_json::from_value(value).map_err(|_| "This file's settings can't be read.".to_string())?;
+    next.migrate();
     next.last_update_check = current.last_update_check;
     next.last_seen_version = current.last_seen_version.clone();
     // Left out of the file: keep this computer's own.
@@ -173,22 +174,73 @@ pub async fn import_pick(app: AppHandle, window: WebviewWindow) -> Result<Option
     Ok(Some(summary))
 }
 
-/// Applies the file picked by `import_pick` (or forgets it when `apply` is false).
+/// The settings once `backup` is applied over `current`; keep_account: this computer's account name
+/// stays, with its login (the file's login couldn't be saved).
+fn imported(current: &Settings, backup: &Backup, keep_account: bool) -> Result<Settings, String> {
+    let mut next = merged(current, backup)?;
+    if keep_account {
+        next.trade.account = current.trade.account.clone();
+    }
+    Ok(next)
+}
+
+/// Told when the settings can't be saved and the previous login can't be put back either.
+const LOGIN_NOT_RESTORED: &str = "The settings couldn't be saved, and your previous trade-site login couldn't be put back: sign in again (Options → Price check).";
+
+/// Imports `backup`: its login first (if any), then the settings, so an account name is never left
+/// with another account's login. A login that can't be saved leaves the previous one, with this
+/// computer's account name, and the rest is imported: Ok(false). Settings that can't be saved put
+/// the previous login back: nothing changes.
+fn apply_backup(
+    backup: &Backup,
+    previous_login: Option<String>,
+    mut store_login: impl FnMut(Option<String>) -> Result<(), String>,
+    save_settings: impl FnOnce(bool) -> Result<(), String>,
+) -> Result<bool, String> {
+    let Some(id) = login_to_apply(backup) else {
+        save_settings(false)?;
+        return Ok(true);
+    };
+    if store_login(Some(id.to_string())).is_err() {
+        save_settings(true)?;
+        return Ok(false);
+    }
+    if let Err(e) = save_settings(false) {
+        store_login(previous_login).map_err(|_| LOGIN_NOT_RESTORED.to_string())?;
+        return Err(e);
+    }
+    Ok(true)
+}
+
+/// Applies the file picked by `import_pick` (or forgets it when `apply` is false). False: imported,
+/// except the file's login, which couldn't be saved (the previous login and account name are kept).
 #[tauri::command]
-pub fn import_apply(app: AppHandle, apply: bool) -> Result<(), String> {
+pub async fn import_apply(app: AppHandle, apply: bool) -> Result<bool, String> {
     let Some(backup) = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take() else {
         return Err("No file to import.".into());
     };
     if !apply {
-        return Ok(());
+        return Ok(true);
     }
-    let next = merged(&settings::current(&app), &backup)?;
-    settings::persist(&app, next)?;
-    if let Some(id) = login_to_apply(&backup) {
-        crate::trade_session::store(&app, Some(id.to_string()))?;
-    }
-    crate::log::line(format!("Settings imported ({}).", backup.kind));
-    Ok(())
+    tauri::async_runtime::spawn_blocking(move || -> Result<bool, String> {
+        let complete = apply_backup(
+            &backup,
+            login_to_apply(&backup).and_then(|_| crate::trade_session::get(&app)),
+            // Its errors name no secret (file and encryption errors only).
+            |login| crate::trade_session::store(&app, login).inspect_err(|e| crate::log::line(format!("Import: trade-site login not saved ({e})."))),
+            |keep_account| {
+                settings::try_update(&app, |current| {
+                    *current = imported(current, &backup, keep_account)?;
+                    Ok(())
+                })
+                .map(|_| ())
+            },
+        )?;
+        crate::log::line(format!("Settings imported ({}{}).", backup.kind, if complete { "" } else { ", without the trade-site login" }));
+        Ok(complete)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -220,6 +272,145 @@ mod tests {
         assert_eq!(next.language, "fr");
         assert_eq!(next.trade.account, "Me#1234");
         assert_eq!(next.last_seen_version, "0.3.12");
+    }
+
+    /// A full backup with a login and an account name (synthetic values, no real login).
+    fn full_backup_with_login() -> Backup {
+        let mut file = Settings::default();
+        file.language = "fr".into();
+        file.trade.account = "FileAccount#0001".into();
+        Backup {
+            app: "LazyPoe2".into(),
+            kind: "all".into(),
+            settings: Some(serde_json::to_value(&file).unwrap()),
+            poesessid: Some("0123456789abcdef0123456789abcdef".into()),
+            ..Default::default()
+        }
+    }
+
+    fn this_computer() -> Settings {
+        let mut current = Settings::default();
+        current.trade.account = "ThisComputer#0002".into();
+        current
+    }
+
+    const OLD_LOGIN: &str = "fedcba9876543210fedcba9876543210";
+
+    #[test]
+    fn a_login_that_cant_be_saved_keeps_the_previous_login_and_account_and_imports_the_rest() {
+        let backup = full_backup_with_login();
+        let mut current = this_computer();
+        let mut login = Some(OLD_LOGIN.to_string());
+        let result = apply_backup(
+            &backup,
+            login.clone(),
+            |value| {
+                if value.as_deref() == Some(OLD_LOGIN) {
+                    login = value;
+                    Ok(())
+                } else {
+                    Err("disk write denied".into())
+                }
+            },
+            |keep_account| {
+                current = imported(&current, &backup, keep_account)?;
+                Ok(())
+            },
+        );
+        assert_eq!(result, Ok(false));
+        assert_eq!(current.language, "fr");
+        assert_eq!(current.trade.account, "ThisComputer#0002");
+        assert_eq!(login.as_deref(), Some(OLD_LOGIN));
+    }
+
+    #[test]
+    fn settings_that_cant_be_saved_put_the_previous_login_back() {
+        let backup = full_backup_with_login();
+        let mut login = Some(OLD_LOGIN.to_string());
+        let result = apply_backup(
+            &backup,
+            login.clone(),
+            |value| {
+                login = value;
+                Ok(())
+            },
+            |_| Err("disk write denied".into()),
+        );
+        assert_eq!(result, Err("disk write denied".to_string()));
+        assert_eq!(login.as_deref(), Some(OLD_LOGIN));
+
+        // No login before: none after either.
+        let mut login: Option<String> = None;
+        let result = apply_backup(
+            &backup,
+            None,
+            |value| {
+                login = value;
+                Ok(())
+            },
+            |_| Err("disk write denied".into()),
+        );
+        assert!(result.is_err());
+        assert!(login.is_none());
+
+        // Neither saved nor put back: told to sign in again.
+        let mut stored = 0;
+        let result = apply_backup(
+            &backup,
+            Some(OLD_LOGIN.to_string()),
+            |_| {
+                stored += 1;
+                if stored == 1 { Ok(()) } else { Err("disk write denied".into()) }
+            },
+            |_| Err("disk write denied".into()),
+        );
+        assert_eq!(result, Err(LOGIN_NOT_RESTORED.to_string()));
+    }
+
+    #[test]
+    fn a_valid_full_import_brings_the_login_and_account_name() {
+        let backup = full_backup_with_login();
+        let mut current = this_computer();
+        let mut login = Some(OLD_LOGIN.to_string());
+        let result = apply_backup(
+            &backup,
+            login.clone(),
+            |value| {
+                login = value;
+                Ok(())
+            },
+            |keep_account| {
+                current = imported(&current, &backup, keep_account)?;
+                Ok(())
+            },
+        );
+        assert_eq!(result, Ok(true));
+        assert_eq!(current.language, "fr");
+        assert_eq!(current.trade.account, "FileAccount#0001");
+        assert_eq!(login.as_deref(), Some("0123456789abcdef0123456789abcdef"));
+    }
+
+    #[test]
+    fn imports_without_a_login_never_touch_it() {
+        let profiles = Backup { app: "LazyPoe2".into(), kind: "profiles".into(), profiles: Some(vec![profile("Monk")]), ..Default::default() };
+        let mut current = this_computer();
+        let result = apply_backup(
+            &profiles,
+            Some(OLD_LOGIN.to_string()),
+            |_| panic!("no login to store"),
+            |keep_account| {
+                current = imported(&current, &profiles, keep_account)?;
+                Ok(())
+            },
+        );
+        assert_eq!(result, Ok(true));
+        assert_eq!(current.map_check.profiles.len(), 2);
+        assert_eq!(current.trade.account, "ThisComputer#0002");
+
+        // The settings can't be saved: the error, nothing else.
+        let without_login = Backup { poesessid: None, ..full_backup_with_login() };
+        let result = apply_backup(&without_login, Some(OLD_LOGIN.to_string()), |_| panic!("no login to store"), |_| Err("disk write denied".into()));
+        assert_eq!(result, Err("disk write denied".to_string()));
     }
 
     #[test]
@@ -282,5 +473,48 @@ mod tests {
         let invalid = Backup { poesessid: Some("not-a-valid-hex-id".into()), ..valid };
         assert!(login_to_apply(&invalid).is_none());
         assert!(!summarize(&current, &invalid).unwrap().login);
+    }
+
+    #[test]
+    fn full_backup_migrates_legacy_defaults_and_preserves_unversioned_custom_levels() {
+        let current = Settings::default();
+
+        let legacy_backup = Backup {
+            app: "LazyPoe2".into(),
+            kind: "all".into(),
+            settings: Some(serde_json::json!({
+                "itemCheck": {
+                    "levels": [
+                        { "min": null, "max": 20, "label": "Bad gear" },
+                        { "min": 20, "max": 40, "label": "Good gear" },
+                        { "min": 40, "max": null, "label": "Awesome gear" }
+                    ]
+                }
+            })),
+            ..Default::default()
+        };
+        let migrated = merged(&current, &legacy_backup).unwrap();
+        assert_eq!(migrated.item_check.levels[1].min, Some(300.0));
+        assert_eq!(migrated.item_check.levels_version, settings::ItemCheck::LEVELS_VERSION);
+
+        let custom_backup = Backup {
+            app: "LazyPoe2".into(),
+            kind: "all".into(),
+            settings: Some(serde_json::json!({
+                "itemCheck": {
+                    "levels": [
+                        { "min": 0, "max": 15, "label": "Low" },
+                        { "min": 15, "max": 35, "label": "Mid" },
+                        { "min": 35, "label": "Top" }
+                    ]
+                }
+            })),
+            ..Default::default()
+        };
+        let custom = merged(&current, &custom_backup).unwrap();
+        assert_eq!(custom.item_check.levels[0].label, "Low");
+        assert_eq!(custom.item_check.levels[0].max, Some(15.0));
+        assert_eq!(custom.item_check.levels[2].min, Some(35.0));
+        assert_eq!(custom.item_check.levels_version, settings::ItemCheck::LEVELS_VERSION);
     }
 }

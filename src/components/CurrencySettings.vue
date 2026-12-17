@@ -10,8 +10,7 @@ const settings = ref<Settings | null>(null);
 async function save(defaultCurrencies: CurrencyId[]) {
   if (!settings.value) return;
   const next: Settings = { ...settings.value, defaultCurrencies };
-  await saveSettings(next);
-  settings.value = next;
+  settings.value = await saveSettings(next, settings.value);
 }
 
 /** One at a time: one default currency, the Exalted Orb if it was ticked (the most used), else the first. */
@@ -21,8 +20,7 @@ async function setMulti(currencyMulti: boolean) {
   if (!settings.value) return;
   const defaultCurrencies = currencyMulti ? settings.value.defaultCurrencies : oneOf(settings.value.defaultCurrencies);
   const next: Settings = { ...settings.value, currencyMulti, defaultCurrencies };
-  await saveSettings(next);
-  settings.value = next;
+  settings.value = await saveSettings(next, settings.value);
 }
 
 function toggle(id: CurrencyId) {

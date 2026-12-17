@@ -10,15 +10,13 @@ const settings = ref<Settings | null>(null);
 async function toggleChances() {
   if (!settings.value) return;
   const next: Settings = { ...settings.value, showChances: !settings.value.showChances };
-  await saveSettings(next);
-  settings.value = next;
+  settings.value = await saveSettings(next, settings.value);
 }
 
 async function toggleScreenRead() {
   if (!settings.value) return;
   const next: Settings = { ...settings.value, screenRead: !settings.value.screenRead };
-  await saveSettings(next);
-  settings.value = next;
+  settings.value = await saveSettings(next, settings.value);
 }
 
 async function setReadInterval(e: Event) {
@@ -27,15 +25,13 @@ async function setReadInterval(e: Event) {
   if (!Number.isFinite(value)) return;
   const screenReadInterval = Math.min(30, Math.max(0.5, value));
   const next: Settings = { ...settings.value, screenReadInterval };
-  await saveSettings(next);
-  settings.value = next;
+  settings.value = await saveSettings(next, settings.value);
 }
 
 async function toggleFollow() {
   if (!settings.value) return;
   const next: Settings = { ...settings.value, screenReadFollow: !settings.value.screenReadFollow };
-  await saveSettings(next);
-  settings.value = next;
+  settings.value = await saveSettings(next, settings.value);
 }
 
 let unlisten: UnlistenFn | undefined;

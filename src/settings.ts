@@ -152,6 +152,8 @@ export interface Settings {
     weaponSets?: "swap" | "both";
     /** The weapon set in use, in "swap" mode. */
     activeSet?: 1 | 2;
+    /** Schema version of `levels`: 1+ preserves user customisations <= 60 across launches. */
+    levelsVersion?: number;
   };
   /** The user's own gear, saved by hand from a copy in game (slot → item text), to compare with. */
   myGear: Record<string, string>;
@@ -194,8 +196,152 @@ export type ShortcutId = keyof Settings["shortcuts"];
 
 export const NO_BINDING: Binding = { code: "", vk: 0, modifiers: [], label: "Not set" };
 
-export const getSettings = () => invoke<Settings>("get_settings");
-export const saveSettings = (settings: Settings) => invoke("save_settings", { settings });
+const readSettingsRaw = () => invoke<Settings>("get_settings");
+/**
+ * The backend saves only what changed from `base` (the settings the window read) to `settings`, over
+ * its settings as they are then: what another window saved meanwhile is kept. Returns them as saved.
+ */
+const writeSettingsRaw = (settings: Settings, base: Settings) => invoke<Settings>("save_settings", { settings, base });
+
+/** Serialises settings IPC reads/writes per window so async backend disk writes never race. */
+let saveQueue: Promise<unknown> = Promise.resolve();
+
+function enqueueSave<T>(op: () => Promise<T>): Promise<T> {
+  const run = saveQueue.then(op, op);
+  saveQueue = run.then(
+    () => {},
+    () => {},
+  );
+  return run;
+}
+
+export const getSettings = () => enqueueSave(readSettingsRaw);
+
+/** Saves the changes from `base` (the copy they were made on) to `settings`. */
+export const saveSettings = (settings: Settings, base: Settings) => enqueueSave(() => writeSettingsRaw(settings, base));
+
+/**
+ * Runs a full read-modify-write inside the window's settings queue using raw IPC calls,
+ * so concurrent edits in the same window never overwrite each other; the backend applies only what
+ * `mutate` changed, so edits other windows save meanwhile are kept too. Return null/undefined to skip
+ * writing. Resolves to the settings as saved.
+ */
+export const updateSettings = (mutate: (current: Settings) => Settings | null | undefined) =>
+  enqueueSave(async () => {
+    const current = await readSettingsRaw();
+    // A copy: a change made in place would leave nothing to save.
+    const next = mutate(structuredClone(current));
+    if (!next) return current;
+    return writeSettingsRaw(next, current);
+  });
+
+export type EditableOverlayPatch = Partial<Omit<Settings["overlay"], "position">>;
+
+export interface OverlayDraftPatch {
+  overlay?: EditableOverlayPatch;
+  textColors?: Partial<Settings["textColors"]>;
+}
+
+export const patchOverlaySettings = (patch: OverlayDraftPatch) =>
+  enqueueSave(() => invoke<Settings>("patch_overlay_settings", { patch }));
+
+/**
+ * Debounces and serialises partial overlay/colour patches to the backend so slider or colour
+ * drags never overwrite unrelated settings changed in another panel or window.
+ */
+export function createOverlaySettingsSaver(io: {
+  patch: (patch: OverlayDraftPatch) => Promise<Settings | void>;
+  onUpdate: (settings: Settings) => void;
+}) {
+  let pendingOverlay: EditableOverlayPatch = {};
+  let pendingColors: Partial<Settings["textColors"]> = {};
+  let inFlightOverlay: EditableOverlayPatch = {};
+  let inFlightColors: Partial<Settings["textColors"]> = {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let flushing: Promise<void> | null = null;
+  let dirty = false;
+
+  const hasPending = () => Object.keys(pendingOverlay).length > 0 || Object.keys(pendingColors).length > 0;
+  const applyDraft = (base: Settings): Settings => ({
+    ...base,
+    overlay: { ...base.overlay, ...inFlightOverlay, ...pendingOverlay },
+    textColors: { ...base.textColors, ...inFlightColors, ...pendingColors },
+  });
+
+  function flush(): Promise<void> {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    if (!hasPending()) return flushing ?? Promise.resolve();
+    if (flushing) {
+      dirty = true;
+      return flushing;
+    }
+    flushing = (async () => {
+      try {
+        do {
+          dirty = false;
+          inFlightOverlay = pendingOverlay;
+          inFlightColors = pendingColors;
+          pendingOverlay = {};
+          pendingColors = {};
+          const patch: OverlayDraftPatch = {};
+          if (Object.keys(inFlightOverlay).length) patch.overlay = inFlightOverlay;
+          if (Object.keys(inFlightColors).length) patch.textColors = inFlightColors;
+          if (!patch.overlay && !patch.textColors) break;
+          try {
+            const saved = await io.patch(patch);
+            inFlightOverlay = {};
+            inFlightColors = {};
+            if (saved) io.onUpdate(applyDraft(saved));
+          } catch (e) {
+            pendingOverlay = { ...inFlightOverlay, ...pendingOverlay };
+            pendingColors = { ...inFlightColors, ...pendingColors };
+            inFlightOverlay = {};
+            inFlightColors = {};
+            throw e;
+          }
+        } while (dirty || (timer === undefined && hasPending()));
+      } finally {
+        flushing = null;
+      }
+    })();
+    return flushing;
+  }
+
+  function schedule(current: Settings | null, patch: OverlayDraftPatch, delay = 0) {
+    if (patch.overlay) pendingOverlay = { ...pendingOverlay, ...patch.overlay };
+    if (patch.textColors) pendingColors = { ...pendingColors, ...patch.textColors };
+    if (current) io.onUpdate(applyDraft(current));
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    if (delay <= 0) {
+      flush().catch(() => {});
+    } else {
+      timer = setTimeout(() => {
+        timer = undefined;
+        flush().catch(() => {});
+      }, delay);
+    }
+  }
+
+  function onExternal(payload: Settings) {
+    io.onUpdate(applyDraft(payload));
+  }
+
+  function dispose() {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    if (hasPending()) flush().catch(() => {});
+  }
+
+  return { schedule, flush, onExternal, dispose };
+}
 
 const MOUSE_BUTTONS: Record<number, { code: string; vk: number; label: string }> = {
   0: { code: "MouseLeft", vk: 0x01, label: "Left click" },

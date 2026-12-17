@@ -3,16 +3,14 @@
 // rule, so they are off until the user turns them on, after reading the warning.
 import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { getSettings, saveSettings, type Settings } from "../settings";
+import { getSettings, updateSettings, type Settings } from "../settings";
 import { t } from "../i18n";
 import ShortcutSettings from "./ShortcutSettings.vue";
 
 const settings = ref<Settings | null>(null);
 
 async function setEnabled(enabled: boolean) {
-  const next: Settings = { ...(await getSettings()), chatCommands: enabled };
-  settings.value = next;
-  await saveSettings(next);
+  settings.value = await updateSettings((fresh) => ({ ...fresh, chatCommands: enabled }));
 }
 
 let unlisten: UnlistenFn | undefined;

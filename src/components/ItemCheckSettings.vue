@@ -4,7 +4,7 @@
 // (the same rules as clicking a tier in the overlay).
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { getSettings, saveSettings, type FrameSpot, type ListingLook, type ScoreLevel, type Settings } from "../settings";
+import { getSettings, updateSettings, type FrameSpot, type ListingLook, type ScoreLevel, type Settings } from "../settings";
 import { modData, readItem } from "../mod-data";
 import { frenchModText } from "../item/french";
 import { activeProfile, withProfile } from "../item/map-check";
@@ -57,36 +57,58 @@ const rows = computed(() => {
 });
 const ruled = computed(() => rules.value.rules.filter((r) => r.itemClass === scope.value).length);
 
-async function saveRules(next: ItemRules) {
+/**
+ * Every change of this panel: shown at once (the next one builds on it), and saved in this window's
+ * settings queue over the settings as saved then (another window may have changed them), so a change
+ * still queued is never overwritten by an older copy. Each change sets values (applying it twice
+ * changes nothing): the ones not saved yet are applied again over settings heard meanwhile. A change
+ * that can't be saved is taken back (the settings as last saved shown again, with the changes still
+ * waiting) and its error shown; the returned promise still fails.
+ */
+const unsaved = new Set<(s: Settings) => Settings>();
+const withUnsaved = (saved: Settings) => [...unsaved].reduce((s, change) => change(s), saved);
+/** The settings as last saved or heard. */
+let confirmed: Settings | null = null;
+const saveError = ref("");
+async function save(change: (s: Settings) => Settings) {
   if (!settings.value) return;
-  const fresh = { ...settings.value, mapCheck: withProfile(check.value, { ...profile.value, items: next }) };
-  settings.value = fresh;
-  await saveSettings(fresh);
+  unsaved.add(change);
+  settings.value = change(settings.value);
+  try {
+    confirmed = await updateSettings(change);
+    saveError.value = "";
+  } catch (e) {
+    saveError.value = e instanceof Error ? e.message : String(e);
+    throw e;
+  } finally {
+    unsaved.delete(change);
+    if (confirmed) settings.value = withUnsaved(confirmed);
+  }
 }
-async function saveEnabled(enabled: boolean) {
-  if (!settings.value) return;
-  const fresh = { ...settings.value, itemCheck: { ...settings.value.itemCheck, enabled } };
-  settings.value = fresh;
-  await saveSettings(fresh);
-}
-const setMode = (mode: RuleMode) => saveRules({ ...rules.value, mode });
+/** For the template: a failed save is shown in the panel (saveError), not thrown at Vue (a crash report). */
+const quiet = (saving: Promise<unknown>) => void saving.catch(() => {});
+/** The active profile's item rules, changed by `edit` (from the rules as saved). */
+const saveRules = (edit: (rules: ItemRules) => ItemRules) =>
+  save((s) => {
+    const p = activeProfile(s.mapCheck);
+    return { ...s, mapCheck: withProfile(s.mapCheck, { ...p, items: edit(p.items ?? NO_RULES) }) };
+  });
+const saveEnabled = (enabled: boolean) => saveScore({ enabled });
+const setMode = (mode: RuleMode) => saveRules((r) => ({ ...r, mode }));
 /** Gear score options: saved over the item check as it is now. */
-async function saveScore(change: Partial<Settings["itemCheck"]>) {
-  if (!settings.value) return;
-  // From the settings as saved, not this panel's copy: another window may have changed them.
-  const saved = await getSettings();
-  const fresh = { ...saved, itemCheck: { ...saved.itemCheck, ...change } };
-  settings.value = fresh;
-  await saveSettings(fresh);
-}
+const saveScore = (change: Partial<Settings["itemCheck"]>) => save((s) => ({ ...s, itemCheck: { ...s.itemCheck, ...change } }));
 /** The gear score is made for endgame items: while levelling, nearly everything looks bad. */
 const ENDGAME_WARNING = "⚠ An endgame feature: the scores are made for high-level items. While levelling, almost everything you find will show as \"Bad gear\", which doesn't mean it is: a low-level item has low tiers by nature and can be the best you can get. Turn the gear score off while levelling if it gets in your way.";
 /** Item types left out of the gear score or the price check's colours (uniques by default). */
 const skipTypes = computed(() => [UNIQUE_TYPE, ...scoreTypes(modData)]);
 const skipList = (key: "scoreSkip" | "tradeSkip") => settings.value?.itemCheck?.[key] ?? DEFAULT_SKIP;
+/** Left out (or counted again) as the box shows it now, over the list as saved. */
 function toggleSkip(key: "scoreSkip" | "tradeSkip", type: string) {
-  const list = skipList(key);
-  saveScore({ [key]: list.includes(type) ? list.filter((s) => s !== type) : [...list, type] });
+  const skip = !skipList(key).includes(type);
+  return save((s) => {
+    const list = s.itemCheck?.[key] ?? DEFAULT_SKIP;
+    return { ...s, itemCheck: { ...s.itemCheck, [key]: skip ? (list.includes(type) ? list : [...list, type]) : list.filter((x) => x !== type) } };
+  });
 }
 // With 100 points for T1 (90 for T2…), six modifiers around T4-T5 make about 360: a typical rare.
 const DEFAULT_LEVELS: ScoreLevel[] = [
@@ -99,29 +121,28 @@ const resetLevels = () => saveScore({ levels: DEFAULT_LEVELS });
 const confirmClear = ref<"all" | "points" | null>(null);
 async function clearAll() {
   confirmClear.value = null;
-  await saveRules({ ...rules.value, rules: [] });
+  await saveRules((r) => ({ ...r, rules: [] }));
 }
 /** Typed points removed (back to 100 for T1, 90 for T2…), tier marks kept; verdicts back to 300 / 420. */
 async function resetPoints() {
   confirmClear.value = null;
-  const kept = rules.value.rules
-    .map(({ score: _s, scores: _t, ...rest }) => rest)
-    .filter((r) => r.good || r.fair || r.low);
-  await saveRules({ ...rules.value, rules: kept });
+  await saveRules((r) => ({
+    ...r,
+    rules: r.rules.map(({ score: _s, scores: _t, ...rest }) => rest).filter((rule) => rule.good || rule.fair || rule.low),
+  }));
   await resetLevels();
 }
-const levels = computed(() => {
-  const saved = settings.value?.itemCheck?.levels;
+const levelsOf = (saved: ScoreLevel[] | undefined) => {
   if (!saved?.length) return DEFAULT_LEVELS;
   // Saved before the "to" boxes (lower bounds only): each level ends where the next one starts.
   if (saved.every((l) => l.max === undefined)) return saved.map((l, i) => ({ ...l, max: saved[i + 1]?.min ?? null }));
   return saved;
-});
+};
+const levels = computed(() => levelsOf(settings.value?.itemCheck?.levels));
 const levelColor = (l: ScoreLevel, i: number) => verdictColor({ rank: i, of: levels.value.length, color: l.color });
-function setLevel(i: number, change: Partial<ScoreLevel>) {
-  const next = levels.value.map((l, j) => (j === i ? { ...l, ...change } : l));
-  saveScore({ levels: next });
-}
+/** One level changed, over the levels as saved. */
+const setLevel = (i: number, change: Partial<ScoreLevel>) =>
+  save((s) => ({ ...s, itemCheck: { ...s.itemCheck, levels: levelsOf(s.itemCheck?.levels).map((l, j) => (j === i ? { ...l, ...change } : l)) } }));
 /** The saved gear ("This is my gear"), by slot, with each item's name to show. */
 const myGear = computed(() =>
   Object.entries(settings.value?.myGear ?? {})
@@ -153,15 +174,12 @@ const slotName = (slot: string) => {
   const title = slotTitle(slot);
   return title.params || /^Ring \d$/.test(slot) ? t(title.key, title.params) : slot;
 };
-async function removeGear(slot: string | null) {
-  if (!settings.value) return;
-  const saved = await getSettings();
-  const gear = { ...(saved.myGear ?? {}) };
-  if (slot) delete gear[slot];
-  const fresh = { ...saved, myGear: slot ? gear : {} };
-  settings.value = fresh;
-  await saveSettings(fresh);
-}
+const removeGear = (slot: string | null) =>
+  save((saved) => {
+    const gear = { ...(saved.myGear ?? {}) };
+    if (slot) delete gear[slot];
+    return { ...saved, myGear: slot ? gear : {} };
+  });
 const SPOTS: { id: FrameSpot; label: string }[] = [
   { id: "none", label: "Off" },
   { id: "title", label: "Title bar" },
@@ -175,26 +193,24 @@ const numberOrNull = (v: string) => {
   const n = Number(v.trim().replace(",", "."));
   return v.trim() && Number.isFinite(n) ? n : null;
 };
-const setRule = (type: string, ranges: RuleRanges) => saveRules(withRule(rules.value, type, scope.value, ranges));
+const setRule = (type: string, ranges: RuleRanges) => {
+  const itemClass = scope.value;
+  return saveRules((r) => withRule(r, type, itemClass, ranges));
+};
 /** "★ T1 · ⛔ T8–T9" */
 const rulesLabel = (rule: RuleRanges) =>
   [
     ...(["good", "fair", "low"] as const).flatMap((g) => (rule[g] ? [`${{ good: "★", fair: "⚠", low: "⛔" }[g]} ${rangeLabel(rule[g]!)}`] : [])),
     ...(rule.score != null ? [t("{n} pts", { n: rule.score })] : []),
   ].join(" · ");
-const pick = async (index: number) => {
-  if (!settings.value) return;
-  const fresh = { ...settings.value, mapCheck: { ...check.value, active: index } };
-  settings.value = fresh;
-  await saveSettings(fresh);
-};
+const pick = (index: number) => save((s) => ({ ...s, mapCheck: { ...s.mapCheck, active: index } }));
 /** "Gloves, Helmets, Quivers…": where a modifier rolls, to tell same-text families apart. */
 const classesShort = (list: string[]) => (list.length > 3 ? `${list.slice(0, 3).join(", ")}… (${list.length})` : list.join(", "));
 
 let unlisten: UnlistenFn | undefined;
 onMounted(async () => {
-  settings.value = await getSettings();
-  unlisten = await listen<Settings>("settings-changed", ({ payload }) => (settings.value = payload));
+  settings.value = confirmed = await getSettings();
+  unlisten = await listen<Settings>("settings-changed", ({ payload }) => (settings.value = withUnsaved((confirmed = payload))));
 });
 onUnmounted(() => unlisten?.());
 </script>
@@ -202,8 +218,9 @@ onUnmounted(() => unlisten?.());
 <template>
   <section v-if="settings" class="item-check">
     <h2>{{ t("Item check") }}</h2>
+    <p v-if="saveError" class="error">{{ t("Not saved: {error}", { error: saveError }) }}</p>
     <label class="check">
-      <input type="checkbox" :checked="settings.itemCheck?.enabled !== false" @change="saveEnabled(settings.itemCheck?.enabled === false)" />
+      <input type="checkbox" :checked="settings.itemCheck?.enabled !== false" @change="quiet(saveEnabled(settings.itemCheck?.enabled === false))" />
       <span>
         <span class="name">{{ t("Colour each modifier by its tier") }}</span>
         <span class="help">{{
@@ -213,7 +230,7 @@ onUnmounted(() => unlisten?.());
     </label>
 
     <label class="check">
-      <input type="checkbox" :checked="settings.itemCheck?.compare !== false" @change="saveScore({ compare: settings.itemCheck?.compare === false })" />
+      <input type="checkbox" :checked="settings.itemCheck?.compare !== false" @change="quiet(saveScore({ compare: settings.itemCheck?.compare === false }))" />
       <span>
         <span class="name">{{ t("Compare with my gear") }}</span>
         <span class="help">{{
@@ -229,20 +246,20 @@ onUnmounted(() => unlisten?.());
           <span class="slot">{{ slotName(g.slot) }}</span>
           <span class="item" :class="g.rarity.toLowerCase()">{{ g.name }}<span v-if="g.base" class="base"> · {{ g.base }}</span></span>
           <span v-if="g.scored" class="gear-pts" :style="{ color: g.scored.verdict?.color }" :title="g.scored.verdict ? t(g.scored.verdict.label) : ''">{{ g.scored.total }}</span>
-          <button type="button" :title="t('Forget this item (save another one from the overlay)')" @click="removeGear(g.slot)">✕</button>
+          <button type="button" :title="t('Forget this item (save another one from the overlay)')" @click="quiet(removeGear(g.slot))">✕</button>
         </li>
       </ul>
       <div v-if="hasWeapons" class="weapon-sets">
         <span class="label">{{ t("Weapon sets:") }}</span>
         <label>
-          <input type="radio" name="weapon-sets" :checked="weaponSets === 'swap'" @change="saveScore({ weaponSets: 'swap' })" />
+          <input type="radio" name="weapon-sets" :checked="weaponSets === 'swap'" @change="quiet(saveScore({ weaponSets: 'swap' }))" />
           {{ t("Only the set in use counts") }}
         </label>
-        <button v-if="weaponSets === 'swap'" type="button" class="swap" :title="t('Swap weapon sets, as in game: the other set counts in the total and is compared with')" @click="saveScore({ activeSet: activeSet === 1 ? 2 : 1 })">
+        <button v-if="weaponSets === 'swap'" type="button" class="swap" :title="t('Swap weapon sets, as in game: the other set counts in the total and is compared with')" @click="quiet(saveScore({ activeSet: activeSet === 1 ? 2 : 1 }))">
           ⇄ {{ t("Set {n} in use: swap", { n: activeSet }) }}
         </button>
         <label>
-          <input type="radio" name="weapon-sets" :checked="weaponSets === 'both'" @change="saveScore({ weaponSets: 'both' })" />
+          <input type="radio" name="weapon-sets" :checked="weaponSets === 'both'" @change="quiet(saveScore({ weaponSets: 'both' }))" />
           {{ t("Both sets count") }}
         </label>
       </div>
@@ -252,12 +269,12 @@ onUnmounted(() => unlisten?.());
           {{ gearTotal.count === 1 ? t("1 item") : t("{n} items, average {avg}", { n: gearTotal.count, avg: Math.round(gearTotal.total / gearTotal.count) }) }}<template v-if="gearTotal.left"> · {{ t("{n} not scored (types left out)", { n: gearTotal.left }) }}</template>
         </span>
       </p>
-      <button v-if="myGear.length > 1" type="button" class="clear" @click="removeGear(null)">{{ t("Remove all") }}</button>
+      <button v-if="myGear.length > 1" type="button" class="clear" @click="quiet(removeGear(null))">{{ t("Remove all") }}</button>
     </div>
     <template v-if="settings.itemCheck?.enabled !== false">
       <div class="score-options">
         <label class="check">
-          <input type="checkbox" :checked="!!settings.itemCheck?.showScore" @change="saveScore({ showScore: !settings.itemCheck?.showScore })" />
+          <input type="checkbox" :checked="!!settings.itemCheck?.showScore" @change="quiet(saveScore({ showScore: !settings.itemCheck?.showScore }))" />
           <span>
             <span class="name">{{ t("Gear score") }}</span>
             <span class="help">{{
@@ -269,20 +286,20 @@ onUnmounted(() => unlisten?.());
         <div v-if="!!settings.itemCheck?.showScore" class="levels">
           <span class="label"
             >{{ t("Verdicts (score from … to …; an empty box has no limit):") }}
-            <button type="button" class="small-btn" :title="t('Bad up to 300, Good from 300 to 420, Awesome from 420')" @click="resetLevels">{{ t("Default values") }}</button></span
+            <button type="button" class="small-btn" :title="t('Bad up to 300, Good from 300 to 420, Awesome from 420')" @click="quiet(resetLevels())">{{ t("Default values") }}</button></span
           >
           <span v-for="(l, i) in levels" :key="i" class="level">
-            <input type="color" class="colour" :value="levelColor(l, i)" :title="t('Colour of this verdict')" @change="setLevel(i, { color: ($event.target as HTMLInputElement).value })" />
-            <input type="text" class="name-box" :style="{ color: levelColor(l, i) }" :value="t(l.label)" @change="setLevel(i, { label: ($event.target as HTMLInputElement).value })" />
-            <input type="text" inputmode="decimal" class="min" :value="l.min ?? ''" :placeholder="t('no min')" @change="setLevel(i, { min: numberOrNull(($event.target as HTMLInputElement).value) })" />
+            <input type="color" class="colour" :value="levelColor(l, i)" :title="t('Colour of this verdict')" @change="quiet(setLevel(i, { color: ($event.target as HTMLInputElement).value }))" />
+            <input type="text" class="name-box" :style="{ color: levelColor(l, i) }" :value="t(l.label)" @change="quiet(setLevel(i, { label: ($event.target as HTMLInputElement).value }))" />
+            <input type="text" inputmode="decimal" class="min" :value="l.min ?? ''" :placeholder="t('no min')" @change="quiet(setLevel(i, { min: numberOrNull(($event.target as HTMLInputElement).value) }))" />
             <span class="to">{{ t("to") }}</span>
-            <input type="text" inputmode="decimal" class="min" :value="l.max ?? ''" :placeholder="t('no max')" @change="setLevel(i, { max: numberOrNull(($event.target as HTMLInputElement).value) })" />
+            <input type="text" inputmode="decimal" class="min" :value="l.max ?? ''" :placeholder="t('no max')" @change="quiet(setLevel(i, { max: numberOrNull(($event.target as HTMLInputElement).value) }))" />
             <select
               v-if="settings.itemCheck?.tradeVerdicts !== false"
               class="look"
               :value="listingLook({ rank: i, of: levels.length, listing: l.listing })"
               :title="t('How the price check shows listings with this verdict')"
-              @change="setLevel(i, { listing: ($event.target as HTMLSelectElement).value as ListingLook })"
+              @change="quiet(setLevel(i, { listing: ($event.target as HTMLSelectElement).value as ListingLook }))"
             >
               <option value="highlight">{{ t("Listings highlighted") }}</option>
               <option value="normal">{{ t("Listings normal") }}</option>
@@ -291,7 +308,7 @@ onUnmounted(() => unlisten?.());
           </span>
         </div>
         <label v-if="!!settings.itemCheck?.showScore" class="check sub">
-          <input type="checkbox" :checked="settings.itemCheck?.tradeVerdicts !== false" @change="saveScore({ tradeVerdicts: settings.itemCheck?.tradeVerdicts === false })" />
+          <input type="checkbox" :checked="settings.itemCheck?.tradeVerdicts !== false" @change="quiet(saveScore({ tradeVerdicts: settings.itemCheck?.tradeVerdicts === false }))" />
           <span>{{ t("Colour the price check's listings by these verdicts (each verdict's listings highlighted, normal or dimmed, as chosen above)") }}</span>
         </label>
         <details v-if="!!settings.itemCheck?.showScore" class="skip">
@@ -307,8 +324,8 @@ onUnmounted(() => unlisten?.());
             <tbody>
               <tr v-for="type in skipTypes" :key="type" :class="{ unique: type === UNIQUE_TYPE }">
                 <td>{{ type === UNIQUE_TYPE ? t("Uniques (every type)") : type === "Coins" ? t("Coins (Prospero's Coin)") : type }}</td>
-                <td><input type="checkbox" :checked="!skipList('scoreSkip').includes(type)" :title="t('Counted in the gear score')" @change="toggleSkip('scoreSkip', type)" /></td>
-                <td><input type="checkbox" :checked="!skipList('tradeSkip').includes(type)" :title="t('Scored and coloured in the price check')" @change="toggleSkip('tradeSkip', type)" /></td>
+                <td><input type="checkbox" :checked="!skipList('scoreSkip').includes(type)" :title="t('Counted in the gear score')" @change="quiet(toggleSkip('scoreSkip', type))" /></td>
+                <td><input type="checkbox" :checked="!skipList('tradeSkip').includes(type)" :title="t('Scored and coloured in the price check')" @change="quiet(toggleSkip('tradeSkip', type))" /></td>
               </tr>
             </tbody>
           </table>
@@ -331,7 +348,7 @@ onUnmounted(() => unlisten?.());
               :name="f.key"
               :disabled="takenBy(f.key, spot.id)"
               :checked="(settings.itemCheck?.[f.key] ?? 'none') === spot.id"
-              @change="saveScore({ [f.key]: spot.id })"
+              @change="quiet(saveScore({ [f.key]: spot.id }))"
             />
             {{ t(spot.label) }}
           </label>
@@ -340,7 +357,7 @@ onUnmounted(() => unlisten?.());
 
       <div class="row">
         <span class="label">{{ t("Profile") }}</span>
-        <select :value="Math.min(check.active, check.profiles.length - 1)" @change="pick(Number(($event.target as HTMLSelectElement).value))">
+        <select :value="Math.min(check.active, check.profiles.length - 1)" @change="quiet(pick(Number(($event.target as HTMLSelectElement).value)))">
           <option v-for="(p, i) in check.profiles" :key="i" :value="i">{{ p.name }}</option>
         </select>
         <span class="help inline">{{ t("Create, copy or rename profiles in Build profiles.") }}</span>
@@ -348,7 +365,7 @@ onUnmounted(() => unlisten?.());
 
       <div class="modes">
         <label v-for="m in MODES" :key="m.id" class="check">
-          <input type="radio" name="rule-mode" :checked="rules.mode === m.id" @change="setMode(m.id)" />
+          <input type="radio" name="rule-mode" :checked="rules.mode === m.id" @change="quiet(setMode(m.id))" />
           <span>
             <span class="name">{{ t(m.label) }}</span>
             <span class="help">{{ t(m.help) }}</span>
@@ -381,18 +398,18 @@ onUnmounted(() => unlisten?.());
         </template>
         <div v-else-if="confirmClear === 'points'" class="confirm">
           <p>⚠ {{ t("This removes the points you typed on every modifier of the profile \"{name}\" (back to 100 for T1, 90 for T2…) and sets the verdicts back to 300 / 420. Your tier marks (★ ⚠ ⛔) are kept. It can't be undone.", { name: profile.name }) }}</p>
-          <button type="button" class="small-btn danger" @click="resetPoints">{{ t("Yes, back to the default points") }}</button>
+          <button type="button" class="small-btn danger" @click="quiet(resetPoints())">{{ t("Yes, back to the default points") }}</button>
           <button type="button" class="small-btn" @click="confirmClear = null">{{ t("Cancel") }}</button>
         </div>
         <div v-else class="confirm">
           <p>⚠ {{ t("This removes every rule of the profile \"{name}\": all the tier marks (★ ⚠ ⛔) and the points you typed, on every item type. It can't be undone.", { name: profile.name }) }}</p>
-          <button type="button" class="small-btn danger" @click="clearAll">{{ t("Yes, remove everything") }}</button>
+          <button type="button" class="small-btn danger" @click="quiet(clearAll())">{{ t("Yes, remove everything") }}</button>
           <button type="button" class="small-btn" @click="confirmClear = null">{{ t("Cancel") }}</button>
         </div>
       </div>
       <div class="list">
         <div v-for="r in rows" :key="r.type" class="mod" :class="{ ruled: r.own }">
-          <TierMarks :ranges="r.own" :tiers="r.tiers" @change="(ranges) => setRule(r.type, ranges)" />
+          <TierMarks :ranges="r.own" :tiers="r.tiers" @change="(ranges) => quiet(setRule(r.type, ranges))" />
           <span class="text" :title="`${t('{n} tiers at most', { n: r.tiers })}\n${r.classes.join(', ')}`"
             >{{ r.label }} <span class="kind">{{ t(r.kind === "prefix" ? "prefix" : "suffix") }}<template v-if="!scope"> · {{ classesShort(r.classes) }}</template></span></span
           >
@@ -406,6 +423,7 @@ onUnmounted(() => unlisten?.());
 
 <style scoped>
 .item-check { margin-top: 1.2rem; }
+.error { color: #ff7a6b; font-size: 0.9em; margin: 0 0 0.4rem; }
 h2 { font-size: 1.1rem; color: #d8b36a; margin: 0 0 0.4rem; }
 .check { display: flex; align-items: flex-start; gap: 0.5rem; cursor: pointer; color: #c9c2ad; }
 .check input { margin-top: 0.25rem; }

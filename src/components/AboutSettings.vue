@@ -28,8 +28,7 @@ const donorCode = ref("");
 async function toggleDailyCheck() {
   if (!settings.value) return;
   const next = { ...settings.value, checkUpdates: !settings.value.checkUpdates };
-  await saveSettings(next);
-  settings.value = next;
+  settings.value = await saveSettings(next, settings.value);
 }
 
 async function copyDiagnostic() {

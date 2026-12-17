@@ -4,7 +4,7 @@ import { markRaw, reactive } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { getSettings, saveSettings } from "./settings";
+import { getSettings, updateSettings } from "./settings";
 import { debugLog } from "./debug";
 
 const DAY = 24 * 60 * 60;
@@ -32,8 +32,7 @@ export async function checkForUpdate(manual: boolean): Promise<void> {
     updateState.available = update ? markRaw(update) : null;
     updateState.message = update ? `Version ${update.version} is available.` : "LazyPoe2 is up to date.";
     debugLog(`updates: ${manual ? "checked by the user" : "daily check"}: ${update ? `${update.version} available` : "up to date"}`);
-    const settings = await getSettings();
-    await saveSettings({ ...settings, lastUpdateCheck: Math.floor(Date.now() / 1000) });
+    await updateSettings((settings) => ({ ...settings, lastUpdateCheck: Math.floor(Date.now() / 1000) }));
   } catch (e) {
     updateState.message = "Couldn't check for updates.";
     logMessage(`Update check failed: ${e}`);

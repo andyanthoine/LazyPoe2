@@ -327,6 +327,13 @@ pub struct ItemCheck {
     pub weapon_sets: String,
     /// The weapon set in use (1 or 2), in "swap" mode.
     pub active_set: u8,
+    /// Schema version of `levels`: 0 = pre-100-pts scale (migrated once), 1 = current scale.
+    #[serde(default = "legacy_levels_version")]
+    pub levels_version: u8,
+}
+
+fn legacy_levels_version() -> u8 {
+    0
 }
 
 /// Item types left out of the gear score and of the price check's colours by default: uniques
@@ -349,14 +356,47 @@ pub struct ScoreLevel {
 }
 
 impl ItemCheck {
-    /// Verdicts set before every tier had 100 points by default (0, 20, 40…): far too low now,
-    /// back to the defaults. Run at each load; does nothing once the bounds are on the new scale.
-    fn migrate(&mut self) {
-        let bounds = self.levels.iter().flat_map(|l| [l.min, l.max]).flatten();
-        if !self.levels.is_empty() && bounds.clone().count() > 0 && bounds.fold(f64::MIN, f64::max) <= 60.0 {
-            self.levels = ItemCheck::default().levels;
+    pub const LEVELS_VERSION: u8 = 1;
+
+    /// Verdicts left on the old default scale (before every tier had 100 points by default):
+    /// migrated once from schema version 0 to the current defaults. Custom verdicts are
+    /// preserved even when unversioned or <= 60.
+    pub(crate) fn migrate(&mut self) {
+        if self.levels_version >= Self::LEVELS_VERSION {
+            return;
         }
+        if is_legacy_default_levels(&self.levels) {
+            let defaults = ItemCheck::default().levels;
+            for (level, def) in self.levels.iter_mut().zip(defaults) {
+                level.min = def.min;
+                level.max = def.max;
+                if level.color.is_empty() {
+                    level.color = def.color;
+                }
+                if level.listing.is_empty() {
+                    level.listing = def.listing;
+                }
+            }
+        }
+        self.levels_version = Self::LEVELS_VERSION;
     }
+}
+
+fn is_legacy_default_levels(levels: &[ScoreLevel]) -> bool {
+    let [a, b, c] = levels else { return false };
+    if a.label != "Bad gear" || b.label != "Good gear" || c.label != "Awesome gear" {
+        return false;
+    }
+    let bounds = ((a.min, a.max), (b.min, b.max), (c.min, c.max));
+    const LEGACY_DEFAULTS: [((Option<f64>, Option<f64>), (Option<f64>, Option<f64>), (Option<f64>, Option<f64>)); 3] = [
+        // 8e16622: None..20, 20..40, 40..None
+        ((None, Some(20.0)), (Some(20.0), Some(40.0)), (Some(40.0), None)),
+        // 2b5646c: min-only 0, 20, 40
+        ((Some(0.0), None), (Some(20.0), None), (Some(40.0), None)),
+        // 30001c6 test fixture: 0..19, 20..39, 40..None
+        ((Some(0.0), Some(19.0)), (Some(20.0), Some(39.0)), (Some(40.0), None)),
+    ];
+    LEGACY_DEFAULTS.iter().any(|&legacy| bounds == legacy)
 }
 
 impl Default for ItemCheck {
@@ -384,6 +424,7 @@ impl Default for ItemCheck {
             trade_skip: default_skip(),
             weapon_sets: "swap".into(),
             active_set: 1,
+            levels_version: Self::LEVELS_VERSION,
         }
     }
 }
@@ -527,6 +568,91 @@ impl Default for Settings {
     }
 }
 
+/// Permitted overlay fields for partial updates (never touches position or unrelated settings).
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OverlaySettingsPatch {
+    pub scale: Option<f64>,
+    pub opacity: Option<f64>,
+    pub hidden_sections: Option<Vec<String>>,
+    pub two_columns: Option<bool>,
+    pub currency_bar: Option<bool>,
+    pub pinned_stays: Option<bool>,
+    pub strike_removed: Option<bool>,
+}
+
+/// Permitted text colour fields for partial updates.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TextColorsPatch {
+    pub current_mods: Option<String>,
+    pub possible_mods: Option<String>,
+    pub can_roll: Option<String>,
+    pub destructive: Option<String>,
+    pub price_bars: Option<String>,
+}
+
+/// Partial update sent by debounced overlay/colour controls, merged atomically into latest settings.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OverlayPatch {
+    pub overlay: Option<OverlaySettingsPatch>,
+    pub text_colors: Option<TextColorsPatch>,
+}
+
+impl OverlayPatch {
+    pub fn apply(&self, settings: &mut Settings) {
+        if let Some(overlay) = &self.overlay {
+            if let Some(v) = overlay.scale {
+                settings.overlay.scale = v;
+            }
+            if let Some(v) = overlay.opacity {
+                settings.overlay.opacity = v;
+            }
+            if let Some(v) = &overlay.hidden_sections {
+                settings.overlay.hidden_sections = v.clone();
+            }
+            if let Some(v) = overlay.two_columns {
+                settings.overlay.two_columns = v;
+            }
+            if let Some(v) = overlay.currency_bar {
+                settings.overlay.currency_bar = v;
+            }
+            if let Some(v) = overlay.pinned_stays {
+                settings.overlay.pinned_stays = v;
+            }
+            if let Some(v) = overlay.strike_removed {
+                settings.overlay.strike_removed = v;
+            }
+        }
+        if let Some(colors) = &self.text_colors {
+            if let Some(v) = &colors.current_mods {
+                settings.text_colors.current_mods = v.clone();
+            }
+            if let Some(v) = &colors.possible_mods {
+                settings.text_colors.possible_mods = v.clone();
+            }
+            if let Some(v) = &colors.can_roll {
+                settings.text_colors.can_roll = v.clone();
+            }
+            if let Some(v) = &colors.destructive {
+                settings.text_colors.destructive = v.clone();
+            }
+            if let Some(v) = &colors.price_bars {
+                settings.text_colors.price_bars = v.clone();
+            }
+        }
+    }
+}
+
+impl Settings {
+    /// Applies one-time migrations for loaded or imported settings.
+    pub(crate) fn migrate(&mut self) {
+        self.item_check.migrate();
+        migrate_gear(&mut self.my_gear);
+    }
+}
+
 #[derive(Default)]
 /// The settings in memory: None until first read. The windows are created (and can ask for the
 /// settings) before the app's setup runs, so whoever reads them first loads them from the file:
@@ -563,15 +689,18 @@ fn weapon_slots(class: &str) -> Option<&'static [&'static str]> {
 }
 
 /// Weapons saved by 0.3.19 and 0.3.20 under their own type ("Daggers", "Daggers #2") move to the
-/// weapon set slots, each to the first free one it can take.
+/// weapon set slots, each to the first free one it can take. If no legal slot is free, the item
+/// stays under its original key instead of being dropped.
 fn migrate_gear(gear: &mut std::collections::HashMap<String, String>) {
     let mut old: Vec<String> = gear.keys().filter(|k| weapon_slots(k.trim_end_matches(" #2")).is_some()).cloned().collect();
     old.sort();
     for key in old {
-        let Some(text) = gear.remove(&key) else { continue };
         let slots = weapon_slots(key.trim_end_matches(" #2")).unwrap_or(&[]);
-        if let Some(free) = slots.iter().find(|s| !gear.contains_key(**s)) {
-            gear.insert((*free).to_string(), text);
+        let free = slots.iter().find(|s| !gear.contains_key(**s)).copied();
+        if let Some(free) = free
+            && let Some(text) = gear.remove(&key)
+        {
+            gear.insert(free.to_string(), text);
         }
     }
 }
@@ -585,8 +714,7 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
         match fs::read_to_string(path) {
             Ok(text) => {
                 let mut settings: Settings = serde_json::from_str(&text).map_err(|e| format!("unreadable ({e})"))?;
-                settings.item_check.migrate();
-                migrate_gear(&mut settings.my_gear);
+                settings.migrate();
                 return Ok(settings);
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err("missing".into()),
@@ -668,57 +796,157 @@ pub fn get_settings(app: AppHandle) -> Settings {
     current(&app)
 }
 
+/// Saves what a window changed: from `base` (the settings it read) to `settings`, over the settings
+/// as they are now under WRITE_LOCK, so what another window saved meanwhile is kept. Returns the
+/// settings as saved.
 #[tauri::command]
-pub fn save_settings(app: AppHandle, mut settings: Settings) -> Result<(), String> {
-    // A window may save a copy read before "What's new" was closed: keep the version seen.
-    if settings.last_seen_version.is_empty() {
-        settings.last_seen_version = current(&app).last_seen_version;
-    }
-    persist(&app, settings)
+pub async fn save_settings(app: AppHandle, settings: Settings, base: Settings) -> Result<Settings, String> {
+    tauri::async_runtime::spawn_blocking(move || save_changes(&app, &base, &settings))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
-/// Saves settings to disk, updates the in-memory copy and notifies the windows.
-pub fn persist(app: &AppHandle, settings: Settings) -> Result<(), String> {
-    let result = write_settings(app, settings);
-    match &result {
-        Ok(()) if !SAVED_ONCE.swap(true, std::sync::atomic::Ordering::Relaxed) => log::line("Settings saved."),
-        Ok(()) => {}
+/// Merges permitted overlay/text-colour fields into the latest settings under WRITE_LOCK,
+/// persists them off the UI thread, updates in-memory state, and emits `settings-changed`.
+#[tauri::command]
+pub async fn patch_overlay_settings(app: AppHandle, patch: OverlayPatch) -> Result<Settings, String> {
+    tauri::async_runtime::spawn_blocking(move || update(&app, |next| patch.apply(next)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn save_changes(app: &AppHandle, base: &Settings, next: &Settings) -> Result<Settings, String> {
+    let base = serde_json::to_value(base).map_err(|e| e.to_string())?;
+    let next = serde_json::to_value(next).map_err(|e| e.to_string())?;
+    try_update(app, |current| {
+        *current = with_changes(current, &base, &next)?;
+        Ok(())
+    })
+}
+
+/// `current` with the changes from `base` to `next` (both as JSON).
+fn with_changes(current: &Settings, base: &serde_json::Value, next: &serde_json::Value) -> Result<Settings, String> {
+    let mut merged = serde_json::to_value(current).map_err(|e| e.to_string())?;
+    merge_changes(&mut merged, base, next);
+    serde_json::from_value(merged).map_err(|e| e.to_string())
+}
+
+/// Applies to `current` what changed from `base` to `next`: objects key by key (a key gone from
+/// `next` is removed), lists of objects (build profiles, verdicts) item by item while none was added
+/// or removed, anything else whole. What only `current` changed (another window's save) is kept.
+fn merge_changes(current: &mut serde_json::Value, base: &serde_json::Value, next: &serde_json::Value) {
+    use serde_json::Value;
+    match (current, base, next) {
+        (Value::Object(current), Value::Object(base), Value::Object(next)) => {
+            for (key, value) in next {
+                match base.get(key) {
+                    Some(old) if old == value => {}
+                    Some(old) if current.contains_key(key) => merge_changes(&mut current[key], old, value),
+                    _ => {
+                        current.insert(key.clone(), value.clone());
+                    }
+                }
+            }
+            for key in base.keys() {
+                if !next.contains_key(key) {
+                    current.remove(key);
+                }
+            }
+        }
+        (Value::Array(current), Value::Array(base), Value::Array(next))
+            if current.len() == base.len() && base.len() == next.len() && base.iter().all(Value::is_object) =>
+        {
+            for ((current, old), value) in current.iter_mut().zip(base).zip(next) {
+                if old != value {
+                    merge_changes(current, old, value);
+                }
+            }
+        }
+        (current, _, next) => *current = next.clone(),
+    }
+}
+
+/// Atomically updates the latest settings under WRITE_LOCK, persists to disk, updates memory, and emits.
+pub fn update(app: &AppHandle, apply: impl FnOnce(&mut Settings)) -> Result<Settings, String> {
+    try_update(app, |next| {
+        apply(next);
+        Ok(())
+    })
+}
+
+/// Like `update`, but lets `apply` fail before anything is written to disk or emitted.
+pub fn try_update(app: &AppHandle, apply: impl FnOnce(&mut Settings) -> Result<(), String>) -> Result<Settings, String> {
+    let result = (|| -> Result<Settings, String> {
+        let (next, hide_labels) = {
+            let _write_guard = WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let mut next = current(app);
+            apply(&mut next)?;
+            next.item_check.levels_version = ItemCheck::LEVELS_VERSION;
+            let hide_labels = write_settings_locked(app, &next)?;
+            (next, hide_labels)
+        };
+        if hide_labels {
+            crate::labels::hide_labels(app.clone());
+        }
+        Ok(next)
+    })();
+    log_save_result(&result);
+    result
+}
+
+fn log_save_result<T>(result: &Result<T, String>) {
+    match result {
+        Ok(_) if !SAVED_ONCE.swap(true, std::sync::atomic::Ordering::Relaxed) => log::line("Settings saved."),
+        Ok(_) => {}
         Err(e) => log::line(format!("Settings NOT saved: {e}")),
     }
     if crate::debug::on() {
-        match &result {
-            Ok(()) => crate::debug::line("[settings] saved"),
+        match result {
+            Ok(_) => crate::debug::line("[settings] saved"),
             Err(e) => crate::debug::line(format!("[settings] NOT saved: {e}")),
         }
     }
-    result
 }
 
 /// First save of this run already logged (the next ones aren't, only failures).
 static SAVED_ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Serialises disk writes so concurrent saves never race on settings.json.tmp or emit out of order.
+static WRITE_LOCK: Mutex<()> = Mutex::new(());
 
-fn write_settings(app: &AppHandle, settings: Settings) -> Result<(), String> {
-    let path = settings_path(app).ok_or("no config folder")?;
+fn write_settings_file(path: &Path, json: &str) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let json = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
     // Write then rename, so a crash mid-write never leaves a truncated settings file.
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, json).map_err(|e| e.to_string())?;
     // An antivirus scanning the new file can hold it a moment: try the rename again.
-    let mut renamed = fs::rename(&tmp, &path);
+    let mut renamed = fs::rename(&tmp, path);
     for _ in 0..10 {
         if renamed.is_ok() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
-        renamed = fs::rename(&tmp, &path);
+        renamed = fs::rename(&tmp, path);
     }
-    renamed.map_err(|e| e.to_string())?;
-    *app.state::<SettingsState>().0.lock().unwrap() = Some(settings.clone());
+    renamed.map_err(|e| e.to_string())
+}
+
+/// Writes, updates SettingsState, and emits while the caller holds WRITE_LOCK.
+/// Never acquires WRITE_LOCK itself and keeps SettingsState locked only for the in-memory swap.
+fn write_settings_locked(app: &AppHandle, settings: &Settings) -> Result<bool, String> {
+    let path = settings_path(app).ok_or("no config folder")?;
+    let json = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    write_settings_file(&path, &json)?;
+    let hide_labels = {
+        let state = app.state::<SettingsState>();
+        let mut guard = state.0.lock().unwrap_or_else(|e| e.into_inner());
+        let was_screen_read = guard.as_ref().map_or(true, |s| s.screen_read);
+        *guard = Some(settings.clone());
+        was_screen_read && !settings.screen_read
+    };
     let _ = app.emit("settings-changed", settings);
-    Ok(())
+    Ok(hide_labels)
 }
 
 #[cfg(test)]
@@ -743,6 +971,28 @@ mod tests {
         assert_eq!(gear.get("Weapon 2").map(String::as_str), Some("b"));
         assert_eq!(gear.get("Gloves").map(String::as_str), Some("g"));
         assert_eq!(gear.len(), 4);
+    }
+
+    #[test]
+    fn migrate_gear_retains_weapons_when_no_legal_slot_is_free() {
+        let mut gear: std::collections::HashMap<String, String> = [
+            ("Bows", "bow"),
+            ("Crossbows", "xbow"),
+            ("Quarterstaves", "staff"),
+            ("Shields", "s1"),
+            ("Quivers", "q1"),
+            ("Foci", "f1"),
+        ]
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .into();
+        migrate_gear(&mut gear);
+        assert_eq!(gear.get("Weapon 1").map(String::as_str), Some("bow"));
+        assert_eq!(gear.get("Weapon 2").map(String::as_str), Some("xbow"));
+        assert_eq!(gear.get("Quarterstaves").map(String::as_str), Some("staff"));
+        assert_eq!(gear.get("Offhand 1").map(String::as_str), Some("f1"));
+        assert_eq!(gear.get("Offhand 2").map(String::as_str), Some("q1"));
+        assert_eq!(gear.get("Shields").map(String::as_str), Some("s1"));
+        assert_eq!(gear.len(), 6);
     }
 
     /// A settings file written by 0.1.0 (fewer fields) keeps every value after an update.
@@ -785,14 +1035,253 @@ mod tests {
         fs::write(&file, r#"{"language":"fr","overlay":{"scale":1.2}}"#).unwrap();
         let s = read_settings(&file).unwrap();
         assert_eq!(s.language, "fr");
-        // Verdicts on the old scale (before 100 points per T1): back to the defaults.
+        // Historical defaults (version 0, before 100 points per T1): migrated once to 300/420.
+        // 1) 30001c6 fixture (0-19 / 20-39 / 40+)
         fs::write(&file, r#"{"itemCheck":{"levels":[{"min":0,"max":19,"label":"Bad gear"},{"min":20,"max":39,"label":"Good gear"},{"min":40,"label":"Awesome gear"}]}}"#).unwrap();
+        let migrated = read_settings(&file).unwrap();
+        assert_eq!(migrated.item_check.levels[1].min, Some(300.0));
+        assert_eq!(migrated.item_check.levels_version, ItemCheck::LEVELS_VERSION);
+        // 2) 8e16622 defaults (None..20 / 20..40 / 40..None)
+        fs::write(&file, r##"{"itemCheck":{"levels":[{"min":null,"max":20,"label":"Bad gear","color":"#ff8a8a"},{"min":20,"max":40,"label":"Good gear","color":"#f0a65a"},{"min":40,"max":null,"label":"Awesome gear","color":"#8fd6a8"}]}}"##).unwrap();
         assert_eq!(read_settings(&file).unwrap().item_check.levels[1].min, Some(300.0));
+        // 3) 2b5646c defaults (min-only 0 / 20 / 40)
+        fs::write(&file, r#"{"itemCheck":{"levels":[{"min":0,"label":"Bad gear"},{"min":20,"label":"Good gear"},{"min":40,"label":"Awesome gear"}]}}"#).unwrap();
+        assert_eq!(read_settings(&file).unwrap().item_check.levels[1].min, Some(300.0));
+        // Unversioned custom bounds <= 60 must be preserved on upgrade (never wiped).
+        fs::write(&file, r#"{"itemCheck":{"levels":[{"min":0,"max":15,"label":"Low"},{"min":15,"max":35,"label":"Mid"},{"min":35,"label":"Top"}]}}"#).unwrap();
+        let unversioned_custom = read_settings(&file).unwrap();
+        assert_eq!(unversioned_custom.item_check.levels[0].label, "Low");
+        assert_eq!(unversioned_custom.item_check.levels[0].max, Some(15.0));
+        assert_eq!(unversioned_custom.item_check.levels[1].max, Some(35.0));
+        assert_eq!(unversioned_custom.item_check.levels[2].min, Some(35.0));
+        assert_eq!(unversioned_custom.item_check.levels_version, ItemCheck::LEVELS_VERSION);
+        // Version 1+ keeps even legacy-looking values if explicitly chosen after migration.
+        fs::write(&file, r#"{"itemCheck":{"levelsVersion":1,"levels":[{"min":null,"max":20,"label":"Bad gear"},{"min":20,"max":40,"label":"Good gear"},{"min":40,"max":null,"label":"Awesome gear"}]}}"#).unwrap();
+        let v1_kept = read_settings(&file).unwrap();
+        assert_eq!(v1_kept.item_check.levels[1].min, Some(20.0));
         fs::write(&file, r#"{"itemCheck":{"levels":[{"min":0,"max":500,"label":"Bad gear"}]}}"#).unwrap();
         assert_eq!(read_settings(&file).unwrap().item_check.levels[0].max, Some(500.0));
         fs::write(&file, r#"{"language":"fr","overlay":{"scale":1.2}}"#).unwrap();
         let s = read_settings(&file).unwrap();
         assert_eq!(s.overlay.scale, 1.2);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_gear_score_migration_preserves_custom_colors_and_listing() {
+        let mut settings: Settings = serde_json::from_str(
+            r##"{
+              "itemCheck": {
+                "levels": [
+                  { "min": null, "max": 20, "label": "Bad gear", "color": "#112233", "listing": "normal" },
+                  { "min": 20, "max": 40, "label": "Good gear", "color": "#445566", "listing": "highlight" },
+                  { "min": 40, "max": null, "label": "Awesome gear", "color": "", "listing": "" }
+                ]
+              }
+            }"##,
+        )
+        .unwrap();
+        settings.migrate();
+
+        let defaults = ItemCheck::default().levels;
+        assert_eq!(settings.item_check.levels_version, ItemCheck::LEVELS_VERSION);
+        // Bounds migrated to the 100-pts scale.
+        assert_eq!(settings.item_check.levels[0].min, None);
+        assert_eq!(settings.item_check.levels[0].max, Some(300.0));
+        assert_eq!(settings.item_check.levels[1].min, Some(300.0));
+        assert_eq!(settings.item_check.levels[1].max, Some(420.0));
+        assert_eq!(settings.item_check.levels[2].min, Some(420.0));
+        assert_eq!(settings.item_check.levels[2].max, None);
+        // Custom colors and listing looks are preserved; empty ones receive defaults.
+        assert_eq!(settings.item_check.levels[0].color, "#112233");
+        assert_eq!(settings.item_check.levels[0].listing, "normal");
+        assert_eq!(settings.item_check.levels[1].color, "#445566");
+        assert_eq!(settings.item_check.levels[1].listing, "highlight");
+        assert_eq!(settings.item_check.levels[2].color, defaults[2].color);
+        assert_eq!(settings.item_check.levels[2].listing, defaults[2].listing);
+    }
+
+    #[test]
+    fn overlay_patch_merges_all_permitted_fields_and_preserves_position_and_unrelated_settings() {
+        let mut current = Settings::default();
+        current.language = "fr".into();
+        current.screen_read = true;
+        current.overlay.position = Some(Offset { x: 120, y: 240 });
+
+        // Every permitted overlay and textColors field changed from its default, plus forbidden/unrelated fields.
+        let patch: OverlayPatch = serde_json::from_str(
+            r##"{
+              "language": "en",
+              "screenRead": false,
+              "unknownFutureField": 42,
+              "overlay": {
+                "scale": 1.4,
+                "position": null,
+                "opacity": 0.65,
+                "hiddenSections": ["dps", "source"],
+                "twoColumns": false,
+                "currencyBar": false,
+                "pinnedStays": false,
+                "strikeRemoved": false,
+                "unknownOverlayField": true
+              },
+              "textColors": {
+                "currentMods": "#111111",
+                "possibleMods": "#222222",
+                "canRoll": "#333333",
+                "destructive": "#444444",
+                "priceBars": "#555555",
+                "unknownColorField": "#666666"
+              }
+            }"##,
+        )
+        .unwrap();
+        patch.apply(&mut current);
+
+        // Exhaustive destructuring ensures any new field added to OverlaySettings or TextColors
+        // must be explicitly handled and verified here.
+        let OverlaySettings {
+            scale,
+            position,
+            opacity,
+            hidden_sections,
+            two_columns,
+            currency_bar,
+            pinned_stays,
+            strike_removed,
+        } = &current.overlay;
+        assert_eq!(*scale, 1.4);
+        assert_eq!(position.map(|p| (p.x, p.y)), Some((120, 240)));
+        assert_eq!(*opacity, 0.65);
+        assert_eq!(hidden_sections.as_slice(), ["dps", "source"]);
+        assert!(!*two_columns);
+        assert!(!*currency_bar);
+        assert!(!*pinned_stays);
+        assert!(!*strike_removed);
+
+        let TextColors {
+            current_mods,
+            possible_mods,
+            can_roll,
+            destructive,
+            price_bars,
+        } = &current.text_colors;
+        assert_eq!(current_mods, "#111111");
+        assert_eq!(possible_mods, "#222222");
+        assert_eq!(can_roll, "#333333");
+        assert_eq!(destructive, "#444444");
+        assert_eq!(price_bars, "#555555");
+
+        // Unrelated top-level fields remain untouched.
+        assert_eq!(current.language, "fr");
+        assert!(current.screen_read);
+    }
+
+    #[test]
+    fn serialized_settings_writes_never_corrupt_under_concurrency() {
+        let dir = std::env::temp_dir().join(format!("lazypoe2-settings-conc-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.json");
+
+        let mut handles = Vec::new();
+        for t in 0..4 {
+            let file = file.clone();
+            handles.push(std::thread::spawn(move || {
+                for i in 0..10 {
+                    let mut s = Settings::default();
+                    s.overlay.scale = 1.0 + (t * 10 + i) as f64 / 100.0;
+                    let json = serde_json::to_string_pretty(&s).unwrap();
+                    let _guard = WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+                    write_settings_file(&file, &json).expect("serialized write");
+                }
+            }));
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+        let final_settings = read_settings(&file).expect("valid final settings");
+        assert!(final_settings.overlay.scale >= 1.0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `current` once a window saves `next`, made on its copy `base`.
+    fn saved_over(current: &Settings, base: &Settings, next: &Settings) -> Settings {
+        with_changes(current, &serde_json::to_value(base).unwrap(), &serde_json::to_value(next).unwrap()).unwrap()
+    }
+
+    /// Two windows read the same settings; the overlay's save (and the backend's own) came first.
+    #[test]
+    fn a_save_keeps_what_another_window_saved_meanwhile() {
+        let mut base = Settings::default();
+        base.my_gear.insert("Boots".into(), "synthetic boots".into());
+        base.overlay.position = Some(Offset { x: 10, y: 20 });
+        // Saved since: no currency bar, the overlay moved, the item check off, a verdict renamed, a supporter code.
+        let mut current = base.clone();
+        current.overlay.currency_bar = false;
+        current.overlay.position = Some(Offset { x: 300, y: 40 });
+        current.item_check.enabled = false;
+        current.item_check.levels[0].label = "Poor".into();
+        current.supporter = Some(SupporterCode { name: "synthetic".into(), code: "synthetic".into() });
+        // The main window's changes on its copy: gear score off, a verdict's bound, the boots removed, the opacity.
+        let mut next = base.clone();
+        next.item_check.show_score = false;
+        next.item_check.levels[1].max = Some(450.0);
+        next.my_gear.remove("Boots");
+        next.overlay.opacity = 0.7;
+
+        let saved = saved_over(&current, &base, &next);
+        assert!(!saved.overlay.currency_bar);
+        assert_eq!(saved.overlay.position.map(|p| (p.x, p.y)), Some((300, 40)));
+        assert_eq!(saved.overlay.opacity, 0.7);
+        assert!(!saved.item_check.enabled);
+        assert!(!saved.item_check.show_score);
+        assert_eq!(saved.item_check.levels[0].label, "Poor");
+        assert_eq!(saved.item_check.levels[1].max, Some(450.0));
+        assert_eq!(saved.item_check.levels[1].label, "Good gear");
+        assert!(saved.my_gear.is_empty());
+        assert_eq!(saved.supporter.as_ref().map(|s| s.name.as_str()), Some("synthetic"));
+    }
+
+    /// A save on an old copy of every setting (an options section) changes only what it changed.
+    #[test]
+    fn an_old_full_copy_never_resets_newer_settings() {
+        let base = Settings::default();
+        let mut current = base.clone();
+        current.last_seen_version = "0.3.23".into();
+        current.trade.account = "Synthetic#0001".into();
+        current.map_check.profiles[0].danger = vec!["synthetic danger".into()];
+        let mut next = base.clone();
+        next.language = "fr".into();
+        next.map_check.profiles[0].wanted = vec!["synthetic wanted".into()];
+
+        let saved = saved_over(&current, &base, &next);
+        assert_eq!(saved.language, "fr");
+        assert_eq!(saved.last_seen_version, "0.3.23");
+        assert_eq!(saved.trade.account, "Synthetic#0001");
+        assert_eq!(saved.map_check.profiles[0].danger, ["synthetic danger"]);
+        assert_eq!(saved.map_check.profiles[0].wanted, ["synthetic wanted"]);
+    }
+
+    /// Clearing a value, adding a profile or changing a list still works over other windows' changes.
+    #[test]
+    fn a_save_still_clears_values_and_replaces_lists() {
+        let mut base = Settings::default();
+        base.overlay.position = Some(Offset { x: 1, y: 2 });
+        base.supporter = Some(SupporterCode { name: "synthetic".into(), code: "synthetic".into() });
+        let mut current = base.clone();
+        current.default_currencies = vec!["chaos".into()];
+        current.overlay.position = Some(Offset { x: 5, y: 6 });
+        let mut next = base.clone();
+        next.overlay.position = None;
+        next.supporter = None;
+        next.map_check.profiles.push(MapProfile { name: "Second".into(), ..Default::default() });
+        next.item_check.score_skip = vec!["Rings".into()];
+
+        let saved = saved_over(&current, &base, &next);
+        assert!(saved.overlay.position.is_none());
+        assert!(saved.supporter.is_none());
+        assert_eq!(saved.default_currencies, ["chaos"]);
+        assert_eq!(saved.map_check.profiles.len(), 2);
+        assert_eq!(saved.item_check.score_skip, ["Rings"]);
     }
 }

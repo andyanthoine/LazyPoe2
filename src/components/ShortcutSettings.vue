@@ -8,6 +8,7 @@ import {
   getSettings,
   NO_BINDING,
   saveSettings,
+  updateSettings,
   type Binding,
   type Settings,
   type ShortcutId,
@@ -114,13 +115,12 @@ async function setBinding(id: ShortcutId, slot: Slot, binding: Binding) {
     message.value = t('"{key}" is already used by "{name}".', { key: binding.label, name: t(clash.name) });
     return;
   }
-  const fresh = await getSettings();
-  const alt = { ...(Object.fromEntries(ROWS.map((r) => [r.id, NO_BINDING])) as Settings["shortcuts"]), ...fresh.altShortcuts };
-  const next: Settings =
-    slot === "main"
+  const next = await updateSettings((fresh) => {
+    const alt = { ...(Object.fromEntries(ROWS.map((r) => [r.id, NO_BINDING])) as Settings["shortcuts"]), ...fresh.altShortcuts };
+    return slot === "main"
       ? { ...fresh, shortcuts: { ...fresh.shortcuts, [id]: binding } }
       : { ...fresh, altShortcuts: { ...alt, [id]: binding } };
-  await saveSettings(next);
+  });
   settings.value = next;
   message.value = binding.code
     ? t("Saved: {name} = {key}", { name: t(row.name), key: binding.label })
@@ -159,9 +159,8 @@ function startRecording(id: ShortcutId, slot: Slot) {
 
 async function resetOverlayLayout() {
   if (!settings.value) return;
-  const next: Settings = { ...settings.value, overlay: { ...settings.value.overlay, scale: 1, position: null } };
-  await saveSettings(next);
-  settings.value = next;
+  // Over the settings as they are now: the position the overlay saved last is the one reset.
+  settings.value = await updateSettings((fresh) => ({ ...fresh, overlay: { ...fresh.overlay, scale: 1, position: null } }));
   message.value = t("Overlay size and position reset.");
 }
 
@@ -183,8 +182,7 @@ async function resetDefaults() {
     },
     altShortcuts: Object.fromEntries(ROWS.map((r) => [r.id, NO_BINDING])) as Settings["shortcuts"],
   };
-  await saveSettings(next);
-  settings.value = next;
+  settings.value = await saveSettings(next, settings.value);
   message.value = t("Shortcuts reset to defaults.");
 }
 

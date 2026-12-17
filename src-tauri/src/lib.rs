@@ -368,6 +368,7 @@ pub fn run() {
             backup::import_apply,
             settings::get_settings,
             settings::save_settings,
+            settings::patch_overlay_settings,
             log::log_message,
             crash::report_crash,
             crash::take_pending_crash,
