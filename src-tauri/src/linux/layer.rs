@@ -66,14 +66,20 @@ fn api() -> Option<&'static Api> {
             if is_supported() == 0 {
                 return None;
             }
+            // Each symbol as the function type gtk-layer-shell gives it.
+            macro_rules! load {
+                ($name:literal, $t:ty) => {
+                    std::mem::transmute::<*mut c_void, $t>(sym($name)?)
+                };
+            }
             Some(Api {
-                init_for_window: std::mem::transmute(sym("gtk_layer_init_for_window")?),
-                set_layer: std::mem::transmute(sym("gtk_layer_set_layer")?),
-                set_anchor: std::mem::transmute(sym("gtk_layer_set_anchor")?),
-                set_exclusive_zone: std::mem::transmute(sym("gtk_layer_set_exclusive_zone")?),
-                set_keyboard_mode: std::mem::transmute(sym("gtk_layer_set_keyboard_mode")?),
-                set_namespace: std::mem::transmute(sym("gtk_layer_set_namespace")?),
-                set_monitor: std::mem::transmute(sym("gtk_layer_set_monitor")?),
+                init_for_window: load!("gtk_layer_init_for_window", unsafe extern "C" fn(Win)),
+                set_layer: load!("gtk_layer_set_layer", unsafe extern "C" fn(Win, c_int)),
+                set_anchor: load!("gtk_layer_set_anchor", unsafe extern "C" fn(Win, c_int, c_int)),
+                set_exclusive_zone: load!("gtk_layer_set_exclusive_zone", unsafe extern "C" fn(Win, c_int)),
+                set_keyboard_mode: load!("gtk_layer_set_keyboard_mode", unsafe extern "C" fn(Win, c_int)),
+                set_namespace: load!("gtk_layer_set_namespace", unsafe extern "C" fn(Win, *const c_char)),
+                set_monitor: load!("gtk_layer_set_monitor", unsafe extern "C" fn(Win, *mut gtk::gdk::ffi::GdkMonitor)),
             })
         }
     })
@@ -181,7 +187,12 @@ pub fn make_layer(window: &WebviewWindow, click_through: bool) -> bool {
     .unwrap_or(false);
     if done {
         let page = Rect { left: 0, top: 0, width: MIN_SIZE.0, height: MIN_SIZE.1 };
-        with_layers(|l| l.insert(window.label().to_string(), Layer { page, monitor: None, shown: false, mapped: false, click_through }));
+        with_layers(|l| {
+            l.insert(
+                window.label().to_string(),
+                Layer { page, monitor: None, shown: false, mapped: false, click_through },
+            )
+        });
     }
     done
 }
@@ -216,7 +227,8 @@ fn apply(window: &WebviewWindow, layer: Layer, monitor_changed: bool) {
             page.set_margin_top(y.max(0));
             page.set_size_request(layer.page.width, layer.page.height);
         }
-        let input = (layer.shown && !layer.click_through).then_some((x.max(0), y.max(0), layer.page.width, layer.page.height));
+        let input =
+            (layer.shown && !layer.click_through).then_some((x.max(0), y.max(0), layer.page.width, layer.page.height));
         set_input(&gtk_window, input);
         if !layer.mapped {
             // show_all, as Tauri's own show: the box and the webview inside are hidden until then.

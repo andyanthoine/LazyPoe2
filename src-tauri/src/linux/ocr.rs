@@ -53,8 +53,8 @@ fn parse_ppm(bytes: &[u8]) -> Option<Image> {
     let (width, height): (i32, i32) = (fields[1].parse().ok()?, fields[2].parse().ok()?);
     let rgb = bytes.get(i..i + (width * height * 3) as usize)?;
     let mut pixels = Vec::with_capacity((width * height * 4) as usize);
-    for p in rgb.chunks_exact(3) {
-        pixels.extend_from_slice(&[p[2], p[1], p[0], 255]);
+    for [r, g, b] in rgb.as_chunks::<3>().0 {
+        pixels.extend_from_slice(&[*b, *g, *r, 255]);
     }
     Some(Image { width, height, pixels })
 }
@@ -63,7 +63,9 @@ fn parse_ppm(bytes: &[u8]) -> Option<Image> {
 fn to_pgm(image: &Image) -> Vec<u8> {
     let grey: Vec<u8> = image
         .pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| ((p[0] as u32 * 29 + p[1] as u32 * 150 + p[2] as u32 * 77) >> 8) as u8)
         .collect();
     let mean = grey.iter().map(|&g| g as u64).sum::<u64>() / grey.len().max(1) as u64;
@@ -95,7 +97,11 @@ pub fn read(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Re
     // Tesseract reads game text well at screen size: only small areas are enlarged (a whole
     // 1440p screen twice as big takes seconds).
     let scale = if image.width.max(image.height) * scale.max(1) as i32 > 4000 { 1 } else { scale.max(1) as i32 };
-    let big = if scale > 1 { enlarge(image, scale) } else { Image { width: image.width, height: image.height, pixels: image.pixels.clone() } };
+    let big = if scale > 1 {
+        enlarge(image, scale)
+    } else {
+        Image { width: image.width, height: image.height, pixels: image.pixels.clone() }
+    };
     let mut child = Command::new("tesseract")
         .args(["stdin", "stdout", "-l", tesseract_language(language), "--psm", "11", "tsv"])
         .stdin(Stdio::piped())

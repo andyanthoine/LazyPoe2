@@ -13,7 +13,11 @@ fn main() {
         && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none()
         && std::env::var_os("WEBKIT_DMABUF_RENDERER_FORCE_SHM").is_none()
     {
-        let var = if webkit_version().is_some_and(|v| v >= (2, 44)) { "WEBKIT_DMABUF_RENDERER_FORCE_SHM" } else { "WEBKIT_DISABLE_DMABUF_RENDERER" };
+        let var = if webkit_version().is_some_and(|v| v >= (2, 44)) {
+            "WEBKIT_DMABUF_RENDERER_FORCE_SHM"
+        } else {
+            "WEBKIT_DISABLE_DMABUF_RENDERER"
+        };
         // SAFETY: first thing in main, before any other thread exists.
         unsafe { std::env::set_var(var, "1") };
     }

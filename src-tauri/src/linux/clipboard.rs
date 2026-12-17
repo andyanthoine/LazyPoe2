@@ -41,7 +41,8 @@ fn watch(ready: &mpsc::Sender<Result<(), String>>) -> Result<(), String> {
     let (conn, screen) = x11rb::connect(None).map_err(|e| format!("no X server (XWayland): {e}"))?;
     let root = conn.setup().roots[screen].root;
     conn.xfixes_query_version(5, 0).map_err(|e| e.to_string())?.reply().map_err(|e| format!("no XFixes: {e}"))?;
-    let clipboard = conn.intern_atom(false, b"CLIPBOARD").map_err(|e| e.to_string())?.reply().map_err(|e| e.to_string())?.atom;
+    let clipboard =
+        conn.intern_atom(false, b"CLIPBOARD").map_err(|e| e.to_string())?.reply().map_err(|e| e.to_string())?.atom;
     let mask = SelectionEventMask::SET_SELECTION_OWNER
         | SelectionEventMask::SELECTION_WINDOW_DESTROY
         | SelectionEventMask::SELECTION_CLIENT_CLOSE;

@@ -72,13 +72,18 @@ fn four(text: &str) -> Option<[i32; 4]> {
 
 /// The game's window, by its Hyprland address.
 pub fn find_game_window() -> Option<isize> {
-    let code = format!("{IS_GAME} for _, w in ipairs(hl.get_windows()) do if isgame(w) then return w.address end end return ''");
+    let code = format!(
+        "{IS_GAME} for _, w in ipairs(hl.get_windows()) do if isgame(w) then return w.address end end return ''"
+    );
     lua(&code).ok().and_then(|a| parse_handle(&a))
 }
 
 /// The window in front (its address; 0 when none).
 pub fn foreground() -> isize {
-    lua("local w = hl.get_active_window() return w and w.address or ''").ok().and_then(|a| parse_handle(&a)).unwrap_or(0)
+    lua("local w = hl.get_active_window() return w and w.address or ''")
+        .ok()
+        .and_then(|a| parse_handle(&a))
+        .unwrap_or(0)
 }
 
 /// True when the game window is in front.
@@ -277,7 +282,10 @@ pub fn move_window(window: &WebviewWindow, x: i32, y: i32) {
         if layer::is_layer(window) {
             layer::move_to(window, x, y);
         } else if let Some(handle) = window_handle(window) {
-            let _ = lua(&format!("hl.dispatch(hl.dsp.window.move({{ x = {x}, y = {y}, window = {} }})) return 'ok'", selector(handle)));
+            let _ = lua(&format!(
+                "hl.dispatch(hl.dsp.window.move({{ x = {x}, y = {y}, window = {} }})) return 'ok'",
+                selector(handle)
+            ));
         }
     }
 }
@@ -493,7 +501,9 @@ pub fn start(app: AppHandle) {
             "custom" => {
                 // Testing (LAZYPOE2_TEST=1 only): a scripted drag of the overlay, the mouse
                 // button faked in LAZYPOE2.down and the cursor moved with hl.dsp.cursor.move.
-                if let Some(test) = data.strip_prefix("lazypoe2>>test>>").filter(|_| std::env::var_os("LAZYPOE2_TEST").is_some()) {
+                if let Some(test) =
+                    data.strip_prefix("lazypoe2>>test>>").filter(|_| std::env::var_os("LAZYPOE2_TEST").is_some())
+                {
                     use tauri::Manager;
                     if let Some(w) = app.get_webview_window(&crate::overlay::current_label(&app)) {
                         match test {
@@ -519,7 +529,11 @@ pub fn start(app: AppHandle) {
                                 std::thread::spawn(move || {
                                     if let Some(r) = window_bounds(&w) {
                                         for i in 0..12 {
-                                            let _ = resize_window(&w, r.width, if i % 2 == 0 { r.height + 250 } else { r.height });
+                                            let _ = resize_window(
+                                                &w,
+                                                r.width,
+                                                if i % 2 == 0 { r.height + 250 } else { r.height },
+                                            );
                                             std::thread::sleep(Duration::from_millis(40));
                                         }
                                     }
@@ -569,11 +583,8 @@ static BOUND: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Binds a key (Hyprland syntax, "ALT+code:55") to a custom event back to us. Mouse buttons
 /// also get a release event, to know they're held.
 pub fn bind(key: &str) -> Result<(), String> {
-    let mut code = format!(
-        "hl.bind({k}, hl.dsp.event({e})) ",
-        k = lua_str(key),
-        e = lua_str(&format!("lazypoe2>>down>>{key}"))
-    );
+    let mut code =
+        format!("hl.bind({k}, hl.dsp.event({e})) ", k = lua_str(key), e = lua_str(&format!("lazypoe2>>down>>{key}")));
     if key.contains("mouse:") {
         code.push_str(&format!(
             "hl.bind({k}, hl.dsp.event({e}), {{ release = true }}) ",

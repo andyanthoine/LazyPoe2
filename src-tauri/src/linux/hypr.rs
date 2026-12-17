@@ -9,13 +9,15 @@ use std::time::Duration;
 
 fn socket_dir() -> Result<PathBuf, String> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR is not set")?;
-    let instance = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").ok_or("Hyprland isn't running (HYPRLAND_INSTANCE_SIGNATURE is not set)")?;
+    let instance = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")
+        .ok_or("Hyprland isn't running (HYPRLAND_INSTANCE_SIGNATURE is not set)")?;
     Ok(PathBuf::from(runtime).join("hypr").join(instance))
 }
 
 /// Sends one request to Hyprland and returns its whole answer.
 pub fn request(command: &str) -> Result<String, String> {
-    let mut stream = UnixStream::connect(socket_dir()?.join(".socket.sock")).map_err(|e| format!("Hyprland socket: {e}"))?;
+    let mut stream =
+        UnixStream::connect(socket_dir()?.join(".socket.sock")).map_err(|e| format!("Hyprland socket: {e}"))?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     stream.write_all(command.as_bytes()).map_err(|e| format!("Hyprland socket: {e}"))?;
     let mut answer = String::new();
@@ -26,7 +28,8 @@ pub fn request(command: &str) -> Result<String, String> {
 /// Runs Lua in Hyprland and returns what it returned, as text.
 pub fn lua(code: &str) -> Result<String, String> {
     // One line: the request is a single command.
-    let code = code.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("--")).collect::<Vec<_>>().join(" ");
+    let code =
+        code.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("--")).collect::<Vec<_>>().join(" ");
     let answer = request(&format!("repl {code}"))?;
     if let Some(error) = answer.strip_prefix("error:") {
         return Err(format!("Hyprland: {}", error.trim()));
