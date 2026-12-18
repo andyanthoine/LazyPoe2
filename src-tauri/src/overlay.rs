@@ -16,16 +16,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::sleep;
 use std::time::Duration;
 
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::UI::Input::KeyboardAndMouse::{VK_LBUTTON, VK_RBUTTON};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, IsWindowVisible, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, ShowWindow, WS_EX_NOACTIVATE,
-};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::settings;
-use crate::win::{self, Rect, cursor_pos, foreground, is_key_down};
+use crate::win::{self, RECT, Rect, cursor_pos, foreground, is_key_down, vk};
 
 pub const OVERLAY_LABEL: &str = "overlay";
 /// Cursor distance, in logical pixels, that hides the overlay (EE2: 2.5rem).
@@ -122,8 +116,9 @@ fn prepare_spare(app: &AppHandle) {
     let app = app.clone();
     // Not on the command's thread: building a window there can deadlock on Windows.
     std::thread::spawn(move || {
+        let title = format!("LazyPoe2 Overlay {}", label.trim_start_matches(OVERLAY_LABEL).trim_start_matches('-'));
         let built = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html?view=overlay".into()))
-            .title("LazyPoe2 Overlay")
+            .title(title)
             .inner_size(460.0, 600.0)
             .min_inner_size(280.0, 120.0)
             .visible(false)
@@ -136,7 +131,10 @@ fn prepare_spare(app: &AppHandle) {
             .shadow(false)
             .build();
         match built {
-            Ok(_) => crate::debug::line(format!("[overlay] {label} prepared for the next check")),
+            Ok(window) => {
+                win::prepare_overlay_window(&window);
+                crate::debug::line(format!("[overlay] {label} prepared for the next check"))
+            }
             Err(e) => {
                 crate::debug::line(format!("[overlay] could not prepare another overlay window: {e}"));
                 *app.state::<OverlayState>().spare.lock().unwrap() = None;
@@ -178,10 +176,8 @@ pub fn reopen(app: &AppHandle) {
         a.cursor = cursor_pos();
         a.sticky = true;
     }
-    if let Some(game) = win::find_game_window() {
-        // SAFETY: the game's window handle; this app is in front (the user just clicked it).
-        let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow(game) };
-    }
+    // This app is in front (the user just clicked it): it may give the focus to the game.
+    win::focus_game();
     let _ = app.emit_to(current_label(app), "reopen-overlay", ());
 }
 
@@ -203,31 +199,21 @@ pub fn hide_for_capture(app: &AppHandle) -> Vec<isize> {
         if !label.starts_with("overlay") && label != crate::labels::LABELS {
             continue;
         }
-        let Some(hwnd) = overlay_hwnd(&window) else { continue };
-        // SAFETY: a live window handle of this app.
-        unsafe {
-            if IsWindowVisible(HWND(hwnd as _)).as_bool() {
-                let _ = ShowWindow(HWND(hwnd as _), SW_HIDE);
-                hidden.push(hwnd);
-            }
-        }
+        hidden.extend(win::hide_for_capture(&window));
     }
     hidden
 }
 
 pub fn show_after_capture(hidden: &[isize]) {
-    for &hwnd in hidden {
-        // SAFETY: handles from `hide_for_capture`; shown again without taking the focus.
-        let _ = unsafe { ShowWindow(HWND(hwnd as _), SW_SHOWNOACTIVATE) };
-    }
+    win::show_after_capture(hidden);
 }
 
 fn overlay_hwnd(window: &WebviewWindow) -> Option<isize> {
-    window.hwnd().ok().map(|h| h.0 as isize)
+    win::window_handle(window)
 }
 
 fn mouse_button_down() -> bool {
-    is_key_down(VK_LBUTTON) || is_key_down(VK_RBUTTON)
+    is_key_down(vk::LBUTTON) || is_key_down(vk::RBUTTON)
 }
 
 /// Height, in logical pixels, available to the overlay (the game window's height).
@@ -235,7 +221,7 @@ fn mouse_button_down() -> bool {
 pub fn overlay_max_height(app: AppHandle) -> Result<f64, String> {
     let window = overlay_window(&app)?;
     let anchor = app.state::<OverlayState>().anchor.lock().unwrap().ok_or("no anchor")?;
-    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let scale = win::geometry_scale(&window);
     Ok(anchor.game.height as f64 / scale)
 }
 
@@ -247,7 +233,7 @@ pub fn show_overlay(app: AppHandle, window: WebviewWindow, content_width: f64, c
     }
     let state = app.state::<OverlayState>();
     let anchor = state.anchor.lock().unwrap().ok_or("no anchor")?;
-    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let scale = win::geometry_scale(&window);
     let game = anchor.game;
 
     // The game's side panels (inventory/stash) are 370/600 of the game height wide.
@@ -271,23 +257,10 @@ pub fn show_overlay(app: AppHandle, window: WebviewWindow, content_width: f64, c
         if state.pinned.load(Ordering::SeqCst) { " (pinned, kept as is)" } else { "" },
         if settings::current(&app).overlay.position.is_some() { "saved by the user" } else { "default" }
     ));
-    // A pinned overlay keeps the position and size the user gave it.
-    if !state.pinned.load(Ordering::SeqCst) {
-        window.set_size(PhysicalSize::new(width, height)).map_err(|e| e.to_string())?;
-        window.set_position(PhysicalPosition::new(x, y)).map_err(|e| e.to_string())?;
-    }
-    let hwnd = HWND(overlay_hwnd(&window).ok_or("no overlay handle")? as _);
-    // SAFETY: valid window handle; show and raise without activating (the game keeps focus).
-    // WS_EX_NOACTIVATE also keeps clicks on the overlay from activating it: the game stays in
-    // front, so its "mute in background" option doesn't cut the sound.
-    unsafe {
-        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        if style & WS_EX_NOACTIVATE.0 as isize == 0 {
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
-        }
-        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    }
+    // A pinned overlay keeps the position and size the user gave it. Shown and raised without
+    // activating: the game keeps the focus.
+    let at = (!state.pinned.load(Ordering::SeqCst)).then_some((x, y, width, height));
+    win::show_overlay_window(&window, at)?;
 
     state.visible.store(true, Ordering::SeqCst);
     let generation = state.generation.fetch_add(1, Ordering::SeqCst) + 1;
@@ -301,7 +274,7 @@ pub fn show_overlay(app: AppHandle, window: WebviewWindow, content_width: f64, c
 fn beside_pinned(app: &AppHandle, window: &WebviewWindow, at: (i32, i32), width: i32, height: i32, game: Rect) -> (i32, i32) {
     let others: Vec<RECT> = overlay_windows(app)
         .iter()
-        .filter(|w| w.label() != window.label() && w.is_visible().unwrap_or(false))
+        .filter(|w| w.label() != window.label() && win::is_window_visible(w))
         .filter_map(overlay_hwnd)
         .map(win::window_rect)
         .collect();
@@ -321,10 +294,50 @@ pub fn remember_overlay_position(app: AppHandle, window: WebviewWindow) -> Resul
         return Ok(()); // A pinned overlay left on screen: its place is its own.
     }
     let game = win::game_client_rect().ok_or("game window not found")?;
-    let pos = window.outer_position().map_err(|e| e.to_string())?;
+    let pos = win::window_bounds(&window).ok_or("overlay not on screen")?;
     let mut current = settings::current(&app);
-    current.overlay.position = Some(settings::Offset { x: pos.x - game.left, y: pos.y - game.top });
+    current.overlay.position = Some(settings::Offset { x: pos.left - game.left, y: pos.top - game.top });
     settings::persist(&app, current)
+}
+
+/// Linux: the user pressed the mouse on the overlay to move it. Wayland doesn't let a page move
+/// its own window, so the overlay follows the cursor from here until the button is released;
+/// then its place is kept, as after a drag on Windows (done in the page there).
+#[tauri::command]
+pub fn overlay_drag(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let _ = (app, window);
+        Err("the page moves the overlay itself on Windows".into())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        // One drag at a time (a second press while one runs would make two fight over the overlay).
+        static DRAGGING: AtomicBool = AtomicBool::new(false);
+        let start = win::window_bounds(&window).ok_or("overlay not on screen")?;
+        if DRAGGING.swap(true, Ordering::SeqCst) {
+            return Ok(());
+        }
+        let from = cursor_pos();
+        std::thread::spawn(move || {
+            let mut last = from;
+            let mut moved = false;
+            while is_key_down(vk::LBUTTON) {
+                sleep(Duration::from_millis(8));
+                let now = cursor_pos();
+                if now != last {
+                    last = now;
+                    moved = true;
+                    win::move_window(&window, start.left + now.0 - from.0, start.top + now.1 - from.1);
+                }
+            }
+            DRAGGING.store(false, Ordering::SeqCst);
+            if moved {
+                let _ = remember_overlay_position(app, window);
+            }
+        });
+        Ok(())
+    }
 }
 
 /// A box to type in got the focus in the overlay (on: true): the overlay takes the keyboard,
@@ -332,36 +345,19 @@ pub fn remember_overlay_position(app: AppHandle, window: WebviewWindow) -> Resul
 /// keyboard back and the overlay goes back to never taking it.
 #[tauri::command]
 pub fn overlay_keyboard(window: WebviewWindow, on: bool) -> Result<(), String> {
-    use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
-    let hwnd = HWND(overlay_hwnd(&window).ok_or("no overlay handle")? as _);
-    // SAFETY: a live window handle of this app, and the game's (or none).
-    unsafe {
-        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        if on {
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style & !(WS_EX_NOACTIVATE.0 as isize));
-            // The user just clicked the overlay: Windows lets it come to the front.
-            let _ = SetForegroundWindow(hwnd);
-        } else {
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
-            if let Some(game) = win::find_game_window() {
-                let _ = SetForegroundWindow(game);
-            }
-        }
-    }
-    Ok(())
+    win::set_keyboard(&window, on)
 }
 
 /// Pinned overlay whose content changed (a currency ticked…): its height follows the content
 /// (logical pixels), as far as the bottom of the game window. Position and width are kept.
 #[tauri::command]
 pub fn fit_overlay_height(window: WebviewWindow, content_height: f64) -> Result<(), String> {
-    let scale = window.scale_factor().map_err(|e| e.to_string())?;
-    let pos = window.outer_position().map_err(|e| e.to_string())?;
-    let size = window.outer_size().map_err(|e| e.to_string())?;
-    let room = win::game_client_rect().map_or(i32::MAX, |game| game.top + game.height - pos.y).max(1);
-    let height = ((content_height * scale).ceil() as i32).clamp(1, room) as u32;
-    if height != size.height {
-        window.set_size(PhysicalSize::new(size.width, height)).map_err(|e| e.to_string())?;
+    let scale = win::geometry_scale(&window);
+    let bounds = win::window_bounds(&window).ok_or("overlay not on screen")?;
+    let room = win::game_client_rect().map_or(i32::MAX, |game| game.top + game.height - bounds.top).max(1);
+    let height = ((content_height * scale).ceil() as i32).clamp(1, room);
+    if height != bounds.height {
+        win::resize_window(&window, bounds.width, height)?;
     }
     Ok(())
 }
@@ -401,18 +397,13 @@ pub fn hide(app: &AppHandle) {
     let label = current_label(app);
     let _ = app.emit("overlay-hidden", &label);
     let Some(window) = app.get_webview_window(&label) else { return };
-    // Shown with ShowWindow (to avoid stealing focus), so Tauri doesn't know it is
-    // visible and its hide() would be a no-op: hide it the same way.
-    if let Some(hwnd) = overlay_hwnd(&window) {
-        // SAFETY: valid window handle.
-        let _ = unsafe { ShowWindow(HWND(hwnd as _), SW_HIDE) };
-    }
+    win::hide_window(&window);
 }
 
 fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
     let Some(window) = app.get_webview_window(&current_label(&app)) else { return };
     let overlay = overlay_hwnd(&window).unwrap_or_default();
-    let game = win::find_game_window().map(|h| h.0 as isize).unwrap_or_default();
+    let game = win::find_game_window().unwrap_or_default();
     let threshold = CLOSE_DISTANCE * scale;
     let current = settings::current(&app);
     // Main and alternate keys alike.
@@ -510,6 +501,9 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
         eprintln!("[overlay] hidden: {reason}");
     }
     crate::debug::line(format!("[overlay] closing: {reason}"));
+    // Linux port, still new: why the overlay closed, in the log too.
+    #[cfg(target_os = "linux")]
+    crate::log::line(format!("[overlay] closed: {reason}"));
     if is_current() {
         hide(&app);
     }

@@ -5,21 +5,16 @@
 //! "Reading from the screen or clipboard may only be performed once per manual key press."
 //! We never read game memory or network traffic; the only data source is the clipboard.
 //!
-//! The copy is detected with Windows' clipboard sequence number, which goes up whenever
-//! anything is copied: checking it doesn't read the clipboard. Only once it changed is the
+//! The copy is detected with the clipboard sequence number (Windows' own; on Linux, a count of
+//! XFixes' clipboard owner changes), which goes up whenever anything is copied: checking it
+//! doesn't read the clipboard. Only once it changed is the
 //! text read, a single time. Nothing is saved, cleared or put back: after a check the item's
 //! text stays on the clipboard, as after the game's own Ctrl + C.
 
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_C,
-    VK_CONTROL, VK_MENU, VK_SHIFT,
-};
-
-use crate::win::is_key_down;
+use crate::win::{clipboard_sequence, is_key_down, send_keys, vk};
 
 const COPY_TIMEOUT: Duration = Duration::from_millis(1000);
 /// How often the sequence number (not the clipboard) is checked.
@@ -29,31 +24,27 @@ const SETTLE: Duration = Duration::from_millis(60);
 
 /// Sends Ctrl+C to the game and returns the copied item text (one clipboard read).
 pub fn copy_hovered_item(shortcut_keys: &[u16]) -> Result<String, String> {
-    // SAFETY: plain Windows call, no arguments.
-    let before = unsafe { GetClipboardSequenceNumber() };
+    let before = clipboard_sequence();
 
     crate::hotkeys::forget_released_keys();
     release_held(shortcut_keys);
     send_copy();
 
     let started = Instant::now();
-    // SAFETY: as above.
-    let mut seen = unsafe { GetClipboardSequenceNumber() };
+    let mut seen = clipboard_sequence();
     while seen == before {
         if started.elapsed() > COPY_TIMEOUT {
             crate::log::line(format!("Mod check: the game copied nothing in {} ms.", COPY_TIMEOUT.as_millis()));
             return Err("No item text on the clipboard (is the cursor over an item?)".to_string());
         }
         sleep(SEQUENCE_POLL);
-        // SAFETY: as above.
-        seen = unsafe { GetClipboardSequenceNumber() };
+        seen = clipboard_sequence();
     }
     // The game may write in several steps (a long unique): wait until the number holds still.
     let mut still = Instant::now();
     while still.elapsed() < SETTLE && started.elapsed() < COPY_TIMEOUT * 2 {
         sleep(SEQUENCE_POLL);
-        // SAFETY: as above.
-        let now = unsafe { GetClipboardSequenceNumber() };
+        let now = clipboard_sequence();
         if now != seen {
             seen = now;
             still = Instant::now();
@@ -79,15 +70,11 @@ pub(crate) const KEY_GAP: Duration = Duration::from_millis(25);
 /// Releases the shortcut's own key if the user still holds it (key-up only, nothing pressed):
 /// otherwise its key repeats reach the game once Alt joins the held keys (D moves the character).
 fn release_held(keys: &[u16]) {
-    for &vk in keys {
-        let vk = VIRTUAL_KEY(vk);
-        if is_key_down(vk) {
-            crate::hotkeys::released_by_copy(vk.0);
-            crate::hotkeys::swallow_repeats(vk.0);
-            // SAFETY: a fully initialised keyboard event.
-            unsafe {
-                SendInput(&[key(vk, true)], std::mem::size_of::<INPUT>() as i32);
-            }
+    for &key in keys {
+        if is_key_down(key) {
+            crate::hotkeys::released_by_copy(key);
+            crate::hotkeys::swallow_repeats(key);
+            send_keys(&[(key, true)]);
         }
     }
 }
@@ -98,46 +85,28 @@ fn release_held(keys: &[u16]) {
 /// shortcut (Alt + V) are released first, else the game would get Ctrl+Alt+C again; a held Ctrl is
 /// reused and left down.
 fn send_copy() {
-    let ctrl_held = is_key_down(VK_CONTROL);
+    let ctrl_held = is_key_down(vk::CONTROL);
 
     let mut inputs = Vec::new();
-    for vk in [VK_SHIFT, VK_MENU] {
-        if is_key_down(vk) {
-            crate::hotkeys::released_by_copy(vk.0);
-            inputs.push(key(vk, true));
+    for key in [vk::SHIFT, vk::MENU] {
+        if is_key_down(key) {
+            crate::hotkeys::released_by_copy(key);
+            inputs.push((key, true));
         }
     }
     if !ctrl_held {
-        inputs.push(key(VK_CONTROL, false));
+        inputs.push((vk::CONTROL, false));
     }
-    inputs.push(key(VK_C, false));
-    inputs.push(key(VK_C, true));
+    inputs.push((vk::C, false));
+    inputs.push((vk::C, true));
     if !ctrl_held {
-        inputs.push(key(VK_CONTROL, true));
+        inputs.push((vk::CONTROL, true));
     }
 
     for (i, input) in inputs.iter().enumerate() {
         if i > 0 {
             sleep(KEY_GAP);
         }
-        // SAFETY: a fully initialised keyboard event.
-        unsafe {
-            SendInput(std::slice::from_ref(input), std::mem::size_of::<INPUT>() as i32);
-        }
-    }
-}
-
-pub(crate) fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
-    INPUT {
-        r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 {
-            ki: KEYBDINPUT {
-                wVk: vk,
-                wScan: 0,
-                dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) },
-                time: 0,
-                dwExtraInfo: 0,
-            },
-        },
+        send_keys(std::slice::from_ref(input));
     }
 }

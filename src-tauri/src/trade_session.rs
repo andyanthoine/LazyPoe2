@@ -1,16 +1,18 @@
 //! The user's trade-site login (POESESSID), for "Travel to Hideout" from the overlay's price
 //! check, as the trade site's own button does. Opt-in: the user pastes it in Options → Price check.
 //!
-//! - Stored encrypted with Windows (DPAPI, this Windows user only), in its own file, never in
-//!   settings.json, never sent to the frontend (only "set or not"), never written to the logs
-//!   or the diagnostic info.
+//! - Stored encrypted with Windows (DPAPI, this Windows user only) — on Linux, in a file only
+//!   this user can read (mode 600) —, in its own file, never in settings.json, never sent to the
+//!   frontend (only "set or not"), never written to the logs or the diagnostic info.
 //! - Sent only to www.pathofexile.com.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager};
+#[cfg(windows)]
 use windows::Win32::Foundation::{HLOCAL, LocalFree};
+#[cfg(windows)]
 use windows::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData};
 
 /// Loaded once, kept in memory while the app runs.
@@ -20,6 +22,7 @@ fn path(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|dir| dir.join("trade-login.bin"))
 }
 
+#[cfg(windows)]
 fn protect(data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
     let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
     let mut output = CRYPT_INTEGER_BLOB::default();
@@ -37,6 +40,26 @@ fn protect(data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
     }
 }
 
+/// Linux: no per-user encryption service is sure to be there; the file itself is private (600).
+#[cfg(not(windows))]
+fn protect(data: &[u8], _encrypt: bool) -> Option<Vec<u8>> {
+    Some(data.to_vec())
+}
+
+#[cfg(windows)]
+fn write_private(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::write(file, bytes)
+}
+
+#[cfg(unix)]
+fn write_private(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(file)?;
+    f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    f.write_all(bytes)
+}
+
 /// The POESESSID, if the user gave one.
 pub fn get(app: &AppHandle) -> Option<String> {
     let mut session = SESSION.lock().unwrap_or_else(|e| e.into_inner());
@@ -52,7 +75,7 @@ pub fn get(app: &AppHandle) -> Option<String> {
 /// login saved before as it was.
 fn replace_file(file: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = file.with_extension("bin.tmp");
-    let written = std::fs::write(&tmp, bytes).and_then(|()| std::fs::rename(&tmp, file));
+    let written = write_private(&tmp, bytes).and_then(|()| std::fs::rename(&tmp, file));
     if written.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
@@ -112,8 +135,11 @@ pub fn trade_login_clear(app: AppHandle) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{protect, remove_file_if_present, replace_file};
+    #[cfg(windows)]
+    use super::protect;
+    use super::{remove_file_if_present, replace_file};
 
+    #[cfg(windows)]
     #[test]
     fn encrypts_for_this_windows_user_only() {
         let secret = b"0123456789abcdef0123456789abcdef";
@@ -138,6 +164,21 @@ mod tests {
         assert!(replace_file(&file, b"synthetic new").is_ok());
         assert_eq!(std::fs::read(&file).unwrap(), b"synthetic new");
         assert!(!blocker.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Linux: the login isn't encrypted, so only this user may read its file, replaced or new.
+    #[cfg(unix)]
+    #[test]
+    fn the_saved_login_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("lazypoe2-trade-login-mode-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("trade-login.bin");
+        std::fs::write(&file, b"synthetic old").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        replace_file(&file, b"synthetic new").unwrap();
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

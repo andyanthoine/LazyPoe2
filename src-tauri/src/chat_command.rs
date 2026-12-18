@@ -8,10 +8,7 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, SendInput, VK_CONTROL, VK_MENU, VK_RETURN, VK_SHIFT, VK_V};
-
-use crate::item_copy::key;
-use crate::win::is_key_down;
+use crate::win::{is_key_down, send_keys, vk};
 
 /// Time for the game to read the pasted text before the clipboard gets the user's text back.
 const PASTE_DELAY: Duration = Duration::from_millis(150);
@@ -24,27 +21,26 @@ pub fn send(command: &str) -> Result<(), String> {
 
     let mut inputs = Vec::new();
     // Modifiers still held from the user's shortcut would change the keys (Alt + Enter: full screen).
-    for vk in [VK_CONTROL, VK_MENU, VK_SHIFT] {
-        if is_key_down(vk) {
-            inputs.push(key(vk, true));
+    for key in [vk::CONTROL, vk::MENU, vk::SHIFT] {
+        if is_key_down(key) {
+            inputs.push((key, true));
         }
     }
     inputs.extend([
-        key(VK_RETURN, false),
-        key(VK_RETURN, true),
-        key(VK_CONTROL, false),
-        key(VK_V, false),
-        key(VK_V, true),
-        key(VK_CONTROL, true),
-        key(VK_RETURN, false),
-        key(VK_RETURN, true),
+        (vk::RETURN, false),
+        (vk::RETURN, true),
+        (vk::CONTROL, false),
+        (vk::V, false),
+        (vk::V, true),
+        (vk::CONTROL, true),
+        (vk::RETURN, false),
+        (vk::RETURN, true),
     ]);
     // All at once, like Exiled Exchange: the game reads them in the same frame or so, and the
     // chat opens and closes before it is drawn. One SendInput call keeps them in order, with no
     // other input in between.
-    // SAFETY: fully initialised keyboard events.
-    let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
-    if sent as usize != inputs.len() {
+    let sent = send_keys(&inputs);
+    if sent != inputs.len() {
         return Err(format!("{sent} of {} key events sent", inputs.len()));
     }
 

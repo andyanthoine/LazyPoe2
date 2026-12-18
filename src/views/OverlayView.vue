@@ -194,11 +194,17 @@ function onResize() {
 
 // Dragging the overlay (from anywhere except its buttons). Done by hand so the
 // "move" cursor only shows while the mouse button is down.
+const IS_LINUX = navigator.userAgent.includes("Linux");
 let dragStart = { x: 0, y: 0, left: 0, top: 0 };
 let dragMoved = false;
 async function onPointerDown(e: PointerEvent) {
   // Controls keep their own drag (sliders, number boxes, checkboxes…): only the rest moves the window.
   if (e.button !== 0 || (e.target as HTMLElement).closest("button, input, select, textarea, label, a, .rule-click")) return;
+  // Linux (Wayland): a page can't move its window; the app moves it with the cursor until the button is released.
+  if (IS_LINUX) {
+    invoke("overlay_drag").catch(() => {});
+    return;
+  }
   panel.value?.setPointerCapture(e.pointerId);
   dragging.value = true;
   dragMoved = false;
@@ -657,7 +663,7 @@ async function searchTrade() {
           <path fill="currentColor" d="M14.5 2.5 21.5 9.5 19.4 10.3 15.6 14.1 15.9 18.7 14.1 20.5 9.9 16.3 4.6 21.6 3.2 21.6 3.2 20.2 8.5 14.9 4.3 10.7 6.1 8.9 10.7 9.2 14.5 5.4Z" />
         </svg>
       </button>
-      <button v-if="pinned" class="icon close" :title="t('Close')" @click="hide">
+      <button class="icon close" :title="t('Close')" @click="hide">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <path stroke="currentColor" stroke-width="2.5" stroke-linecap="round" d="M6 6 18 18M18 6 6 18" />
         </svg>
