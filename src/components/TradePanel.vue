@@ -7,24 +7,33 @@ import { listingItem, type ListingItem } from "../item/listing-item";
 import { gradeColourOf, hasScores, itemGrades, itemVerdict, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
 import { tiersTooltip } from "../item/tiers-tooltip";
 import { currentModTiers } from "../item/possible-mods";
-import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { modData } from "../mod-data";
 import { t } from "../i18n";
-import type { ParsedItem } from "../item/parser";
+import { affixSlots, type ParsedItem } from "../item/parser";
+import type { SaleType } from "../settings";
 import {
   DEFAULT_TRADE_OPTIONS,
+  INDEXED_TIMES,
   presetPicks,
+  PRICE_CURRENCIES,
   SALE_TYPES,
   tradeQuery,
   tradeRows,
   tradeUrl,
+  type ExtraTradeFilters,
+  type IndexedTime,
+  type MinMax,
   type Picks,
   type Preset,
+  type PriceCurrency,
   type RowGroup,
   type TradeOptions,
   type TradeRow,
+  type TriState,
   startRarity,
   type SearchRarity,
 } from "../item/trade";
@@ -90,6 +99,73 @@ function setLevelLimit(text: string) {
 }
 /** The rarity searched: as the options say at first ("any": every rarity but unique). */
 const rarity = ref<SearchRarity>(startRarity(props.item, opts.value.rarityFilter));
+/** Listing status ("Instant Buyout"…), editable directly in the panel. */
+const saleType = ref<SaleType>(opts.value.saleType);
+/** Collapsible extra trade-site filters (open modifiers, ilvl, quality, sockets, misc, trade). */
+const showFilters = ref(false);
+const defaultExtra = (): ExtraTradeFilters => ({
+  corrupted: props.item.corrupted ? "true" : "false",
+  mirrored: "any",
+  sanctified: "any",
+  fractured: "any",
+  desecrated: "any",
+  indexed: "",
+  priceCurrency: "",
+  collapse: false,
+});
+const extra = ref<ExtraTradeFilters>(defaultExtra());
+/** Open prefix/suffix counts on the current item (for hints in the open-modifier filters). */
+const openSlots = computed(() => {
+  const slots = affixSlots(props.item);
+  const prefixes = Math.max(0, slots.prefixes.max - slots.prefixes.used);
+  const suffixes = Math.max(0, slots.suffixes.max - slots.suffixes.used);
+  return { prefixes, suffixes, total: prefixes + suffixes, max: slots.prefixes.max };
+});
+function parseBound(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (trimmed === "") return undefined;
+  const n = Number(trimmed.replace(",", "."));
+  return Number.isFinite(n) ? n : undefined;
+}
+function setExtraRange(field: "emptyPrefixes" | "emptySuffixes" | "emptyModifiers" | "itemLevel" | "quality" | "runeSockets" | "price", bound: "min" | "max", raw: string) {
+  const current: MinMax = extra.value[field] ?? {};
+  const next: MinMax = { ...current, [bound]: parseBound(raw) };
+  if (next.min === undefined && next.max === undefined) {
+    const copy = { ...extra.value };
+    delete copy[field];
+    extra.value = copy;
+  } else {
+    extra.value = { ...extra.value, [field]: next };
+  }
+}
+function resetExtraFilters() {
+  saleType.value = opts.value.saleType;
+  extra.value = defaultExtra();
+}
+const hasRange = (m?: MinMax) => m !== undefined && (m.min !== undefined || m.max !== undefined);
+/** Number of extra trade-site filters differing from their defaults. */
+const activeFilterCount = computed(() => {
+  let n = 0;
+  const e = extra.value;
+  if (hasRange(e.emptyPrefixes)) n++;
+  if (hasRange(e.emptySuffixes)) n++;
+  if (hasRange(e.emptyModifiers)) n++;
+  if (hasRange(e.itemLevel)) n++;
+  if (hasRange(e.quality)) n++;
+  if (hasRange(e.runeSockets)) n++;
+  if ((e.corrupted ?? (props.item.corrupted ? "true" : "false")) !== (props.item.corrupted ? "true" : "false")) n++;
+  if (e.mirrored && e.mirrored !== "any") n++;
+  if (e.sanctified && e.sanctified !== "any") n++;
+  if (e.fractured && e.fractured !== "any") n++;
+  if (e.desecrated && e.desecrated !== "any") n++;
+  if (saleType.value !== opts.value.saleType) n++;
+  if (e.indexed) n++;
+  if (hasRange(e.price) || e.priceCurrency) n++;
+  if (e.collapse) n++;
+  return n;
+});
+watch(showFilters, () => nextTick(() => emit("layout")));
+
 const preset = ref<Preset>("similar");
 const picks = ref<Picks>({});
 
@@ -105,6 +181,8 @@ watch(
     maxRequiredLevel.value = false;
     rarity.value = startRarity(props.item, opts.value.rarityFilter);
     levelLimit.value = props.item.requiredLevel ?? 1;
+    saleType.value = opts.value.saleType;
+    extra.value = defaultExtra();
     apply("similar");
   },
   { immediate: true },
@@ -191,10 +269,22 @@ function tickAll(on: boolean) {
 }
 
 const checkedCount = computed(() => found.value.rows.filter((r) => picks.value[r.key]?.checked).length);
-const saleLabel = computed(() => t(SALE_TYPES.find((s) => s.id === opts.value.saleType)?.label ?? ""));
+const saleLabel = computed(() => t(SALE_TYPES.find((s) => s.id === saleType.value)?.label ?? ""));
 
 const currentQuery = () =>
-  tradeQuery(found.value, picks.value, { ...opts.value, sameBase: sameBase.value, rarity: rarity.value, maxRequiredLevel: maxRequiredLevel.value ? levelLimit.value : undefined }, props.item);
+  tradeQuery(
+    found.value,
+    picks.value,
+    {
+      ...opts.value,
+      sameBase: sameBase.value,
+      rarity: rarity.value,
+      saleType: saleType.value,
+      maxRequiredLevel: maxRequiredLevel.value ? levelLimit.value : undefined,
+      extra: extra.value,
+    },
+    props.item,
+  );
 
 defineExpose({ search });
 /** Opens the search on the trade site, in the browser. */
@@ -223,9 +313,21 @@ interface Listing {
 }
 type SearchResults = { id: string; total: number; ids: string[]; fetched: number; listings: Listing[]; query: string };
 const results = ref<SearchResults | null>(null);
-/** The user saved their trade-site login: Instant Buyout prices get a Travel to Hideout button. */
+/** The user saved their trade-site login: authenticated searches (higher rate limits) and Travel to Hideout. */
 const loggedIn = ref(false);
-invoke<boolean>("trade_login_status").then((v) => (loggedIn.value = v), () => {});
+const refreshLogin = () => invoke<boolean>("trade_login_status").then((v) => (loggedIn.value = v), () => {});
+let unlistenLogin: UnlistenFn | undefined;
+onMounted(async () => {
+  refreshLogin();
+  unlistenLogin = await listen<boolean>("trade-login-changed", ({ payload }) => {
+    loggedIn.value = payload;
+  }).catch(() => undefined);
+});
+onUnmounted(() => unlistenLogin?.());
+const rateLimited = ref(false);
+function openLoginSettings() {
+  invoke("open_options", { search: "POESESSID" });
+}
 /** "Name#1234" or "Name": the user's own account, whose listings are left out. */
 const own = computed(() => opts.value.account?.trim().toLowerCase() ?? "");
 const isOwn = (account: string) => {
@@ -275,7 +377,10 @@ async function fetchMore() {
       })),
     );
   } catch (e) {
-    if (results.value === r) priceError.value = errorText(e);
+    if (results.value === r) {
+      rateLimited.value = /^wait:\d+/.test(String(e));
+      priceError.value = errorText(e);
+    }
   } finally {
     if (results.value === r) loading.value = false;
     nextTick(() => emit("layout"));
@@ -300,7 +405,13 @@ async function searchPrices() {
     }
     res.listings.splice(wanted);
     },
-    { loading: (value) => { loading.value = value; }, error: (error) => { priceError.value = error ? errorText(error) : ""; } },
+    {
+      loading: (value) => { loading.value = value; },
+      error: (error) => {
+        rateLimited.value = !!error && /^wait:\d+/.test(String(error));
+        priceError.value = error ? errorText(error) : "";
+      },
+    },
   );
   nextTick(() => emit("layout"));
 }
@@ -390,6 +501,241 @@ function openListing(l: Listing) {
       {{ t("or less") }}
     </label>
 
+    <div class="filter-bar">
+      <button class="filter-toggle" :class="{ active: showFilters || activeFilterCount > 0 }" @click="showFilters = !showFilters">
+        {{ showFilters ? "▾" : "▸" }} {{ t("More filters") }}<template v-if="activeFilterCount"> ({{ activeFilterCount }})</template>
+      </button>
+      <button v-if="activeFilterCount > 0" class="filter-reset" @click="resetExtraFilters">{{ t("Reset") }}</button>
+    </div>
+
+    <div v-if="showFilters" class="extra-filters">
+      <template v-if="!found.unique">
+        <p class="ef-heading">{{ t("Open modifiers") }}</p>
+        <div class="ef-grid">
+          <label class="ef-row">
+            <span class="ef-label">{{ t("Empty prefixes") }}</span>
+            <input
+              class="min"
+              type="number"
+              min="0"
+              max="3"
+              :value="extra.emptyPrefixes?.min ?? ''"
+              :placeholder="openSlots.max ? String(openSlots.prefixes) : t('min')"
+              :title="t('Minimum open prefix slots')"
+              @change="setExtraRange('emptyPrefixes', 'min', ($event.target as HTMLInputElement).value)"
+            />
+            <input
+              class="min"
+              type="number"
+              min="0"
+              max="3"
+              :value="extra.emptyPrefixes?.max ?? ''"
+              :placeholder="t('max')"
+              :title="t('Maximum open prefix slots')"
+              @change="setExtraRange('emptyPrefixes', 'max', ($event.target as HTMLInputElement).value)"
+            />
+          </label>
+          <label class="ef-row">
+            <span class="ef-label">{{ t("Empty suffixes") }}</span>
+            <input
+              class="min"
+              type="number"
+              min="0"
+              max="3"
+              :value="extra.emptySuffixes?.min ?? ''"
+              :placeholder="openSlots.max ? String(openSlots.suffixes) : t('min')"
+              :title="t('Minimum open suffix slots')"
+              @change="setExtraRange('emptySuffixes', 'min', ($event.target as HTMLInputElement).value)"
+            />
+            <input
+              class="min"
+              type="number"
+              min="0"
+              max="3"
+              :value="extra.emptySuffixes?.max ?? ''"
+              :placeholder="t('max')"
+              :title="t('Maximum open suffix slots')"
+              @change="setExtraRange('emptySuffixes', 'max', ($event.target as HTMLInputElement).value)"
+            />
+          </label>
+          <label class="ef-row">
+            <span class="ef-label">{{ t("Empty modifiers") }}</span>
+            <input
+              class="min"
+              type="number"
+              min="0"
+              max="6"
+              :value="extra.emptyModifiers?.min ?? ''"
+              :placeholder="openSlots.max ? String(openSlots.total) : t('min')"
+              :title="t('Minimum total open modifier slots')"
+              @change="setExtraRange('emptyModifiers', 'min', ($event.target as HTMLInputElement).value)"
+            />
+            <input
+              class="min"
+              type="number"
+              min="0"
+              max="6"
+              :value="extra.emptyModifiers?.max ?? ''"
+              :placeholder="t('max')"
+              :title="t('Maximum total open modifier slots')"
+              @change="setExtraRange('emptyModifiers', 'max', ($event.target as HTMLInputElement).value)"
+            />
+          </label>
+        </div>
+      </template>
+
+      <p class="ef-heading">{{ t("Item filters") }}</p>
+      <div class="ef-grid">
+        <label class="ef-row">
+          <span class="ef-label">{{ t("Item level") }}</span>
+          <input
+            class="min"
+            type="number"
+            min="1"
+            max="100"
+            :value="extra.itemLevel?.min ?? ''"
+            :placeholder="item.itemLevel ? String(item.itemLevel) : t('min')"
+            @change="setExtraRange('itemLevel', 'min', ($event.target as HTMLInputElement).value)"
+          />
+          <input
+            class="min"
+            type="number"
+            min="1"
+            max="100"
+            :value="extra.itemLevel?.max ?? ''"
+            :placeholder="t('max')"
+            @change="setExtraRange('itemLevel', 'max', ($event.target as HTMLInputElement).value)"
+          />
+        </label>
+        <label class="ef-row">
+          <span class="ef-label">{{ t("Quality") }}</span>
+          <input
+            class="min"
+            type="number"
+            min="0"
+            max="30"
+            :value="extra.quality?.min ?? ''"
+            :placeholder="item.quality ? String(item.quality) : t('min')"
+            @change="setExtraRange('quality', 'min', ($event.target as HTMLInputElement).value)"
+          />
+          <input
+            class="min"
+            type="number"
+            min="0"
+            max="30"
+            :value="extra.quality?.max ?? ''"
+            :placeholder="t('max')"
+            @change="setExtraRange('quality', 'max', ($event.target as HTMLInputElement).value)"
+          />
+        </label>
+        <label class="ef-row">
+          <span class="ef-label">{{ t("Rune sockets") }}</span>
+          <input
+            class="min"
+            type="number"
+            min="0"
+            max="6"
+            :value="extra.runeSockets?.min ?? ''"
+            :placeholder="t('min')"
+            @change="setExtraRange('runeSockets', 'min', ($event.target as HTMLInputElement).value)"
+          />
+          <input
+            class="min"
+            type="number"
+            min="0"
+            max="6"
+            :value="extra.runeSockets?.max ?? ''"
+            :placeholder="t('max')"
+            @change="setExtraRange('runeSockets', 'max', ($event.target as HTMLInputElement).value)"
+          />
+        </label>
+      </div>
+      <div class="ef-states">
+        <label class="ef-state">
+          <span>{{ t("Corrupted") }}</span>
+          <select :value="extra.corrupted ?? 'any'" @change="extra = { ...extra, corrupted: ($event.target as HTMLSelectElement).value as TriState }">
+            <option value="any">{{ t("Any") }}</option>
+            <option value="true">{{ t("Yes") }}</option>
+            <option value="false">{{ t("No") }}</option>
+          </select>
+        </label>
+        <label class="ef-state">
+          <span>{{ t("Mirrored") }}</span>
+          <select :value="extra.mirrored ?? 'any'" @change="extra = { ...extra, mirrored: ($event.target as HTMLSelectElement).value as TriState }">
+            <option value="any">{{ t("Any") }}</option>
+            <option value="true">{{ t("Yes") }}</option>
+            <option value="false">{{ t("No") }}</option>
+          </select>
+        </label>
+        <label class="ef-state">
+          <span>{{ t("Sanctified") }}</span>
+          <select :value="extra.sanctified ?? 'any'" @change="extra = { ...extra, sanctified: ($event.target as HTMLSelectElement).value as TriState }">
+            <option value="any">{{ t("Any") }}</option>
+            <option value="true">{{ t("Yes") }}</option>
+            <option value="false">{{ t("No") }}</option>
+          </select>
+        </label>
+        <label class="ef-state">
+          <span>{{ t("Fractured") }}</span>
+          <select :value="extra.fractured ?? 'any'" @change="extra = { ...extra, fractured: ($event.target as HTMLSelectElement).value as TriState }">
+            <option value="any">{{ t("Any") }}</option>
+            <option value="true">{{ t("Yes") }}</option>
+            <option value="false">{{ t("No") }}</option>
+          </select>
+        </label>
+        <label class="ef-state">
+          <span>{{ t("Desecrated") }}</span>
+          <select :value="extra.desecrated ?? 'any'" @change="extra = { ...extra, desecrated: ($event.target as HTMLSelectElement).value as TriState }">
+            <option value="any">{{ t("Any") }}</option>
+            <option value="true">{{ t("Yes") }}</option>
+            <option value="false">{{ t("No") }}</option>
+          </select>
+        </label>
+      </div>
+
+      <p class="ef-heading">{{ t("Trade filters") }}</p>
+      <div class="ef-grid">
+        <label class="ef-row">
+          <span class="ef-label">{{ t("Listings") }}</span>
+          <select v-model="saleType" class="ef-select">
+            <option v-for="s in SALE_TYPES" :key="s.id" :value="s.id">{{ t(s.label) }}</option>
+          </select>
+        </label>
+        <label class="ef-row">
+          <span class="ef-label">{{ t("Listed") }}</span>
+          <select :value="extra.indexed ?? ''" class="ef-select" @change="extra = { ...extra, indexed: ($event.target as HTMLSelectElement).value as IndexedTime }">
+            <option v-for="i in INDEXED_TIMES" :key="i.id" :value="i.id">{{ t(i.label) }}</option>
+          </select>
+        </label>
+        <label class="ef-row">
+          <span class="ef-label">{{ t("Buyout price") }}</span>
+          <select :value="extra.priceCurrency ?? ''" class="ef-select-sm" @change="extra = { ...extra, priceCurrency: ($event.target as HTMLSelectElement).value as PriceCurrency }">
+            <option v-for="c in PRICE_CURRENCIES" :key="c.id" :value="c.id">{{ t(c.label) }}</option>
+          </select>
+          <input
+            class="min"
+            type="number"
+            min="0"
+            :value="extra.price?.min ?? ''"
+            :placeholder="t('min')"
+            @change="setExtraRange('price', 'min', ($event.target as HTMLInputElement).value)"
+          />
+          <input
+            class="min"
+            type="number"
+            min="0"
+            :value="extra.price?.max ?? ''"
+            :placeholder="t('max')"
+            @change="setExtraRange('price', 'max', ($event.target as HTMLInputElement).value)"
+          />
+        </label>
+        <label class="check ef-collapse">
+          <input type="checkbox" :checked="!!extra.collapse" @change="extra = { ...extra, collapse: ($event.target as HTMLInputElement).checked }" />
+          {{ t("Collapse listings by account") }}
+        </label>
+      </div>
+    </div>
+
     <div v-for="g in groups" :key="g.id" class="group">
       <h3>{{ t(g.title) }}</h3>
       <div
@@ -460,7 +806,12 @@ function openListing(l: Listing) {
     </footer>
 
     <section v-if="results || priceError" class="prices">
-      <p v-if="priceError" class="error">{{ priceError }}</p>
+      <p v-if="priceError" class="error">
+        {{ priceError }}
+        <button v-if="rateLimited && !loggedIn" class="inline-link" @click="openLoginSettings">
+          {{ t("Sign in to pathofexile.com for higher rate limits") }}
+        </button>
+      </p>
       <template v-if="results">
         <p class="total">
           {{ t("{n} results", { n: results.total.toLocaleString() }) }}
@@ -542,6 +893,29 @@ function openListing(l: Listing) {
 
 <style scoped>
 .rarity { margin-left: 0.4em; background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 4px; padding: 0.1rem 0.3rem; font: inherit; }
+.filter-bar { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.15rem; }
+.filter-toggle, .filter-reset {
+  background: #1e1a15; color: #c9c2ad; border: 1px solid #3a342a; border-radius: 4px; padding: 0.15rem 0.5rem; cursor: pointer; font: inherit; font-size: 0.8em;
+}
+.filter-toggle.active { border-color: #2fd6a6; color: #2fd6a6; }
+.filter-reset { color: #8a8170; }
+.extra-filters {
+  background: #17140f; border: 1px solid #3a342a; border-radius: 4px; padding: 0.4rem 0.5rem; display: flex; flex-direction: column; gap: 0.25rem;
+}
+.ef-heading { margin: 0.2rem 0 0.05rem; font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.05em; color: #8a7c60; }
+.ef-heading:first-child { margin-top: 0; }
+.ef-grid { display: flex; flex-direction: column; gap: 0.2rem; }
+.ef-row { display: flex; align-items: center; gap: 0.35rem; font-size: 0.82em; color: #c9c2ad; }
+.ef-label { flex: 1; min-width: 6.5rem; }
+.ef-select, .ef-select-sm, .ef-state select {
+  background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 3px; padding: 0.1rem 0.25rem; font: inherit; font-size: 0.95em;
+}
+.ef-select { max-width: 13rem; }
+.ef-select-sm { max-width: 8rem; }
+.ef-states { display: flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; margin-top: 0.1rem; }
+.ef-state { display: flex; align-items: center; gap: 0.25rem; font-size: 0.8em; color: #c9c2ad; }
+.ef-collapse { font-size: 0.8em; margin-top: 0.1rem; }
+.inline-link { background: none; border: none; color: #2fd6a6; text-decoration: underline; cursor: pointer; font: inherit; padding: 0; margin-left: 0.3rem; }
 .trade { display: flex; flex-direction: column; gap: 0.3rem; }
 .head h2 { margin: 0; font-size: 1.15em; color: #e8c477; }
 .meta { margin: 0.1rem 0 0.2rem; color: #8a8170; font-size: 0.8em; }

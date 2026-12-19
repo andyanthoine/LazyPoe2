@@ -293,6 +293,7 @@ pub fn run() {
             trade_session::trade_login_status,
             trade_session::trade_login_set,
             trade_session::trade_login_clear,
+            trade_session::trade_login_browser,
             prices::price_leagues,
             prices::price_overview,
             tray::open_options,

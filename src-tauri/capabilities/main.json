@@ -71,6 +71,7 @@
     "allow-import-apply",
     "allow-trade-login-set",
     "allow-trade-login-clear",
+    "allow-trade-login-browser",
     "allow-debug-record",
     "allow-debug-report",
     "allow-open-debug-report"
