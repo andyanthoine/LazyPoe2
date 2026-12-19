@@ -134,9 +134,9 @@ function defaultExtraUI(): ExtraUIState {
   const slots = openSlots.value;
   return {
     ranges: {
-      emptyPrefixes: { checked: false, min: slots.prefixes || 1 },
-      emptySuffixes: { checked: false, min: slots.suffixes || 1 },
-      emptyModifiers: { checked: false, min: slots.total || 1 },
+      emptyPrefixes: { checked: false, min: slots.prefixes },
+      emptySuffixes: { checked: false, min: slots.suffixes },
+      emptyModifiers: { checked: false, min: slots.total },
       itemLevel: { checked: false, min: props.item.itemLevel ?? 80 },
       quality: { checked: false, min: props.item.quality ?? 20 },
       runeSockets: { checked: false, min: 2 },
