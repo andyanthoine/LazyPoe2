@@ -103,68 +103,196 @@ const rarity = ref<SearchRarity>(startRarity(props.item, opts.value.rarityFilter
 const saleType = ref<SaleType>(opts.value.saleType);
 /** Collapsible extra trade-site filters (open modifiers, ilvl, quality, sockets, misc, trade). */
 const showFilters = ref(false);
-const defaultExtra = (): ExtraTradeFilters => ({
-  corrupted: props.item.corrupted ? "true" : "false",
-  mirrored: "any",
-  sanctified: "any",
-  fractured: "any",
-  desecrated: "any",
-  indexed: "",
-  priceCurrency: "",
-  collapse: false,
-});
-const extra = ref<ExtraTradeFilters>(defaultExtra());
-/** Open prefix/suffix counts on the current item (for hints in the open-modifier filters). */
+
+type RangeField = "emptyPrefixes" | "emptySuffixes" | "emptyModifiers" | "itemLevel" | "quality" | "runeSockets" | "price";
+interface RangePick {
+  checked: boolean;
+  min?: number;
+  max?: number;
+}
+interface ExtraUIState {
+  ranges: Record<RangeField, RangePick>;
+  corrupted: TriState;
+  mirrored: TriState;
+  sanctified: TriState;
+  fractured: TriState;
+  desecrated: TriState;
+  indexed: IndexedTime;
+  priceCurrency: PriceCurrency;
+  collapse: boolean;
+}
+
+/** Open prefix/suffix counts on the current item (used to pre-fill open-modifier rows). */
 const openSlots = computed(() => {
   const slots = affixSlots(props.item);
   const prefixes = Math.max(0, slots.prefixes.max - slots.prefixes.used);
   const suffixes = Math.max(0, slots.suffixes.max - slots.suffixes.used);
   return { prefixes, suffixes, total: prefixes + suffixes, max: slots.prefixes.max };
 });
+
+function defaultExtraUI(): ExtraUIState {
+  const slots = openSlots.value;
+  return {
+    ranges: {
+      emptyPrefixes: { checked: false, min: slots.prefixes || 1 },
+      emptySuffixes: { checked: false, min: slots.suffixes || 1 },
+      emptyModifiers: { checked: false, min: slots.total || 1 },
+      itemLevel: { checked: false, min: props.item.itemLevel ?? 80 },
+      quality: { checked: false, min: props.item.quality ?? 20 },
+      runeSockets: { checked: false, min: 2 },
+      price: { checked: false },
+    },
+    corrupted: props.item.corrupted ? "true" : "false",
+    mirrored: "any",
+    sanctified: "any",
+    fractured: "any",
+    desecrated: "any",
+    indexed: "",
+    priceCurrency: "",
+    collapse: false,
+  };
+}
+
+const extraUI = ref<ExtraUIState>(defaultExtraUI());
+
+const RANGE_META: {
+  id: RangeField;
+  group: "open" | "item";
+  label: string;
+  title: string;
+  bounds: [number, number];
+}[] = [
+  { id: "emptyPrefixes", group: "open", label: "Empty prefixes", title: "Open prefix modifier slots on the item", bounds: [0, 3] },
+  { id: "emptySuffixes", group: "open", label: "Empty suffixes", title: "Open suffix modifier slots on the item", bounds: [0, 3] },
+  { id: "emptyModifiers", group: "open", label: "Empty modifiers", title: "Total open modifier slots (prefixes + suffixes)", bounds: [0, 6] },
+  { id: "itemLevel", group: "item", label: "Item level", title: "Item level (determines which modifier tiers can roll)", bounds: [1, 100] },
+  { id: "quality", group: "item", label: "Quality", title: "Item quality (%)", bounds: [0, 30] },
+  { id: "runeSockets", group: "item", label: "Rune sockets", title: "Augmentable rune / soul core sockets", bounds: [0, 6] },
+];
+
+const STATE_META: { id: "corrupted" | "mirrored" | "sanctified" | "fractured" | "desecrated"; label: string }[] = [
+  { id: "corrupted", label: "Corrupted" },
+  { id: "mirrored", label: "Mirrored" },
+  { id: "sanctified", label: "Sanctified" },
+  { id: "fractured", label: "Fractured" },
+  { id: "desecrated", label: "Desecrated" },
+];
+
 function parseBound(raw: string): number | undefined {
   const trimmed = raw.trim();
   if (trimmed === "") return undefined;
   const n = Number(trimmed.replace(",", "."));
   return Number.isFinite(n) ? n : undefined;
 }
-function setExtraRange(field: "emptyPrefixes" | "emptySuffixes" | "emptyModifiers" | "itemLevel" | "quality" | "runeSockets" | "price", bound: "min" | "max", raw: string) {
-  const current: MinMax = extra.value[field] ?? {};
-  const next: MinMax = { ...current, [bound]: parseBound(raw) };
-  if (next.min === undefined && next.max === undefined) {
-    const copy = { ...extra.value };
-    delete copy[field];
-    extra.value = copy;
-  } else {
-    extra.value = { ...extra.value, [field]: next };
-  }
+
+function toggleRange(id: RangeField) {
+  const cur = extraUI.value.ranges[id];
+  extraUI.value.ranges[id] = { ...cur, checked: !cur.checked };
 }
+
+function setRangeBound(id: RangeField, bound: "min" | "max", raw: string) {
+  const cur = extraUI.value.ranges[id];
+  const val = parseBound(raw);
+  const next: RangePick = { ...cur, [bound]: val, checked: true };
+  // Clearing both bounds unticks the row automatically for price (no default value).
+  if (id === "price" && next.min === undefined && next.max === undefined && !extraUI.value.priceCurrency) {
+    next.checked = false;
+  }
+  extraUI.value.ranges[id] = next;
+}
+
+function setPriceCurrency(currency: PriceCurrency) {
+  extraUI.value.priceCurrency = currency;
+  if (currency) extraUI.value.ranges.price = { ...extraUI.value.ranges.price, checked: true };
+}
+
+function rangeFill(id: RangeField, [lo, hi]: [number, number]): string {
+  if (hi === lo) return "100%";
+  const v = extraUI.value.ranges[id].min ?? lo;
+  return `${Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100))}%`;
+}
+
 function resetExtraFilters() {
   saleType.value = opts.value.saleType;
-  extra.value = defaultExtra();
+  extraUI.value = defaultExtraUI();
 }
-const hasRange = (m?: MinMax) => m !== undefined && (m.min !== undefined || m.max !== undefined);
-/** Number of extra trade-site filters differing from their defaults. */
-const activeFilterCount = computed(() => {
-  let n = 0;
-  const e = extra.value;
-  if (hasRange(e.emptyPrefixes)) n++;
-  if (hasRange(e.emptySuffixes)) n++;
-  if (hasRange(e.emptyModifiers)) n++;
-  if (hasRange(e.itemLevel)) n++;
-  if (hasRange(e.quality)) n++;
-  if (hasRange(e.runeSockets)) n++;
-  if ((e.corrupted ?? (props.item.corrupted ? "true" : "false")) !== (props.item.corrupted ? "true" : "false")) n++;
-  if (e.mirrored && e.mirrored !== "any") n++;
-  if (e.sanctified && e.sanctified !== "any") n++;
-  if (e.fractured && e.fractured !== "any") n++;
-  if (e.desecrated && e.desecrated !== "any") n++;
-  if (saleType.value !== opts.value.saleType) n++;
-  if (e.indexed) n++;
-  if (hasRange(e.price) || e.priceCurrency) n++;
-  if (e.collapse) n++;
-  return n;
+
+const activeRange = (p: RangePick): MinMax | undefined =>
+  p.checked && (p.min !== undefined || p.max !== undefined) ? { min: p.min, max: p.max } : undefined;
+
+/** Extra filters translated into the query structure consumed by `tradeQuery`. */
+const extra = computed<ExtraTradeFilters>(() => {
+  const u = extraUI.value;
+  return {
+    emptyPrefixes: activeRange(u.ranges.emptyPrefixes),
+    emptySuffixes: activeRange(u.ranges.emptySuffixes),
+    emptyModifiers: activeRange(u.ranges.emptyModifiers),
+    itemLevel: activeRange(u.ranges.itemLevel),
+    quality: activeRange(u.ranges.quality),
+    runeSockets: activeRange(u.ranges.runeSockets),
+    corrupted: u.corrupted,
+    mirrored: u.mirrored,
+    sanctified: u.sanctified,
+    fractured: u.fractured,
+    desecrated: u.desecrated,
+    indexed: u.indexed || undefined,
+    priceCurrency: u.ranges.price.checked && u.priceCurrency ? u.priceCurrency : undefined,
+    price: activeRange(u.ranges.price),
+    collapse: u.collapse || undefined,
+  };
 });
-watch(showFilters, () => nextTick(() => emit("layout")));
+
+function formatRangeChip(label: string, p: RangePick): string {
+  if (p.min !== undefined && p.max !== undefined) return `${label} ${p.min}–${p.max}`;
+  if (p.min !== undefined) return `${label} ≥ ${p.min}`;
+  if (p.max !== undefined) return `${label} ≤ ${p.max}`;
+  return label;
+}
+
+/** Active extra filters shown as dismissible chips when the section is collapsed. */
+const activeChips = computed<{ key: string; label: string; clear: () => void }[]>(() => {
+  const chips: { key: string; label: string; clear: () => void }[] = [];
+  const u = extraUI.value;
+  for (const m of RANGE_META) {
+    const p = u.ranges[m.id];
+    if (p.checked && (p.min !== undefined || p.max !== undefined)) {
+      chips.push({ key: m.id, label: formatRangeChip(t(m.label), p), clear: () => { u.ranges[m.id].checked = false; } });
+    }
+  }
+  const defaultCorrupted: TriState = props.item.corrupted ? "true" : "false";
+  for (const s of STATE_META) {
+    const def: TriState = s.id === "corrupted" ? defaultCorrupted : "any";
+    if (u[s.id] !== def) {
+      const val = u[s.id] === "true" ? t("Yes") : u[s.id] === "false" ? t("No") : t("Any");
+      chips.push({ key: s.id, label: `${t(s.label)}: ${val}`, clear: () => { u[s.id] = def; } });
+    }
+  }
+  if (saleType.value !== opts.value.saleType) {
+    chips.push({ key: "saleType", label: saleLabel.value, clear: () => { saleType.value = opts.value.saleType; } });
+  }
+  if (u.indexed) {
+    const lbl = INDEXED_TIMES.find((i) => i.id === u.indexed)?.label ?? u.indexed;
+    chips.push({ key: "indexed", label: t(lbl), clear: () => { u.indexed = ""; } });
+  }
+  if (u.ranges.price.checked && (u.ranges.price.min !== undefined || u.ranges.price.max !== undefined || u.priceCurrency)) {
+    const cur = u.priceCurrency ? t(PRICE_CURRENCIES.find((c) => c.id === u.priceCurrency)?.label ?? "") : t("Buyout price");
+    chips.push({
+      key: "price",
+      label: formatRangeChip(cur, u.ranges.price),
+      clear: () => { u.ranges.price.checked = false; u.priceCurrency = ""; },
+    });
+  }
+  if (u.collapse) {
+    chips.push({ key: "collapse", label: t("Collapse listings by account"), clear: () => { u.collapse = false; } });
+  }
+  return chips;
+});
+
+const activeFilterCount = computed(() => activeChips.value.length);
+watch(
+  () => [showFilters.value, ...RANGE_META.map((m) => extraUI.value.ranges[m.id].checked)],
+  () => nextTick(() => emit("layout")),
+);
 
 const preset = ref<Preset>("similar");
 const picks = ref<Picks>({});
@@ -182,7 +310,7 @@ watch(
     rarity.value = startRarity(props.item, opts.value.rarityFilter);
     levelLimit.value = props.item.requiredLevel ?? 1;
     saleType.value = opts.value.saleType;
-    extra.value = defaultExtra();
+    extraUI.value = defaultExtraUI();
     apply("similar");
   },
   { immediate: true },
@@ -506,233 +634,187 @@ function openListing(l: Listing) {
         {{ showFilters ? "▾" : "▸" }} {{ t("More filters") }}<template v-if="activeFilterCount"> ({{ activeFilterCount }})</template>
       </button>
       <button v-if="activeFilterCount > 0" class="filter-reset" @click="resetExtraFilters">{{ t("Reset") }}</button>
+      <template v-if="!showFilters && activeChips.length">
+        <span v-for="c in activeChips" :key="c.key" class="chip" @click="showFilters = true">
+          {{ c.label }}
+          <button class="chip-x" :title="t('Reset')" @click.stop="c.clear()">×</button>
+        </span>
+      </template>
     </div>
 
     <div v-if="showFilters" class="extra-filters">
-      <template v-if="!found.unique">
-        <p class="ef-heading">{{ t("Open modifiers") }}</p>
-        <div class="ef-grid">
-          <label class="ef-row">
-            <span class="ef-label">{{ t("Empty prefixes") }}</span>
+      <div v-if="!found.unique" class="group ef-group">
+        <h3>{{ t("Open modifiers") }}</h3>
+        <div
+          v-for="m in RANGE_META.filter((x) => x.group === 'open')"
+          :key="m.id"
+          class="row"
+          :class="{ on: extraUI.ranges[m.id].checked }"
+          :title="t(m.title)"
+        >
+          <label class="line">
+            <input type="checkbox" :checked="extraUI.ranges[m.id].checked" @change="toggleRange(m.id)" />
+            <span class="text ef-text">{{ t(m.label) }}</span>
             <input
               class="min"
               type="number"
-              min="0"
-              max="3"
-              :value="extra.emptyPrefixes?.min ?? ''"
-              :placeholder="openSlots.max ? String(openSlots.prefixes) : t('min')"
-              :title="t('Minimum open prefix slots')"
-              @change="setExtraRange('emptyPrefixes', 'min', ($event.target as HTMLInputElement).value)"
+              :min="m.bounds[0]"
+              :max="m.bounds[1]"
+              :value="extraUI.ranges[m.id].min ?? ''"
+              :placeholder="t('min')"
+              :title="t('Lowest value searched')"
+              @input="setRangeBound(m.id, 'min', ($event.target as HTMLInputElement).value)"
+              @click.stop
             />
             <input
               class="min"
               type="number"
-              min="0"
-              max="3"
-              :value="extra.emptyPrefixes?.max ?? ''"
+              :min="m.bounds[0]"
+              :max="m.bounds[1]"
+              :value="extraUI.ranges[m.id].max ?? ''"
               :placeholder="t('max')"
-              :title="t('Maximum open prefix slots')"
-              @change="setExtraRange('emptyPrefixes', 'max', ($event.target as HTMLInputElement).value)"
+              :title="t('Highest value searched')"
+              @input="setRangeBound(m.id, 'max', ($event.target as HTMLInputElement).value)"
+              @click.stop
             />
           </label>
-          <label class="ef-row">
-            <span class="ef-label">{{ t("Empty suffixes") }}</span>
+          <input
+            v-if="extraUI.ranges[m.id].checked"
+            class="slider"
+            type="range"
+            :min="m.bounds[0]"
+            :max="m.bounds[1]"
+            step="1"
+            :value="extraUI.ranges[m.id].min ?? m.bounds[0]"
+            :style="{ '--fill': rangeFill(m.id, m.bounds) }"
+            @input="setRangeBound(m.id, 'min', ($event.target as HTMLInputElement).value)"
+          />
+        </div>
+      </div>
+
+      <div class="group ef-group">
+        <h3>{{ t("Item filters") }}</h3>
+        <div
+          v-for="m in RANGE_META.filter((x) => x.group === 'item')"
+          :key="m.id"
+          class="row"
+          :class="{ on: extraUI.ranges[m.id].checked }"
+          :title="t(m.title)"
+        >
+          <label class="line">
+            <input type="checkbox" :checked="extraUI.ranges[m.id].checked" @change="toggleRange(m.id)" />
+            <span class="text ef-text">{{ t(m.label) }}</span>
             <input
               class="min"
               type="number"
-              min="0"
-              max="3"
-              :value="extra.emptySuffixes?.min ?? ''"
-              :placeholder="openSlots.max ? String(openSlots.suffixes) : t('min')"
-              :title="t('Minimum open suffix slots')"
-              @change="setExtraRange('emptySuffixes', 'min', ($event.target as HTMLInputElement).value)"
+              :min="m.bounds[0]"
+              :max="m.bounds[1]"
+              :value="extraUI.ranges[m.id].min ?? ''"
+              :placeholder="t('min')"
+              :title="t('Lowest value searched')"
+              @input="setRangeBound(m.id, 'min', ($event.target as HTMLInputElement).value)"
+              @click.stop
             />
             <input
               class="min"
               type="number"
-              min="0"
-              max="3"
-              :value="extra.emptySuffixes?.max ?? ''"
+              :min="m.bounds[0]"
+              :max="m.bounds[1]"
+              :value="extraUI.ranges[m.id].max ?? ''"
               :placeholder="t('max')"
-              :title="t('Maximum open suffix slots')"
-              @change="setExtraRange('emptySuffixes', 'max', ($event.target as HTMLInputElement).value)"
+              :title="t('Highest value searched')"
+              @input="setRangeBound(m.id, 'max', ($event.target as HTMLInputElement).value)"
+              @click.stop
             />
           </label>
-          <label class="ef-row">
-            <span class="ef-label">{{ t("Empty modifiers") }}</span>
+          <input
+            v-if="extraUI.ranges[m.id].checked"
+            class="slider"
+            type="range"
+            :min="m.bounds[0]"
+            :max="m.bounds[1]"
+            step="1"
+            :value="extraUI.ranges[m.id].min ?? m.bounds[0]"
+            :style="{ '--fill': rangeFill(m.id, m.bounds) }"
+            @input="setRangeBound(m.id, 'min', ($event.target as HTMLInputElement).value)"
+          />
+        </div>
+
+        <div class="state-grid">
+          <div
+            v-for="s in STATE_META"
+            :key="s.id"
+            class="row state-row"
+            :class="{ on: extraUI[s.id] !== 'any' }"
+          >
+            <span class="state-label">{{ t(s.label) }}</span>
+            <span class="seg">
+              <button :class="{ active: extraUI[s.id] === 'any' }" @click="extraUI[s.id] = 'any'">{{ t("Any") }}</button>
+              <button :class="{ active: extraUI[s.id] === 'true' }" @click="extraUI[s.id] = 'true'">{{ t("Yes") }}</button>
+              <button :class="{ active: extraUI[s.id] === 'false' }" @click="extraUI[s.id] = 'false'">{{ t("No") }}</button>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="group ef-group">
+        <h3>{{ t("Trade filters") }}</h3>
+        <div class="row" :class="{ on: saleType !== opts.saleType }">
+          <label class="line">
+            <span class="text ef-text">{{ t("Listings") }}</span>
+            <select v-model="saleType" class="ef-select" @click.stop>
+              <option v-for="s in SALE_TYPES" :key="s.id" :value="s.id">{{ t(s.label) }}</option>
+            </select>
+          </label>
+        </div>
+        <div class="row" :class="{ on: !!extraUI.indexed }">
+          <label class="line">
+            <span class="text ef-text">{{ t("Listed") }}</span>
+            <select v-model="extraUI.indexed" class="ef-select" @click.stop>
+              <option v-for="i in INDEXED_TIMES" :key="i.id" :value="i.id">{{ t(i.label) }}</option>
+            </select>
+          </label>
+        </div>
+        <div class="row" :class="{ on: extraUI.ranges.price.checked }">
+          <label class="line">
+            <input type="checkbox" :checked="extraUI.ranges.price.checked" @change="toggleRange('price')" />
+            <span class="text ef-text">{{ t("Buyout price") }}</span>
+            <select
+              :value="extraUI.priceCurrency"
+              class="ef-select-sm"
+              @change="setPriceCurrency(($event.target as HTMLSelectElement).value as PriceCurrency)"
+              @click.stop
+            >
+              <option v-for="c in PRICE_CURRENCIES" :key="c.id" :value="c.id">{{ t(c.label) }}</option>
+            </select>
             <input
               class="min"
               type="number"
               min="0"
-              max="6"
-              :value="extra.emptyModifiers?.min ?? ''"
-              :placeholder="openSlots.max ? String(openSlots.total) : t('min')"
-              :title="t('Minimum total open modifier slots')"
-              @change="setExtraRange('emptyModifiers', 'min', ($event.target as HTMLInputElement).value)"
+              :value="extraUI.ranges.price.min ?? ''"
+              :placeholder="t('min')"
+              :title="t('Lowest value searched')"
+              @input="setRangeBound('price', 'min', ($event.target as HTMLInputElement).value)"
+              @click.stop
             />
             <input
               class="min"
               type="number"
               min="0"
-              max="6"
-              :value="extra.emptyModifiers?.max ?? ''"
+              :value="extraUI.ranges.price.max ?? ''"
               :placeholder="t('max')"
-              :title="t('Maximum total open modifier slots')"
-              @change="setExtraRange('emptyModifiers', 'max', ($event.target as HTMLInputElement).value)"
+              :title="t('Highest value searched')"
+              @input="setRangeBound('price', 'max', ($event.target as HTMLInputElement).value)"
+              @click.stop
             />
           </label>
         </div>
-      </template>
-
-      <p class="ef-heading">{{ t("Item filters") }}</p>
-      <div class="ef-grid">
-        <label class="ef-row">
-          <span class="ef-label">{{ t("Item level") }}</span>
-          <input
-            class="min"
-            type="number"
-            min="1"
-            max="100"
-            :value="extra.itemLevel?.min ?? ''"
-            :placeholder="item.itemLevel ? String(item.itemLevel) : t('min')"
-            @change="setExtraRange('itemLevel', 'min', ($event.target as HTMLInputElement).value)"
-          />
-          <input
-            class="min"
-            type="number"
-            min="1"
-            max="100"
-            :value="extra.itemLevel?.max ?? ''"
-            :placeholder="t('max')"
-            @change="setExtraRange('itemLevel', 'max', ($event.target as HTMLInputElement).value)"
-          />
-        </label>
-        <label class="ef-row">
-          <span class="ef-label">{{ t("Quality") }}</span>
-          <input
-            class="min"
-            type="number"
-            min="0"
-            max="30"
-            :value="extra.quality?.min ?? ''"
-            :placeholder="item.quality ? String(item.quality) : t('min')"
-            @change="setExtraRange('quality', 'min', ($event.target as HTMLInputElement).value)"
-          />
-          <input
-            class="min"
-            type="number"
-            min="0"
-            max="30"
-            :value="extra.quality?.max ?? ''"
-            :placeholder="t('max')"
-            @change="setExtraRange('quality', 'max', ($event.target as HTMLInputElement).value)"
-          />
-        </label>
-        <label class="ef-row">
-          <span class="ef-label">{{ t("Rune sockets") }}</span>
-          <input
-            class="min"
-            type="number"
-            min="0"
-            max="6"
-            :value="extra.runeSockets?.min ?? ''"
-            :placeholder="t('min')"
-            @change="setExtraRange('runeSockets', 'min', ($event.target as HTMLInputElement).value)"
-          />
-          <input
-            class="min"
-            type="number"
-            min="0"
-            max="6"
-            :value="extra.runeSockets?.max ?? ''"
-            :placeholder="t('max')"
-            @change="setExtraRange('runeSockets', 'max', ($event.target as HTMLInputElement).value)"
-          />
-        </label>
-      </div>
-      <div class="ef-states">
-        <label class="ef-state">
-          <span>{{ t("Corrupted") }}</span>
-          <select :value="extra.corrupted ?? 'any'" @change="extra = { ...extra, corrupted: ($event.target as HTMLSelectElement).value as TriState }">
-            <option value="any">{{ t("Any") }}</option>
-            <option value="true">{{ t("Yes") }}</option>
-            <option value="false">{{ t("No") }}</option>
-          </select>
-        </label>
-        <label class="ef-state">
-          <span>{{ t("Mirrored") }}</span>
-          <select :value="extra.mirrored ?? 'any'" @change="extra = { ...extra, mirrored: ($event.target as HTMLSelectElement).value as TriState }">
-            <option value="any">{{ t("Any") }}</option>
-            <option value="true">{{ t("Yes") }}</option>
-            <option value="false">{{ t("No") }}</option>
-          </select>
-        </label>
-        <label class="ef-state">
-          <span>{{ t("Sanctified") }}</span>
-          <select :value="extra.sanctified ?? 'any'" @change="extra = { ...extra, sanctified: ($event.target as HTMLSelectElement).value as TriState }">
-            <option value="any">{{ t("Any") }}</option>
-            <option value="true">{{ t("Yes") }}</option>
-            <option value="false">{{ t("No") }}</option>
-          </select>
-        </label>
-        <label class="ef-state">
-          <span>{{ t("Fractured") }}</span>
-          <select :value="extra.fractured ?? 'any'" @change="extra = { ...extra, fractured: ($event.target as HTMLSelectElement).value as TriState }">
-            <option value="any">{{ t("Any") }}</option>
-            <option value="true">{{ t("Yes") }}</option>
-            <option value="false">{{ t("No") }}</option>
-          </select>
-        </label>
-        <label class="ef-state">
-          <span>{{ t("Desecrated") }}</span>
-          <select :value="extra.desecrated ?? 'any'" @change="extra = { ...extra, desecrated: ($event.target as HTMLSelectElement).value as TriState }">
-            <option value="any">{{ t("Any") }}</option>
-            <option value="true">{{ t("Yes") }}</option>
-            <option value="false">{{ t("No") }}</option>
-          </select>
-        </label>
-      </div>
-
-      <p class="ef-heading">{{ t("Trade filters") }}</p>
-      <div class="ef-grid">
-        <label class="ef-row">
-          <span class="ef-label">{{ t("Listings") }}</span>
-          <select v-model="saleType" class="ef-select">
-            <option v-for="s in SALE_TYPES" :key="s.id" :value="s.id">{{ t(s.label) }}</option>
-          </select>
-        </label>
-        <label class="ef-row">
-          <span class="ef-label">{{ t("Listed") }}</span>
-          <select :value="extra.indexed ?? ''" class="ef-select" @change="extra = { ...extra, indexed: ($event.target as HTMLSelectElement).value as IndexedTime }">
-            <option v-for="i in INDEXED_TIMES" :key="i.id" :value="i.id">{{ t(i.label) }}</option>
-          </select>
-        </label>
-        <label class="ef-row">
-          <span class="ef-label">{{ t("Buyout price") }}</span>
-          <select :value="extra.priceCurrency ?? ''" class="ef-select-sm" @change="extra = { ...extra, priceCurrency: ($event.target as HTMLSelectElement).value as PriceCurrency }">
-            <option v-for="c in PRICE_CURRENCIES" :key="c.id" :value="c.id">{{ t(c.label) }}</option>
-          </select>
-          <input
-            class="min"
-            type="number"
-            min="0"
-            :value="extra.price?.min ?? ''"
-            :placeholder="t('min')"
-            @change="setExtraRange('price', 'min', ($event.target as HTMLInputElement).value)"
-          />
-          <input
-            class="min"
-            type="number"
-            min="0"
-            :value="extra.price?.max ?? ''"
-            :placeholder="t('max')"
-            @change="setExtraRange('price', 'max', ($event.target as HTMLInputElement).value)"
-          />
-        </label>
-        <label class="check ef-collapse">
-          <input type="checkbox" :checked="!!extra.collapse" @change="extra = { ...extra, collapse: ($event.target as HTMLInputElement).checked }" />
-          {{ t("Collapse listings by account") }}
-        </label>
+        <div class="row" :class="{ on: extraUI.collapse }">
+          <label class="line">
+            <input v-model="extraUI.collapse" type="checkbox" />
+            <span class="text ef-text">{{ t("Collapse listings by account") }}</span>
+          </label>
+        </div>
       </div>
     </div>
 
@@ -799,7 +881,7 @@ function openListing(l: Listing) {
 
     <footer class="actions">
       <button class="primary" :disabled="loading" @click="searchPrices">
-        {{ loading ? t("Searching…") : t("Search prices") }} ({{ checkedCount }})
+        {{ loading ? t("Searching…") : t("Search prices") }} ({{ checkedCount + activeFilterCount }})
       </button>
       <button :title="t('Search on the trade site (opens your browser)')" @click="search">{{ t("Trade site") }} ↗</button>
       <button @click="emit('back')">{{ t("Back to the mods") }}</button>
@@ -893,28 +975,44 @@ function openListing(l: Listing) {
 
 <style scoped>
 .rarity { margin-left: 0.4em; background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 4px; padding: 0.1rem 0.3rem; font: inherit; }
-.filter-bar { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.15rem; }
+.filter-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.15rem; }
 .filter-toggle, .filter-reset {
-  background: #1e1a15; color: #c9c2ad; border: 1px solid #3a342a; border-radius: 4px; padding: 0.15rem 0.5rem; cursor: pointer; font: inherit; font-size: 0.8em;
+  background: #1e1a15; color: #c9c2ad; border: 1px solid #3a342a; border-radius: 4px; padding: 0.2rem 0.55rem; cursor: pointer; font: inherit; font-size: 0.85em;
 }
 .filter-toggle.active { border-color: #2fd6a6; color: #2fd6a6; }
 .filter-reset { color: #8a8170; }
+.chip {
+  display: inline-flex; align-items: center; gap: 0.25rem;
+  background: #1f2a24; color: #c9e8dc; border: 1px solid #2fd6a6; border-radius: 4px;
+  padding: 0.1rem 0.35rem; font-size: 0.78em; cursor: pointer;
+}
+.chip-x { background: none; border: none; color: #8a8170; cursor: pointer; font: inherit; padding: 0 0.1rem; line-height: 1; }
+.chip-x:hover { color: #ff8a7a; }
 .extra-filters {
-  background: #17140f; border: 1px solid #3a342a; border-radius: 4px; padding: 0.4rem 0.5rem; display: flex; flex-direction: column; gap: 0.25rem;
+  border-top: 1px solid #3a342a; border-bottom: 1px solid #3a342a;
+  padding: 0.25rem 0 0.35rem; margin: 0.1rem 0;
+  display: flex; flex-direction: column; gap: 0.1rem;
 }
-.ef-heading { margin: 0.2rem 0 0.05rem; font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.05em; color: #8a7c60; }
-.ef-heading:first-child { margin-top: 0; }
-.ef-grid { display: flex; flex-direction: column; gap: 0.2rem; }
-.ef-row { display: flex; align-items: center; gap: 0.35rem; font-size: 0.82em; color: #c9c2ad; }
-.ef-label { flex: 1; min-width: 6.5rem; }
-.ef-select, .ef-select-sm, .ef-state select {
-  background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 3px; padding: 0.1rem 0.25rem; font: inherit; font-size: 0.95em;
+.ef-group:first-child h3 { margin-top: 0.1rem; }
+.row.on .ef-text { color: #e8e2d0; }
+.row:not(.on) .ef-text { color: #a59e8a; }
+.ef-select, .ef-select-sm {
+  background: #17140f; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 3px; padding: 0.1rem 0.25rem; font: inherit; font-size: 0.85em;
 }
-.ef-select { max-width: 13rem; }
-.ef-select-sm { max-width: 8rem; }
-.ef-states { display: flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; margin-top: 0.1rem; }
-.ef-state { display: flex; align-items: center; gap: 0.25rem; font-size: 0.8em; color: #c9c2ad; }
-.ef-collapse { font-size: 0.8em; margin-top: 0.1rem; }
+.ef-select { max-width: 14rem; }
+.ef-select-sm { max-width: 7.5rem; }
+.state-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.15rem 0.35rem; margin-top: 0.2rem; }
+.state-row { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; }
+.state-label { font-size: 0.85em; color: #a59e8a; }
+.state-row.on .state-label { color: #e8e2d0; }
+.seg { display: inline-flex; border: 1px solid #3a342a; border-radius: 3px; overflow: hidden; }
+.seg button {
+  background: #17140f; color: #8a8170; border: none; border-right: 1px solid #3a342a;
+  padding: 0.08rem 0.35rem; cursor: pointer; font: inherit; font-size: 0.78em;
+}
+.seg button:last-child { border-right: none; }
+.seg button:hover { color: #e8e2d0; }
+.seg button.active { background: #1f3a2f; color: #2fd6a6; font-weight: 600; }
 .inline-link { background: none; border: none; color: #2fd6a6; text-decoration: underline; cursor: pointer; font: inherit; padding: 0; margin-left: 0.3rem; }
 .trade { display: flex; flex-direction: column; gap: 0.3rem; }
 .head h2 { margin: 0; font-size: 1.15em; color: #e8c477; }
