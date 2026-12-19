@@ -349,13 +349,17 @@ const countedIn = (r: TradeRow) =>
   r.partOf?.length ? t("Counted in {totals}", { totals: r.partOf.map((k) => t(labelOf({ key: k } as TradeRow))).join(", ") }) : "";
 /** Every tier of each of the item's modifiers (as in the item view), for the rows' hover text. */
 const modTiers = computed(() => currentModTiers(props.item, modData));
-/** A modifier row's hover text: what it's counted in, then every tier of its family. */
-function rowTitle(r: TradeRow): string {
-  const m = /^m(\d+)l/.exec(r.key);
-  const index = m ? Number(m[1]) : -1;
-  const tiers = index >= 0 ? tiersTooltip(props.item, modTiers.value[index], props.item.mods[index]?.tier) : "";
-  return [countedIn(r), tiers].filter(Boolean).join("\n\n");
-}
+/** Memoized hover text per row key so slider drags and checkbox clicks don't recompute tier tooltips. */
+const rowTitles = computed<Record<string, string>>(() => {
+  const out: Record<string, string> = {};
+  for (const r of found.value.rows) {
+    const m = /^m(\d+)l/.exec(r.key);
+    const index = m ? Number(m[1]) : -1;
+    const tiers = index >= 0 ? tiersTooltip(props.item, modTiers.value[index], props.item.mods[index]?.tier) : "";
+    out[r.key] = [countedIn(r), tiers].filter(Boolean).join("\n\n");
+  }
+  return out;
+});
 
 /** A total or a defence shows its value; a modifier line already has it. */
 const isComputed = (r: TradeRow) => r.group === "weapon" || r.group === "defence" || r.group === "total";
@@ -476,62 +480,90 @@ const priceError = ref("");
 const stale = computed(() => !!results.value && results.value.query !== JSON.stringify(currentQuery()));
 
 
-async function fetchMore() {
-  const r = results.value;
-  if (!r) return;
-  const next = r.ids.slice(r.fetched, r.fetched + 10);
-  r.fetched += next.length;
-  if (!next.length) return;
-  loading.value = true;
+/** Short-lived in-memory cache for identical searches (avoids redundant API calls when re-checking the same item). */
+const CACHE_TTL_MS = 30_000;
+const CACHE_MAX = 20;
+const searchCache = new Map<string, { at: number; data: SearchResults }>();
+
+function mapListing(x: any): Listing {
+  return {
+    id: x.id,
+    amount: x.listing?.price?.amount ?? 0,
+    currency: x.listing?.price?.currency ?? "",
+    seller: (x.listing?.account?.name ?? "").replace(/#\d+$/, ""),
+    account: x.listing?.account?.name ?? "",
+    // Instant Buyout listings have no whisper: the trade site offers Travel to Hideout instead.
+    instant: !x.listing?.whisper,
+    // Only with the user's login: the ticket the trade site's Travel to Hideout button sends.
+    hideoutToken: x.listing?.hideout_token,
+    indexed: x.listing?.indexed ?? "",
+    ilvl: x.item?.ilvl,
+    corrupted: x.item?.corrupted,
+    item: listingItem(x.item),
+  };
+}
+
+async function fetchBatches(res: SearchResults, count: number): Promise<void> {
+  const batches: string[][] = [];
+  for (let i = 0; i < count && res.fetched < res.ids.length; i++) {
+    const next = res.ids.slice(res.fetched, res.fetched + 10);
+    res.fetched += next.length;
+    if (next.length) batches.push(next);
+  }
+  if (!batches.length) return;
   try {
-    const raw = await invoke<any[]>("trade_fetch", { searchId: r.id, ids: next });
-    // Another item's search started meanwhile: this reply is no longer wanted.
-    if (results.value !== r) return;
-    r.listings.push(
-      ...raw.filter((x) => x && !isOwn(x.listing?.account?.name ?? "")).map((x) => ({
-        id: x.id,
-        amount: x.listing?.price?.amount ?? 0,
-        currency: x.listing?.price?.currency ?? "",
-        seller: (x.listing?.account?.name ?? "").replace(/#\d+$/, ""),
-        account: x.listing?.account?.name ?? "",
-        // Instant Buyout listings have no whisper: the trade site offers Travel to Hideout instead.
-        instant: !x.listing?.whisper,
-        // Only with the user's login: the ticket the trade site's Travel to Hideout button sends.
-        hideoutToken: x.listing?.hideout_token,
-        indexed: x.listing?.indexed ?? "",
-        ilvl: x.item?.ilvl,
-        corrupted: x.item?.corrupted,
-        item: listingItem(x.item),
-      })),
-    );
+    // Fetch batches in parallel over the pooled HTTP/2 connection.
+    const responses = await Promise.all(batches.map((ids) => invoke<any[]>("trade_fetch", { searchId: res.id, ids })));
+    if (results.value !== res) return;
+    for (const raw of responses) {
+      res.listings.push(...raw.filter((x) => x && !isOwn(x.listing?.account?.name ?? "")).map(mapListing));
+    }
   } catch (e) {
-    if (results.value === r) {
+    if (results.value === res) {
       rateLimited.value = /^wait:\d+/.test(String(e));
       priceError.value = errorText(e);
     }
-  } finally {
-    if (results.value === r) loading.value = false;
-    nextTick(() => emit("layout"));
   }
 }
 
 /** Counts the searches: a newer one (another item) makes the replies of older ones obsolete. */
 const runSearch = latestSearch();
-async function searchPrices() {
+async function searchPrices(useCache = false) {
   const query = currentQuery();
+  const queryJson = JSON.stringify(query);
+  const wanted = opts.value.listings === 20 ? 20 : 10;
+  const cacheKey = `${props.league}|${wanted}|${queryJson}`;
+  if (useCache) {
+    const hit = searchCache.get(cacheKey);
+    if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+      priceError.value = "";
+      rateLimited.value = false;
+      results.value = { ...hit.data, listings: [...hit.data.listings] };
+      nextTick(() => emit("layout"));
+      return;
+    }
+  }
   await runSearch(
     () => invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query }),
     async (r) => {
-    results.value = { id: r.id, total: r.total, ids: r.result ?? [], fetched: 0, listings: [], query: JSON.stringify(query) };
-    // The reactive copy, the one results.value gives back: compared below.
-    const res = results.value;
-    // The listings chosen in the options: 10 a request.
-    const wanted = opts.value.listings === 20 ? 20 : 10;
-    // Your own listings are left out: one more request when they took room (3 at most).
-    for (let i = 0; i < 3 && results.value === res && res.listings.length < wanted && res.fetched < res.ids.length && !priceError.value; i++) {
-      await fetchMore();
-    }
-    res.listings.splice(wanted);
+      results.value = { id: r.id, total: r.total, ids: r.result ?? [], fetched: 0, listings: [], query: queryJson };
+      // The reactive copy, the one results.value gives back: compared below.
+      const res = results.value;
+      const initialBatches = wanted === 20 ? 2 : 1;
+      await fetchBatches(res, initialBatches);
+      // Your own listings are left out: one more request if they took room.
+      if (results.value === res && res.listings.length < wanted && res.fetched < res.ids.length && !priceError.value) {
+        await fetchBatches(res, 1);
+      }
+      if (results.value !== res) return;
+      res.listings.splice(wanted);
+      if (!priceError.value) {
+        if (searchCache.size >= CACHE_MAX) {
+          const oldest = searchCache.keys().next().value;
+          if (oldest !== undefined) searchCache.delete(oldest);
+        }
+        searchCache.set(cacheKey, { at: Date.now(), data: { ...res, listings: [...res.listings] } });
+      }
     },
     {
       loading: (value) => { loading.value = value; },
@@ -543,10 +575,10 @@ async function searchPrices() {
   );
   nextTick(() => emit("layout"));
 }
-// Each new item: its prices searched once, right away (two requests).
+// Each new item: its prices searched once, right away (using short-lived cache if just checked).
 watch(found, () => {
   results.value = null;
-  searchPrices();
+  searchPrices(true);
 }, { immediate: true });
 
 /** The search on the trade site (to see the item, or use its Travel to Hideout button). */
@@ -825,7 +857,7 @@ function openListing(l: Listing) {
         :key="r.key"
         class="row"
         :class="{ on: picks[r.key]?.checked, covered: r.partOf?.length && !picks[r.key]?.checked }"
-        :title="rowTitle(r)"
+        :title="rowTitles[r.key]"
       >
         <label class="line">
           <input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" />
@@ -880,7 +912,7 @@ function openListing(l: Listing) {
     <p v-if="found.unknown.length" class="unknown">{{ t("Not on the trade site:") }} {{ found.unknown.join(" · ") }}</p>
 
     <footer class="actions">
-      <button class="primary" :disabled="loading" @click="searchPrices">
+      <button class="primary" :disabled="loading" @click="searchPrices(false)">
         {{ loading ? t("Searching…") : t("Search prices") }} ({{ checkedCount + activeFilterCount }})
       </button>
       <button :title="t('Search on the trade site (opens your browser)')" @click="search">{{ t("Trade site") }} ↗</button>

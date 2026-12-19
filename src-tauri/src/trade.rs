@@ -7,7 +7,7 @@
 //! "Travel to Hideout" ticket, and one click sends it, as the trade site's button does.
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -133,12 +133,31 @@ fn with_limiter<T>(kind: Kind, f: impl FnOnce(&mut Limiter) -> T) -> T {
     })
 }
 
-fn client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .user_agent(concat!("LazyPoe2/", env!("CARGO_PKG_VERSION"), " (github.com/andyanthoine/LazyPoe2)"))
-        .timeout(Duration::from_secs(15))
-        .build()
-        .map_err(|e| e.to_string())
+/// Shared HTTP client with connection pooling and HTTP/2 reuse across search/fetch requests
+/// (avoids re-initializing the Windows TLS certificate store and redoing DNS + TCP + TLS handshakes
+/// on every price check).
+static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+
+fn client() -> Result<&'static reqwest::Client, String> {
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .user_agent(concat!("LazyPoe2/", env!("CARGO_PKG_VERSION"), " (github.com/andyanthoine/LazyPoe2)"))
+                .tcp_nodelay(true)
+                .pool_idle_timeout(Duration::from_secs(90))
+                .pool_max_idle_per_host(4)
+                .timeout(Duration::from_secs(15))
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+/// Initializes the shared HTTP client (and Windows TLS root store) in the background at startup
+/// so the first price check doesn't pay the cold-start cost.
+pub fn warm_client() {
+    let _ = client();
 }
 
 /// Sends one request within the limits, or says how long to wait.
