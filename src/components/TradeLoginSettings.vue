@@ -13,6 +13,7 @@ import { t } from "../i18n";
 const settings = ref<Settings | null>(null);
 const saved = ref(false);
 const editing = ref(false);
+const signingIn = ref(false);
 const input = ref("");
 const message = ref("");
 const showGuide = ref(false);
@@ -59,6 +60,26 @@ async function saveLogin() {
     }
   } catch (e) {
     message.value = String(e);
+  }
+}
+
+async function browserLogin() {
+  message.value = "";
+  signingIn.value = true;
+  try {
+    const account = await invoke<string | null>("trade_login_browser");
+    if (account) {
+      saved.value = true;
+      editing.value = false;
+      await setAccount(account);
+      message.value = t("Signed in. Your account was found.");
+    } else {
+      message.value = t("Sign-in window closed before completing login.");
+    }
+  } catch (e) {
+    message.value = String(e);
+  } finally {
+    signingIn.value = false;
   }
 }
 
@@ -109,7 +130,10 @@ onUnmounted(() => unlisten?.());
     </div>
     <p class="help">{{ t("Your Path of Exile account name, with its # and 4 digits: pathofexile.com shows it at the top left once you're logged in (“Logged in as Name#1234”). Only used on this PC, to leave your own items for sale out of the prices: it isn't sent anywhere and nobody sees it.") }}</p>
 
-    <p class="name next">{{ t("Travel to hideout from the overlay") }}</p>
+    <p class="name next">{{ t("Trade-site login (higher rate limits & Travel to hideout)") }}</p>
+    <p class="help">
+      {{ t("Signing in authenticates price-check searches with your pathofexile.com account so the trade site applies higher account rate limits instead of strict IP limits, and enables one-click Travel to hideout.") }}
+    </p>
     <div class="danger">
       <p class="rule">⚠ {{ t("This uses your login to the Path of Exile website (POESESSID).") }}</p>
       <p>
@@ -127,6 +151,10 @@ onUnmounted(() => unlisten?.());
         <button @click="removeLogin">{{ t("Remove") }}</button>
       </template>
       <template v-else>
+        <button class="primary" :disabled="signingIn" @click="browserLogin">
+          {{ signingIn ? t("Waiting for sign-in…") : t("Sign in with pathofexile.com") }}
+        </button>
+        <span class="or">{{ t("or") }}</span>
         <input v-model="input" class="secret" type="password" placeholder="POESESSID" autocomplete="off" spellcheck="false" @keydown.enter="saveLogin" />
         <button :disabled="!input.trim()" @click="saveLogin">{{ t("Save") }}</button>
         <button v-if="editing" @click="editing = false">{{ t("Cancel") }}</button>
@@ -157,6 +185,8 @@ input { background: #17140f; color: #e8e2d0; border: 1px solid #3a342a; border-r
 .account { width: 14rem; }
 .secret { width: 16rem; font-family: monospace; }
 button { background: #1e1a15; color: #c9c2ad; border: 1px solid #3a342a; border-radius: 4px; padding: 0.2rem 0.6rem; cursor: pointer; font: inherit; }
+button.primary { background: #1f3a2f; color: #2fd6a6; border-color: #2fd6a6; font-weight: 600; }
+.or { color: #8a8170; font-size: 0.85em; }
 button:disabled { opacity: 0.5; cursor: default; }
 button.link { background: none; border: none; color: #2fd6a6; text-decoration: underline; padding: 0; }
 .danger { border: 1px solid #a8433a; background: #2a1512; border-radius: 4px; padding: 0.4rem 0.7rem; color: #e8c8c0; font-size: 0.9em; }
