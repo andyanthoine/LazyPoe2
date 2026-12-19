@@ -7,24 +7,33 @@ import { listingItem, type ListingItem } from "../item/listing-item";
 import { gradeColourOf, hasScores, itemGrades, itemVerdict, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
 import { tiersTooltip } from "../item/tiers-tooltip";
 import { currentModTiers } from "../item/possible-mods";
-import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { modData } from "../mod-data";
 import { t } from "../i18n";
-import type { ParsedItem } from "../item/parser";
+import { affixSlots, type ParsedItem } from "../item/parser";
+import type { SaleType } from "../settings";
 import {
   DEFAULT_TRADE_OPTIONS,
+  INDEXED_TIMES,
   presetPicks,
+  PRICE_CURRENCIES,
   SALE_TYPES,
   tradeQuery,
   tradeRows,
   tradeUrl,
+  type ExtraTradeFilters,
+  type IndexedTime,
+  type MinMax,
   type Picks,
   type Preset,
+  type PriceCurrency,
   type RowGroup,
   type TradeOptions,
   type TradeRow,
+  type TriState,
   startRarity,
   type SearchRarity,
 } from "../item/trade";
@@ -90,6 +99,201 @@ function setLevelLimit(text: string) {
 }
 /** The rarity searched: as the options say at first ("any": every rarity but unique). */
 const rarity = ref<SearchRarity>(startRarity(props.item, opts.value.rarityFilter));
+/** Listing status ("Instant Buyout"…), editable directly in the panel. */
+const saleType = ref<SaleType>(opts.value.saleType);
+/** Collapsible extra trade-site filters (open modifiers, ilvl, quality, sockets, misc, trade). */
+const showFilters = ref(false);
+
+type RangeField = "emptyPrefixes" | "emptySuffixes" | "emptyModifiers" | "itemLevel" | "quality" | "runeSockets" | "price";
+interface RangePick {
+  checked: boolean;
+  min?: number;
+  max?: number;
+}
+interface ExtraUIState {
+  ranges: Record<RangeField, RangePick>;
+  corrupted: TriState;
+  mirrored: TriState;
+  sanctified: TriState;
+  fractured: TriState;
+  desecrated: TriState;
+  indexed: IndexedTime;
+  priceCurrency: PriceCurrency;
+  collapse: boolean;
+}
+
+/** Open prefix/suffix counts on the current item (used to pre-fill open-modifier rows). */
+const openSlots = computed(() => {
+  const slots = affixSlots(props.item);
+  const prefixes = Math.max(0, slots.prefixes.max - slots.prefixes.used);
+  const suffixes = Math.max(0, slots.suffixes.max - slots.suffixes.used);
+  return { prefixes, suffixes, total: prefixes + suffixes, max: slots.prefixes.max };
+});
+
+function defaultExtraUI(): ExtraUIState {
+  const slots = openSlots.value;
+  return {
+    ranges: {
+      emptyPrefixes: { checked: false, min: slots.prefixes },
+      emptySuffixes: { checked: false, min: slots.suffixes },
+      emptyModifiers: { checked: false, min: slots.total },
+      itemLevel: { checked: false, min: props.item.itemLevel ?? 80 },
+      quality: { checked: false, min: props.item.quality ?? 20 },
+      runeSockets: { checked: false, min: 2 },
+      price: { checked: false },
+    },
+    corrupted: props.item.corrupted ? "true" : "false",
+    mirrored: "any",
+    sanctified: "any",
+    fractured: "any",
+    desecrated: "any",
+    indexed: "",
+    priceCurrency: "",
+    collapse: false,
+  };
+}
+
+const extraUI = ref<ExtraUIState>(defaultExtraUI());
+
+const RANGE_META: {
+  id: RangeField;
+  group: "open" | "item";
+  label: string;
+  title: string;
+  bounds: [number, number];
+}[] = [
+  { id: "emptyPrefixes", group: "open", label: "Empty prefixes", title: "Open prefix modifier slots on the item", bounds: [0, 3] },
+  { id: "emptySuffixes", group: "open", label: "Empty suffixes", title: "Open suffix modifier slots on the item", bounds: [0, 3] },
+  { id: "emptyModifiers", group: "open", label: "Empty modifiers", title: "Total open modifier slots (prefixes + suffixes)", bounds: [0, 6] },
+  { id: "itemLevel", group: "item", label: "Item level", title: "Item level (determines which modifier tiers can roll)", bounds: [1, 100] },
+  { id: "quality", group: "item", label: "Quality", title: "Item quality (%)", bounds: [0, 30] },
+  { id: "runeSockets", group: "item", label: "Rune sockets", title: "Augmentable rune / soul core sockets", bounds: [0, 6] },
+];
+
+const STATE_META: { id: "corrupted" | "mirrored" | "sanctified" | "fractured" | "desecrated"; label: string }[] = [
+  { id: "corrupted", label: "Corrupted" },
+  { id: "mirrored", label: "Mirrored" },
+  { id: "sanctified", label: "Sanctified" },
+  { id: "fractured", label: "Fractured" },
+  { id: "desecrated", label: "Desecrated" },
+];
+
+function parseBound(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (trimmed === "") return undefined;
+  const n = Number(trimmed.replace(",", "."));
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function toggleRange(id: RangeField) {
+  const cur = extraUI.value.ranges[id];
+  extraUI.value.ranges[id] = { ...cur, checked: !cur.checked };
+}
+
+function setRangeBound(id: RangeField, bound: "min" | "max", raw: string) {
+  const cur = extraUI.value.ranges[id];
+  const val = parseBound(raw);
+  const next: RangePick = { ...cur, [bound]: val, checked: true };
+  // Clearing both bounds unticks the row automatically for price (no default value).
+  if (id === "price" && next.min === undefined && next.max === undefined && !extraUI.value.priceCurrency) {
+    next.checked = false;
+  }
+  extraUI.value.ranges[id] = next;
+}
+
+function setPriceCurrency(currency: PriceCurrency) {
+  extraUI.value.priceCurrency = currency;
+  if (currency) extraUI.value.ranges.price = { ...extraUI.value.ranges.price, checked: true };
+}
+
+function rangeFill(id: RangeField, [lo, hi]: [number, number]): string {
+  if (hi === lo) return "100%";
+  const v = extraUI.value.ranges[id].min ?? lo;
+  return `${Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100))}%`;
+}
+
+function resetExtraFilters() {
+  saleType.value = opts.value.saleType;
+  extraUI.value = defaultExtraUI();
+}
+
+const activeRange = (p: RangePick): MinMax | undefined =>
+  p.checked && (p.min !== undefined || p.max !== undefined) ? { min: p.min, max: p.max } : undefined;
+
+/** Extra filters translated into the query structure consumed by `tradeQuery`. */
+const extra = computed<ExtraTradeFilters>(() => {
+  const u = extraUI.value;
+  return {
+    emptyPrefixes: activeRange(u.ranges.emptyPrefixes),
+    emptySuffixes: activeRange(u.ranges.emptySuffixes),
+    emptyModifiers: activeRange(u.ranges.emptyModifiers),
+    itemLevel: activeRange(u.ranges.itemLevel),
+    quality: activeRange(u.ranges.quality),
+    runeSockets: activeRange(u.ranges.runeSockets),
+    corrupted: u.corrupted,
+    mirrored: u.mirrored,
+    sanctified: u.sanctified,
+    fractured: u.fractured,
+    desecrated: u.desecrated,
+    indexed: u.indexed || undefined,
+    priceCurrency: u.ranges.price.checked && u.priceCurrency ? u.priceCurrency : undefined,
+    price: activeRange(u.ranges.price),
+    collapse: u.collapse || undefined,
+  };
+});
+
+function formatRangeChip(label: string, p: RangePick): string {
+  if (p.min !== undefined && p.max !== undefined) return `${label} ${p.min}–${p.max}`;
+  if (p.min !== undefined) return `${label} ≥ ${p.min}`;
+  if (p.max !== undefined) return `${label} ≤ ${p.max}`;
+  return label;
+}
+
+/** Active extra filters shown as dismissible chips when the section is collapsed. */
+const activeChips = computed<{ key: string; label: string; clear: () => void }[]>(() => {
+  const chips: { key: string; label: string; clear: () => void }[] = [];
+  const u = extraUI.value;
+  for (const m of RANGE_META) {
+    const p = u.ranges[m.id];
+    if (p.checked && (p.min !== undefined || p.max !== undefined)) {
+      chips.push({ key: m.id, label: formatRangeChip(t(m.label), p), clear: () => { u.ranges[m.id].checked = false; } });
+    }
+  }
+  const defaultCorrupted: TriState = props.item.corrupted ? "true" : "false";
+  for (const s of STATE_META) {
+    const def: TriState = s.id === "corrupted" ? defaultCorrupted : "any";
+    if (u[s.id] !== def) {
+      const val = u[s.id] === "true" ? t("Yes") : u[s.id] === "false" ? t("No") : t("Any");
+      chips.push({ key: s.id, label: `${t(s.label)}: ${val}`, clear: () => { u[s.id] = def; } });
+    }
+  }
+  if (saleType.value !== opts.value.saleType) {
+    chips.push({ key: "saleType", label: saleLabel.value, clear: () => { saleType.value = opts.value.saleType; } });
+  }
+  if (u.indexed) {
+    const lbl = INDEXED_TIMES.find((i) => i.id === u.indexed)?.label ?? u.indexed;
+    chips.push({ key: "indexed", label: t(lbl), clear: () => { u.indexed = ""; } });
+  }
+  if (u.ranges.price.checked && (u.ranges.price.min !== undefined || u.ranges.price.max !== undefined || u.priceCurrency)) {
+    const cur = u.priceCurrency ? t(PRICE_CURRENCIES.find((c) => c.id === u.priceCurrency)?.label ?? "") : t("Buyout price");
+    chips.push({
+      key: "price",
+      label: formatRangeChip(cur, u.ranges.price),
+      clear: () => { u.ranges.price.checked = false; u.priceCurrency = ""; },
+    });
+  }
+  if (u.collapse) {
+    chips.push({ key: "collapse", label: t("Collapse listings by account"), clear: () => { u.collapse = false; } });
+  }
+  return chips;
+});
+
+const activeFilterCount = computed(() => activeChips.value.length);
+watch(
+  () => [showFilters.value, ...RANGE_META.map((m) => extraUI.value.ranges[m.id].checked)],
+  () => nextTick(() => emit("layout")),
+);
+
 const preset = ref<Preset>("similar");
 const picks = ref<Picks>({});
 
@@ -105,6 +309,8 @@ watch(
     maxRequiredLevel.value = false;
     rarity.value = startRarity(props.item, opts.value.rarityFilter);
     levelLimit.value = props.item.requiredLevel ?? 1;
+    saleType.value = opts.value.saleType;
+    extraUI.value = defaultExtraUI();
     apply("similar");
   },
   { immediate: true },
@@ -143,13 +349,17 @@ const countedIn = (r: TradeRow) =>
   r.partOf?.length ? t("Counted in {totals}", { totals: r.partOf.map((k) => t(labelOf({ key: k } as TradeRow))).join(", ") }) : "";
 /** Every tier of each of the item's modifiers (as in the item view), for the rows' hover text. */
 const modTiers = computed(() => currentModTiers(props.item, modData));
-/** A modifier row's hover text: what it's counted in, then every tier of its family. */
-function rowTitle(r: TradeRow): string {
-  const m = /^m(\d+)l/.exec(r.key);
-  const index = m ? Number(m[1]) : -1;
-  const tiers = index >= 0 ? tiersTooltip(props.item, modTiers.value[index], props.item.mods[index]?.tier) : "";
-  return [countedIn(r), tiers].filter(Boolean).join("\n\n");
-}
+/** Memoized hover text per row key so slider drags and checkbox clicks don't recompute tier tooltips. */
+const rowTitles = computed<Record<string, string>>(() => {
+  const out: Record<string, string> = {};
+  for (const r of found.value.rows) {
+    const m = /^m(\d+)l/.exec(r.key);
+    const index = m ? Number(m[1]) : -1;
+    const tiers = index >= 0 ? tiersTooltip(props.item, modTiers.value[index], props.item.mods[index]?.tier) : "";
+    out[r.key] = [countedIn(r), tiers].filter(Boolean).join("\n\n");
+  }
+  return out;
+});
 
 /** A total or a defence shows its value; a modifier line already has it. */
 const isComputed = (r: TradeRow) => r.group === "weapon" || r.group === "defence" || r.group === "total";
@@ -191,10 +401,22 @@ function tickAll(on: boolean) {
 }
 
 const checkedCount = computed(() => found.value.rows.filter((r) => picks.value[r.key]?.checked).length);
-const saleLabel = computed(() => t(SALE_TYPES.find((s) => s.id === opts.value.saleType)?.label ?? ""));
+const saleLabel = computed(() => t(SALE_TYPES.find((s) => s.id === saleType.value)?.label ?? ""));
 
 const currentQuery = () =>
-  tradeQuery(found.value, picks.value, { ...opts.value, sameBase: sameBase.value, rarity: rarity.value, maxRequiredLevel: maxRequiredLevel.value ? levelLimit.value : undefined }, props.item);
+  tradeQuery(
+    found.value,
+    picks.value,
+    {
+      ...opts.value,
+      sameBase: sameBase.value,
+      rarity: rarity.value,
+      saleType: saleType.value,
+      maxRequiredLevel: maxRequiredLevel.value ? levelLimit.value : undefined,
+      extra: extra.value,
+    },
+    props.item,
+  );
 
 defineExpose({ search });
 /** Opens the search on the trade site, in the browser. */
@@ -223,9 +445,21 @@ interface Listing {
 }
 type SearchResults = { id: string; total: number; ids: string[]; fetched: number; listings: Listing[]; query: string };
 const results = ref<SearchResults | null>(null);
-/** The user saved their trade-site login: Instant Buyout prices get a Travel to Hideout button. */
+/** The user saved their trade-site login: authenticated searches (higher rate limits) and Travel to Hideout. */
 const loggedIn = ref(false);
-invoke<boolean>("trade_login_status").then((v) => (loggedIn.value = v), () => {});
+const refreshLogin = () => invoke<boolean>("trade_login_status").then((v) => (loggedIn.value = v), () => {});
+let unlistenLogin: UnlistenFn | undefined;
+onMounted(async () => {
+  refreshLogin();
+  unlistenLogin = await listen<boolean>("trade-login-changed", ({ payload }) => {
+    loggedIn.value = payload;
+  }).catch(() => undefined);
+});
+onUnmounted(() => unlistenLogin?.());
+const rateLimited = ref(false);
+function openLoginSettings() {
+  invoke("open_options", { search: "POESESSID" });
+}
 /** "Name#1234" or "Name": the user's own account, whose listings are left out. */
 const own = computed(() => opts.value.account?.trim().toLowerCase() ?? "");
 const isOwn = (account: string) => {
@@ -246,68 +480,105 @@ const priceError = ref("");
 const stale = computed(() => !!results.value && results.value.query !== JSON.stringify(currentQuery()));
 
 
-async function fetchMore() {
-  const r = results.value;
-  if (!r) return;
-  const next = r.ids.slice(r.fetched, r.fetched + 10);
-  r.fetched += next.length;
-  if (!next.length) return;
-  loading.value = true;
+/** Short-lived in-memory cache for identical searches (avoids redundant API calls when re-checking the same item). */
+const CACHE_TTL_MS = 30_000;
+const CACHE_MAX = 20;
+const searchCache = new Map<string, { at: number; data: SearchResults }>();
+
+function mapListing(x: any): Listing {
+  return {
+    id: x.id,
+    amount: x.listing?.price?.amount ?? 0,
+    currency: x.listing?.price?.currency ?? "",
+    seller: (x.listing?.account?.name ?? "").replace(/#\d+$/, ""),
+    account: x.listing?.account?.name ?? "",
+    // Instant Buyout listings have no whisper: the trade site offers Travel to Hideout instead.
+    instant: !x.listing?.whisper,
+    // Only with the user's login: the ticket the trade site's Travel to Hideout button sends.
+    hideoutToken: x.listing?.hideout_token,
+    indexed: x.listing?.indexed ?? "",
+    ilvl: x.item?.ilvl,
+    corrupted: x.item?.corrupted,
+    item: listingItem(x.item),
+  };
+}
+
+async function fetchBatches(res: SearchResults, count: number): Promise<void> {
+  const batches: string[][] = [];
+  for (let i = 0; i < count && res.fetched < res.ids.length; i++) {
+    const next = res.ids.slice(res.fetched, res.fetched + 10);
+    res.fetched += next.length;
+    if (next.length) batches.push(next);
+  }
+  if (!batches.length) return;
   try {
-    const raw = await invoke<any[]>("trade_fetch", { searchId: r.id, ids: next });
-    // Another item's search started meanwhile: this reply is no longer wanted.
-    if (results.value !== r) return;
-    r.listings.push(
-      ...raw.filter((x) => x && !isOwn(x.listing?.account?.name ?? "")).map((x) => ({
-        id: x.id,
-        amount: x.listing?.price?.amount ?? 0,
-        currency: x.listing?.price?.currency ?? "",
-        seller: (x.listing?.account?.name ?? "").replace(/#\d+$/, ""),
-        account: x.listing?.account?.name ?? "",
-        // Instant Buyout listings have no whisper: the trade site offers Travel to Hideout instead.
-        instant: !x.listing?.whisper,
-        // Only with the user's login: the ticket the trade site's Travel to Hideout button sends.
-        hideoutToken: x.listing?.hideout_token,
-        indexed: x.listing?.indexed ?? "",
-        ilvl: x.item?.ilvl,
-        corrupted: x.item?.corrupted,
-        item: listingItem(x.item),
-      })),
-    );
+    // Fetch batches in parallel over the pooled HTTP/2 connection.
+    const responses = await Promise.all(batches.map((ids) => invoke<any[]>("trade_fetch", { searchId: res.id, ids })));
+    if (results.value !== res) return;
+    for (const raw of responses) {
+      res.listings.push(...raw.filter((x) => x && !isOwn(x.listing?.account?.name ?? "")).map(mapListing));
+    }
   } catch (e) {
-    if (results.value === r) priceError.value = errorText(e);
-  } finally {
-    if (results.value === r) loading.value = false;
-    nextTick(() => emit("layout"));
+    if (results.value === res) {
+      rateLimited.value = /^wait:\d+/.test(String(e));
+      priceError.value = errorText(e);
+    }
   }
 }
 
 /** Counts the searches: a newer one (another item) makes the replies of older ones obsolete. */
 const runSearch = latestSearch();
-async function searchPrices() {
+async function searchPrices(useCache = false) {
   const query = currentQuery();
+  const queryJson = JSON.stringify(query);
+  const wanted = opts.value.listings === 20 ? 20 : 10;
+  const cacheKey = `${props.league}|${wanted}|${queryJson}`;
+  if (useCache) {
+    const hit = searchCache.get(cacheKey);
+    if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+      priceError.value = "";
+      rateLimited.value = false;
+      results.value = { ...hit.data, listings: [...hit.data.listings] };
+      nextTick(() => emit("layout"));
+      return;
+    }
+  }
   await runSearch(
     () => invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query }),
     async (r) => {
-    results.value = { id: r.id, total: r.total, ids: r.result ?? [], fetched: 0, listings: [], query: JSON.stringify(query) };
-    // The reactive copy, the one results.value gives back: compared below.
-    const res = results.value;
-    // The listings chosen in the options: 10 a request.
-    const wanted = opts.value.listings === 20 ? 20 : 10;
-    // Your own listings are left out: one more request when they took room (3 at most).
-    for (let i = 0; i < 3 && results.value === res && res.listings.length < wanted && res.fetched < res.ids.length && !priceError.value; i++) {
-      await fetchMore();
-    }
-    res.listings.splice(wanted);
+      results.value = { id: r.id, total: r.total, ids: r.result ?? [], fetched: 0, listings: [], query: queryJson };
+      // The reactive copy, the one results.value gives back: compared below.
+      const res = results.value;
+      const initialBatches = wanted === 20 ? 2 : 1;
+      await fetchBatches(res, initialBatches);
+      // Your own listings are left out: one more request if they took room.
+      if (results.value === res && res.listings.length < wanted && res.fetched < res.ids.length && !priceError.value) {
+        await fetchBatches(res, 1);
+      }
+      if (results.value !== res) return;
+      res.listings.splice(wanted);
+      if (!priceError.value) {
+        if (searchCache.size >= CACHE_MAX) {
+          const oldest = searchCache.keys().next().value;
+          if (oldest !== undefined) searchCache.delete(oldest);
+        }
+        searchCache.set(cacheKey, { at: Date.now(), data: { ...res, listings: [...res.listings] } });
+      }
     },
-    { loading: (value) => { loading.value = value; }, error: (error) => { priceError.value = error ? errorText(error) : ""; } },
+    {
+      loading: (value) => { loading.value = value; },
+      error: (error) => {
+        rateLimited.value = !!error && /^wait:\d+/.test(String(error));
+        priceError.value = error ? errorText(error) : "";
+      },
+    },
   );
   nextTick(() => emit("layout"));
 }
-// Each new item: its prices searched once, right away (two requests).
+// Each new item: its prices searched once, right away (using short-lived cache if just checked).
 watch(found, () => {
   results.value = null;
-  searchPrices();
+  searchPrices(true);
 }, { immediate: true });
 
 /** The search on the trade site (to see the item, or use its Travel to Hideout button). */
@@ -390,6 +661,195 @@ function openListing(l: Listing) {
       {{ t("or less") }}
     </label>
 
+    <div class="filter-bar">
+      <button class="filter-toggle" :class="{ active: showFilters || activeFilterCount > 0 }" @click="showFilters = !showFilters">
+        {{ showFilters ? "▾" : "▸" }} {{ t("More filters") }}<template v-if="activeFilterCount"> ({{ activeFilterCount }})</template>
+      </button>
+      <button v-if="activeFilterCount > 0" class="filter-reset" @click="resetExtraFilters">{{ t("Reset") }}</button>
+      <template v-if="!showFilters && activeChips.length">
+        <span v-for="c in activeChips" :key="c.key" class="chip" @click="showFilters = true">
+          {{ c.label }}
+          <button class="chip-x" :title="t('Reset')" @click.stop="c.clear()">×</button>
+        </span>
+      </template>
+    </div>
+
+    <div v-if="showFilters" class="extra-filters">
+      <div v-if="!found.unique" class="group ef-group">
+        <h3>{{ t("Open modifiers") }}</h3>
+        <div
+          v-for="m in RANGE_META.filter((x) => x.group === 'open')"
+          :key="m.id"
+          class="row"
+          :class="{ on: extraUI.ranges[m.id].checked }"
+          :title="t(m.title)"
+        >
+          <label class="line">
+            <input type="checkbox" :checked="extraUI.ranges[m.id].checked" @change="toggleRange(m.id)" />
+            <span class="text ef-text">{{ t(m.label) }}</span>
+            <input
+              class="min"
+              type="number"
+              :min="m.bounds[0]"
+              :max="m.bounds[1]"
+              :value="extraUI.ranges[m.id].min ?? ''"
+              :placeholder="t('min')"
+              :title="t('Lowest value searched')"
+              @input="setRangeBound(m.id, 'min', ($event.target as HTMLInputElement).value)"
+              @click.stop
+            />
+            <input
+              class="min"
+              type="number"
+              :min="m.bounds[0]"
+              :max="m.bounds[1]"
+              :value="extraUI.ranges[m.id].max ?? ''"
+              :placeholder="t('max')"
+              :title="t('Highest value searched')"
+              @input="setRangeBound(m.id, 'max', ($event.target as HTMLInputElement).value)"
+              @click.stop
+            />
+          </label>
+          <input
+            v-if="extraUI.ranges[m.id].checked"
+            class="slider"
+            type="range"
+            :min="m.bounds[0]"
+            :max="m.bounds[1]"
+            step="1"
+            :value="extraUI.ranges[m.id].min ?? m.bounds[0]"
+            :style="{ '--fill': rangeFill(m.id, m.bounds) }"
+            @input="setRangeBound(m.id, 'min', ($event.target as HTMLInputElement).value)"
+          />
+        </div>
+      </div>
+
+      <div class="group ef-group">
+        <h3>{{ t("Item filters") }}</h3>
+        <div
+          v-for="m in RANGE_META.filter((x) => x.group === 'item')"
+          :key="m.id"
+          class="row"
+          :class="{ on: extraUI.ranges[m.id].checked }"
+          :title="t(m.title)"
+        >
+          <label class="line">
+            <input type="checkbox" :checked="extraUI.ranges[m.id].checked" @change="toggleRange(m.id)" />
+            <span class="text ef-text">{{ t(m.label) }}</span>
+            <input
+              class="min"
+              type="number"
+              :min="m.bounds[0]"
+              :max="m.bounds[1]"
+              :value="extraUI.ranges[m.id].min ?? ''"
+              :placeholder="t('min')"
+              :title="t('Lowest value searched')"
+              @input="setRangeBound(m.id, 'min', ($event.target as HTMLInputElement).value)"
+              @click.stop
+            />
+            <input
+              class="min"
+              type="number"
+              :min="m.bounds[0]"
+              :max="m.bounds[1]"
+              :value="extraUI.ranges[m.id].max ?? ''"
+              :placeholder="t('max')"
+              :title="t('Highest value searched')"
+              @input="setRangeBound(m.id, 'max', ($event.target as HTMLInputElement).value)"
+              @click.stop
+            />
+          </label>
+          <input
+            v-if="extraUI.ranges[m.id].checked"
+            class="slider"
+            type="range"
+            :min="m.bounds[0]"
+            :max="m.bounds[1]"
+            step="1"
+            :value="extraUI.ranges[m.id].min ?? m.bounds[0]"
+            :style="{ '--fill': rangeFill(m.id, m.bounds) }"
+            @input="setRangeBound(m.id, 'min', ($event.target as HTMLInputElement).value)"
+          />
+        </div>
+
+        <div class="state-grid">
+          <div
+            v-for="s in STATE_META"
+            :key="s.id"
+            class="row state-row"
+            :class="{ on: extraUI[s.id] !== 'any' }"
+          >
+            <span class="state-label">{{ t(s.label) }}</span>
+            <span class="seg">
+              <button :class="{ active: extraUI[s.id] === 'any' }" @click="extraUI[s.id] = 'any'">{{ t("Any") }}</button>
+              <button :class="{ active: extraUI[s.id] === 'true' }" @click="extraUI[s.id] = 'true'">{{ t("Yes") }}</button>
+              <button :class="{ active: extraUI[s.id] === 'false' }" @click="extraUI[s.id] = 'false'">{{ t("No") }}</button>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="group ef-group">
+        <h3>{{ t("Trade filters") }}</h3>
+        <div class="row" :class="{ on: saleType !== opts.saleType }">
+          <label class="line">
+            <span class="text ef-text">{{ t("Listings") }}</span>
+            <select v-model="saleType" class="ef-select" @click.stop>
+              <option v-for="s in SALE_TYPES" :key="s.id" :value="s.id">{{ t(s.label) }}</option>
+            </select>
+          </label>
+        </div>
+        <div class="row" :class="{ on: !!extraUI.indexed }">
+          <label class="line">
+            <span class="text ef-text">{{ t("Listed") }}</span>
+            <select v-model="extraUI.indexed" class="ef-select" @click.stop>
+              <option v-for="i in INDEXED_TIMES" :key="i.id" :value="i.id">{{ t(i.label) }}</option>
+            </select>
+          </label>
+        </div>
+        <div class="row" :class="{ on: extraUI.ranges.price.checked }">
+          <label class="line">
+            <input type="checkbox" :checked="extraUI.ranges.price.checked" @change="toggleRange('price')" />
+            <span class="text ef-text">{{ t("Buyout price") }}</span>
+            <select
+              :value="extraUI.priceCurrency"
+              class="ef-select-sm"
+              @change="setPriceCurrency(($event.target as HTMLSelectElement).value as PriceCurrency)"
+              @click.stop
+            >
+              <option v-for="c in PRICE_CURRENCIES" :key="c.id" :value="c.id">{{ t(c.label) }}</option>
+            </select>
+            <input
+              class="min"
+              type="number"
+              min="0"
+              :value="extraUI.ranges.price.min ?? ''"
+              :placeholder="t('min')"
+              :title="t('Lowest value searched')"
+              @input="setRangeBound('price', 'min', ($event.target as HTMLInputElement).value)"
+              @click.stop
+            />
+            <input
+              class="min"
+              type="number"
+              min="0"
+              :value="extraUI.ranges.price.max ?? ''"
+              :placeholder="t('max')"
+              :title="t('Highest value searched')"
+              @input="setRangeBound('price', 'max', ($event.target as HTMLInputElement).value)"
+              @click.stop
+            />
+          </label>
+        </div>
+        <div class="row" :class="{ on: extraUI.collapse }">
+          <label class="line">
+            <input v-model="extraUI.collapse" type="checkbox" />
+            <span class="text ef-text">{{ t("Collapse listings by account") }}</span>
+          </label>
+        </div>
+      </div>
+    </div>
+
     <div v-for="g in groups" :key="g.id" class="group">
       <h3>{{ t(g.title) }}</h3>
       <div
@@ -397,7 +857,7 @@ function openListing(l: Listing) {
         :key="r.key"
         class="row"
         :class="{ on: picks[r.key]?.checked, covered: r.partOf?.length && !picks[r.key]?.checked }"
-        :title="rowTitle(r)"
+        :title="rowTitles[r.key]"
       >
         <label class="line">
           <input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" />
@@ -452,19 +912,25 @@ function openListing(l: Listing) {
     <p v-if="found.unknown.length" class="unknown">{{ t("Not on the trade site:") }} {{ found.unknown.join(" · ") }}</p>
 
     <footer class="actions">
-      <button class="primary" :disabled="loading" @click="searchPrices">
-        {{ loading ? t("Searching…") : t("Search prices") }} ({{ checkedCount }})
+      <button class="primary" :disabled="loading" @click="searchPrices(false)">
+        {{ loading ? t("Searching…") : t("Search prices") }} ({{ checkedCount + activeFilterCount }})
       </button>
       <button :title="t('Search on the trade site (opens your browser)')" @click="search">{{ t("Trade site") }} ↗</button>
       <button @click="emit('back')">{{ t("Back to the mods") }}</button>
     </footer>
 
     <section v-if="results || priceError" class="prices">
-      <p v-if="priceError" class="error">{{ priceError }}</p>
+      <p v-if="priceError" class="error">
+        {{ priceError }}
+        <button v-if="rateLimited && !loggedIn" class="inline-link" @click="openLoginSettings">
+          {{ t("Sign in to pathofexile.com for higher rate limits") }}
+        </button>
+      </p>
       <template v-if="results">
         <p class="total">
           {{ t("{n} results", { n: results.total.toLocaleString() }) }}
-          <span v-if="stale" class="stale">· {{ t("ticks changed: search again") }}</span>
+          <span v-if="loading && !results.listings.length" class="stale">· {{ t("loading listings…") }}</span>
+          <span v-else-if="stale" class="stale">· {{ t("ticks changed: search again") }}</span>
         </p>
         <table v-if="results.listings.length">
           <template v-for="l in results.listings" :key="l.id">
@@ -542,6 +1008,45 @@ function openListing(l: Listing) {
 
 <style scoped>
 .rarity { margin-left: 0.4em; background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 4px; padding: 0.1rem 0.3rem; font: inherit; }
+.filter-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.15rem; }
+.filter-toggle, .filter-reset {
+  background: #1e1a15; color: #c9c2ad; border: 1px solid #3a342a; border-radius: 4px; padding: 0.2rem 0.55rem; cursor: pointer; font: inherit; font-size: 0.85em;
+}
+.filter-toggle.active { border-color: #2fd6a6; color: #2fd6a6; }
+.filter-reset { color: #8a8170; }
+.chip {
+  display: inline-flex; align-items: center; gap: 0.25rem;
+  background: #1f2a24; color: #c9e8dc; border: 1px solid #2fd6a6; border-radius: 4px;
+  padding: 0.1rem 0.35rem; font-size: 0.78em; cursor: pointer;
+}
+.chip-x { background: none; border: none; color: #8a8170; cursor: pointer; font: inherit; padding: 0 0.1rem; line-height: 1; }
+.chip-x:hover { color: #ff8a7a; }
+.extra-filters {
+  border-top: 1px solid #3a342a; border-bottom: 1px solid #3a342a;
+  padding: 0.25rem 0 0.35rem; margin: 0.1rem 0;
+  display: flex; flex-direction: column; gap: 0.1rem;
+}
+.ef-group:first-child h3 { margin-top: 0.1rem; }
+.row.on .ef-text { color: #e8e2d0; }
+.row:not(.on) .ef-text { color: #a59e8a; }
+.ef-select, .ef-select-sm {
+  background: #17140f; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 3px; padding: 0.1rem 0.25rem; font: inherit; font-size: 0.85em;
+}
+.ef-select { max-width: 14rem; }
+.ef-select-sm { max-width: 7.5rem; }
+.state-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.15rem 0.35rem; margin-top: 0.2rem; }
+.state-row { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; }
+.state-label { font-size: 0.85em; color: #a59e8a; }
+.state-row.on .state-label { color: #e8e2d0; }
+.seg { display: inline-flex; border: 1px solid #3a342a; border-radius: 3px; overflow: hidden; }
+.seg button {
+  background: #17140f; color: #8a8170; border: none; border-right: 1px solid #3a342a;
+  padding: 0.08rem 0.35rem; cursor: pointer; font: inherit; font-size: 0.78em;
+}
+.seg button:last-child { border-right: none; }
+.seg button:hover { color: #e8e2d0; }
+.seg button.active { background: #1f3a2f; color: #2fd6a6; font-weight: 600; }
+.inline-link { background: none; border: none; color: #2fd6a6; text-decoration: underline; cursor: pointer; font: inherit; padding: 0; margin-left: 0.3rem; }
 .trade { display: flex; flex-direction: column; gap: 0.3rem; }
 .head h2 { margin: 0; font-size: 1.15em; color: #e8c477; }
 .meta { margin: 0.1rem 0 0.2rem; color: #8a8170; font-size: 0.8em; }

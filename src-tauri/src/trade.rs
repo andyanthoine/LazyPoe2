@@ -7,7 +7,7 @@
 //! "Travel to Hideout" ticket, and one click sends it, as the trade site's button does.
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -68,9 +68,9 @@ impl Limiter {
         let text = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
         let Some(policies) = text("x-rate-limit-rules") else { return };
         let mut rules = Vec::new();
-        for policy in policies.split(',') {
+        for policy in policies.split(',').map(|p| p.trim().to_ascii_lowercase()).filter(|p| !p.is_empty()) {
             let parse = |s: String| -> Vec<Vec<u64>> {
-                s.split(',').map(|r| r.split(':').filter_map(|n| n.parse().ok()).collect()).collect()
+                s.split(',').map(|r| r.split(':').filter_map(|n| n.trim().parse().ok()).collect()).collect()
             };
             let limits = text(&format!("x-rate-limit-{policy}")).map(parse).unwrap_or_default();
             let states = text(&format!("x-rate-limit-{policy}-state")).map(parse).unwrap_or_default();
@@ -81,7 +81,8 @@ impl Limiter {
                 if let Some(&[_, _, restricted]) = states.get(i).map(|s| &s[..])
                     && restricted > 0
                 {
-                    self.blocked_until = Some(now + Duration::from_secs(restricted));
+                    let until = now + Duration::from_secs(restricted);
+                    self.blocked_until = Some(self.blocked_until.map_or(until, |prev| prev.max(until)));
                 }
             }
         }
@@ -109,6 +110,12 @@ enum Kind {
 
 static LIMITS: Mutex<Option<Limits>> = Mutex::new(None);
 
+/// Clears learned rate-limit state (called when the user logs in or out, since Account and IP
+/// rate limits differ).
+pub fn reset_limits() {
+    *LIMITS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 fn with_limiter<T>(kind: Kind, f: impl FnOnce(&mut Limiter) -> T) -> T {
     let mut limits = LIMITS.lock().unwrap_or_else(|e| e.into_inner());
     // Until the site tells its own: about what it allows today, on the safe side.
@@ -126,12 +133,31 @@ fn with_limiter<T>(kind: Kind, f: impl FnOnce(&mut Limiter) -> T) -> T {
     })
 }
 
-fn client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .user_agent(concat!("LazyPoe2/", env!("CARGO_PKG_VERSION"), " (github.com/andyanthoine/LazyPoe2)"))
-        .timeout(Duration::from_secs(15))
-        .build()
-        .map_err(|e| e.to_string())
+/// Shared HTTP client with connection pooling and HTTP/2 reuse across search/fetch requests
+/// (avoids re-initializing the Windows TLS certificate store and redoing DNS + TCP + TLS handshakes
+/// on every price check).
+static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+
+fn client() -> Result<&'static reqwest::Client, String> {
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .user_agent(concat!("LazyPoe2/", env!("CARGO_PKG_VERSION"), " (github.com/andyanthoine/LazyPoe2)"))
+                .tcp_nodelay(true)
+                .pool_idle_timeout(Duration::from_secs(90))
+                .pool_max_idle_per_host(4)
+                .timeout(Duration::from_secs(15))
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+/// Initializes the shared HTTP client (and Windows TLS root store) in the background at startup
+/// so the first price check doesn't pay the cold-start cost.
+pub fn warm_client() {
+    let _ = client();
 }
 
 /// Sends one request within the limits, or says how long to wait.
@@ -159,11 +185,14 @@ async fn send(kind: Kind, request: reqwest::RequestBuilder) -> Result<Value, Str
 }
 
 /// Searches the trade site: { id, total, result: [listing ids, cheapest first] }.
+/// Authenticated when the user saved their trade-site login, so the site applies account rate
+/// limits instead of the stricter unauthenticated IP limits.
 #[tauri::command]
-pub async fn trade_search(league: String, query: Value) -> Result<Value, String> {
+pub async fn trade_search(app: AppHandle, league: String, query: Value) -> Result<Value, String> {
     let url = format!("{API}/search/poe2/{}", urlencode(&league));
     crate::debug::line(format!("[trade] search in {league}"));
-    let result = send(Kind::Search, client()?.post(url).header("Content-Type", "application/json").body(query.to_string())).await?;
+    let request = client()?.post(url).header("Content-Type", "application/json").body(query.to_string());
+    let result = send(Kind::Search, with_login(&app, request)).await?;
     crate::debug::line(format!("[trade] {} results", result["total"]));
     Ok(result)
 }
@@ -223,14 +252,23 @@ pub async fn trade_travel(app: AppHandle, token: String) -> Result<(), String> {
     Ok(())
 }
 
-/// The account name of the login ("Name#1234"), to hide the user's own listings. None if the
-/// site doesn't say (the user can type it in the options).
-pub async fn account_name(app: &AppHandle) -> Option<String> {
-    let request = with_login(app, client().ok()?.get("https://www.pathofexile.com/character-window/get-account-name"));
+/// The account name for an explicit POESESSID ("Name#1234"), or None if not logged in.
+pub async fn account_name_for_session(session_id: &str) -> Option<String> {
+    let request = client()
+        .ok()?
+        .get("https://www.pathofexile.com/character-window/get-account-name")
+        .header("Cookie", format!("POESESSID={session_id}"));
     let answer: Value = serde_json::from_slice(&request.send().await.ok()?.bytes().await.ok()?).ok()?;
     let name = answer["accountName"].as_str()?.to_string();
     crate::debug::line("[trade] login checked: account found");
     Some(name)
+}
+
+/// The account name of the login ("Name#1234"), to hide the user's own listings. None if the
+/// site doesn't say (the user can type it in the options).
+pub async fn account_name(app: &AppHandle) -> Option<String> {
+    let session_id = crate::trade_session::get(app)?;
+    account_name_for_session(&session_id).await
 }
 
 fn urlencode(text: &str) -> String {
@@ -264,5 +302,36 @@ mod tests {
     #[test]
     fn encodes_the_league() {
         assert_eq!(urlencode("Conquerors of Wraeclast"), "Conquerors%20of%20Wraeclast");
+    }
+
+    #[test]
+    fn learns_account_and_ip_rate_limit_headers() {
+        let now = Instant::now();
+        let mut limiter = Limiter::new(&[(5, 10)]);
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert("x-rate-limit-rules", "Account, Ip".parse().unwrap());
+        headers.insert("x-rate-limit-account", "10:10:60,25:60:300".parse().unwrap());
+        headers.insert("x-rate-limit-account-state", "1:10:0,2:60:0".parse().unwrap());
+        headers.insert("x-rate-limit-ip", "8:10:60".parse().unwrap());
+        headers.insert("x-rate-limit-ip-state", "1:10:0".parse().unwrap());
+        limiter.learn(&headers, now);
+        assert_eq!(limiter.rules.len(), 3);
+        assert_eq!(limiter.rules[0].max, 10);
+        assert_eq!(limiter.rules[1].max, 25);
+        assert_eq!(limiter.rules[2].max, 8);
+        assert_eq!(limiter.wait(now), None);
+
+        // Restricted state sets blocked_until.
+        headers.insert("x-rate-limit-account-state", "10:10:15,10:60:0".parse().unwrap());
+        limiter.learn(&headers, now);
+        assert_eq!(limiter.wait(now), Some(16));
+    }
+
+    #[test]
+    fn reset_limits_clears_cached_state() {
+        with_limiter(Kind::Search, |l| l.blocked_until = Some(Instant::now() + Duration::from_secs(60)));
+        assert!(with_limiter(Kind::Search, |l| l.wait(Instant::now())).is_some());
+        reset_limits();
+        assert_eq!(with_limiter(Kind::Search, |l| l.wait(Instant::now())), None);
     }
 }

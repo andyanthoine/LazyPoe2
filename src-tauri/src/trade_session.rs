@@ -8,8 +8,9 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use windows::Win32::Foundation::{HLOCAL, LocalFree};
 use windows::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData};
 
@@ -81,7 +82,10 @@ pub(crate) fn store(app: &AppHandle, value: Option<String>) -> Result<(), String
             remove_file_if_present(&file)?;
         }
     }
+    let logged_in = value.is_some();
     *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = Some(value);
+    crate::trade::reset_limits();
+    let _ = app.emit("trade-login-changed", logged_in);
     Ok(())
 }
 
@@ -108,6 +112,62 @@ pub fn trade_login_clear(app: AppHandle) -> Result<(), String> {
     store(&app, None)?;
     crate::debug::line("[trade] login removed");
     Ok(())
+}
+
+/// Opens a login window to pathofexile.com so the user can sign in directly without digging into
+/// browser dev tools for POESESSID. Once logged in, reads the POESESSID cookie, verifies it,
+/// stores it encrypted via DPAPI, closes the window, and returns the account name.
+#[tauri::command]
+pub async fn trade_login_browser(app: AppHandle) -> Result<Option<String>, String> {
+    const LABEL: &str = "trade-login";
+    let login_url: tauri::Url = "https://www.pathofexile.com/login".parse().map_err(|e| format!("{e}"))?;
+    let site_url: tauri::Url = "https://www.pathofexile.com/".parse().map_err(|e| format!("{e}"))?;
+
+    if let Some(existing) = app.get_webview_window(LABEL) {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+    } else {
+        WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::External(login_url))
+            .title("Sign in to pathofexile.com — LazyPoe2")
+            .inner_size(520.0, 720.0)
+            .center()
+            .build()
+            .map_err(|e| format!("Could not open login window: {e}"))?;
+    }
+
+    let mut checked_session = String::new();
+    // Wait up to 5 minutes for the user to finish signing in (or close the window).
+    for _ in 0..375 {
+        let _ = tauri::async_runtime::spawn_blocking(|| std::thread::sleep(Duration::from_millis(800))).await;
+        let Some(window) = app.get_webview_window(LABEL) else {
+            return Ok(None);
+        };
+        let on_login_page = window.url().ok().is_some_and(|u| u.path().starts_with("/login"));
+        if on_login_page {
+            continue;
+        }
+        let cookie_val = window
+            .cookies_for_url(site_url.clone())
+            .ok()
+            .and_then(|cookies| cookies.into_iter().find(|c| c.name() == "POESESSID").map(|c| c.value().to_string()));
+        let Some(id) = cookie_val else { continue };
+        if id.len() < 16 || id == checked_session {
+            continue;
+        }
+        checked_session = id.clone();
+        if let Some(account) = crate::trade::account_name_for_session(&id).await {
+            store(&app, Some(id))?;
+            crate::debug::line("[trade] browser login saved (value not logged)");
+            let _ = window.close();
+            return Ok(Some(account));
+        }
+    }
+
+    if let Some(window) = app.get_webview_window(LABEL) {
+        let _ = window.close();
+    }
+    Err("Login timed out.".into())
 }
 
 #[cfg(test)]

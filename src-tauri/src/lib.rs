@@ -293,6 +293,7 @@ pub fn run() {
             trade_session::trade_login_status,
             trade_session::trade_login_set,
             trade_session::trade_login_clear,
+            trade_session::trade_login_browser,
             prices::price_leagues,
             prices::price_overview,
             tray::open_options,
@@ -332,6 +333,7 @@ pub fn run() {
             let watch = handle.clone();
             std::thread::spawn(move || hotkeys::watch_show_window_key(watch));
             std::thread::spawn(move || hotkeys::sync_keyboard_shortcuts(handle));
+            std::thread::spawn(trade::warm_client);
             Ok(())
         })
         .run(tauri::generate_context!())
