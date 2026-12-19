@@ -929,7 +929,8 @@ function openListing(l: Listing) {
       <template v-if="results">
         <p class="total">
           {{ t("{n} results", { n: results.total.toLocaleString() }) }}
-          <span v-if="stale" class="stale">· {{ t("ticks changed: search again") }}</span>
+          <span v-if="loading && !results.listings.length" class="stale">· {{ t("loading listings…") }}</span>
+          <span v-else-if="stale" class="stale">· {{ t("ticks changed: search again") }}</span>
         </p>
         <table v-if="results.listings.length">
           <template v-for="l in results.listings" :key="l.id">

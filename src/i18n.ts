@@ -972,6 +972,7 @@ const FR: Record<string, string> = {
   or: "ou",
   "Signed in. Your account was found.": "Connecté. Votre compte a été trouvé.",
   "Sign-in window closed before completing login.": "Fenêtre de connexion fermée avant la fin.",
+  "loading listings…": "chargement des offres…",
 };
 
 /** Templates with values, as regular expressions (built once). */
