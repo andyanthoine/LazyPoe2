@@ -53,7 +53,12 @@ const change = computed(() => {
 const volume = computed(() => (trend.value?.volume ? valueLabel(trend.value.volume, units.value) : ""));
 
 // --- Sellers (the trade site's exchange) -------------------------------------------------------
-const offers = ref<Offer[] | null>(null);
+/** Every offer received (the user's own left out): sorted and cut with the rates as they are now. */
+const received = ref<Offer[] | null>(null);
+const offers = computed(() => {
+  const rates = prices.snapshot?.league === props.league ? prices.snapshot.units : {};
+  return received.value && sortOffers(received.value, rates).slice(0, props.options?.listings === 20 ? 20 : 10);
+});
 const total = ref(0);
 const loading = ref(false);
 const error = ref("");
@@ -83,8 +88,7 @@ async function loadSellers() {
     });
     if (mine !== sellerGeneration) return;
     total.value = answer.total ?? 0;
-    const wanted = props.options?.listings === 20 ? 20 : 10;
-    offers.value = sortOffers(exchangeOffers(answer).filter((o) => !isOwn(o.account)), prices.snapshot?.league === props.league ? prices.snapshot.units : {}).slice(0, wanted);
+    received.value = exchangeOffers(answer).filter((o) => !isOwn(o.account));
   } catch (e) {
     if (mine !== sellerGeneration) return;
     error.value = errorText(e);
@@ -122,7 +126,7 @@ watch(
   ([sellers]) => {
     sellerGeneration++;
     loading.value = false;
-    offers.value = null;
+    received.value = null;
     total.value = 0;
     error.value = "";
     travelled.value = {};
