@@ -1,10 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("./debug", () => ({ debugLog: vi.fn() }));
 
 describe("economy snapshot refresh", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
   beforeEach(() => {
     vi.resetModules();
     invoke.mockReset();
@@ -40,7 +44,7 @@ describe("economy snapshot refresh", () => {
   });
 
   it("does not retain other-league quotes after a failed switch", async () => {
-    respond("Ritual");
+    respond("Currency");
     const { prices, refreshPrices, priceLabel } = await import("./prices");
     prices.snapshot = old("Old");
     localStorage.setItem("lazypoe2-prices", JSON.stringify(old("Old")));
@@ -95,4 +99,50 @@ describe("economy snapshot refresh", () => {
     expect(JSON.parse(localStorage.getItem("lazypoe2-prices")!).league).toBe("New");
   });
 
+  const settings = { enabled: true, league: "New", units: [] };
+  const requests = () => invoke.mock.calls.filter(([cmd]) => cmd === "price_overview").map(([, args]) => args.category);
+
+  it("shows the other categories on cold start and retries a failed one after five minutes, not on every refresh", async () => {
+    vi.useFakeTimers();
+    respond("Runes");
+    const { prices, refreshPrices, priceLabel } = await import("./prices");
+    for (let i = 0; i < 5; i++) await refreshPrices(settings);
+    expect(requests()).toHaveLength(15);
+    expect(prices.snapshot?.categories).toBe(14);
+    expect(priceLabel("Exalted Orb", ["exalted"])).toBe("1 ex");
+    expect(prices.error).toContain("Runes");
+    respond();
+    vi.advanceTimersByTime(5 * 60 * 1000);
+    await refreshPrices(settings);
+    expect(requests()).toHaveLength(30);
+    expect(prices.snapshot?.categories).toBe(15);
+    expect(prices.error).toBe("");
+  });
+
+  it.each([null, { id: "exalted", primaryValue: 0 }])("counts Currency without conversion rates as failed (%j)", async (line) => {
+    vi.useFakeTimers();
+    respond();
+    invoke.mockImplementationOnce(async () => ({ items: [{ id: "exalted", name: "Exalted Orb" }], lines: line ? [line] : [] }));
+    const { prices, refreshPrices } = await import("./prices");
+    await refreshPrices(settings);
+    await refreshPrices(settings);
+    expect(requests()).toHaveLength(15);
+    expect(prices.snapshot).toBeNull();
+    expect(prices.error).toContain("Currency");
+    vi.advanceTimersByTime(5 * 60 * 1000);
+    await refreshPrices(settings);
+    expect(prices.snapshot).toMatchObject({ league: "New", categories: 15, units: { exalted: 1 } });
+  });
+
+  it("shares one league lookup and waits after a failed one until a manual refresh", async () => {
+    invoke.mockRejectedValue(new Error("offline"));
+    const { refreshPrices, loadLeagues, prices } = await import("./prices");
+    const auto = { ...settings, league: "" };
+    await Promise.all([refreshPrices(auto), loadLeagues().catch(() => {})]);
+    await refreshPrices(auto);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    respond();
+    await refreshPrices(auto, true);
+    expect(prices.snapshot?.league).toBe("New");
+  });
 });
