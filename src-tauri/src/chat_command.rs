@@ -8,17 +8,14 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use crate::win::{is_key_down, send_keys, vk};
+use crate::win::{ClipboardLoan, is_key_down, send_keys, vk};
 
 /// Time for the game to read the pasted text before the clipboard gets the user's text back.
 const PASTE_DELAY: Duration = Duration::from_millis(150);
 
 /// Types `command` in the game's chat and sends it. The user's clipboard text is restored afterwards.
 pub fn send(command: &str) -> Result<(), String> {
-    let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
-    let previous = clipboard.get_text().ok();
-    clipboard.set_text(command.to_string()).map_err(|e| e.to_string())?;
-
+    let clipboard = ClipboardLoan::put(command)?;
     let mut inputs = Vec::new();
     // Modifiers still held from the user's shortcut would change the keys (Alt + Enter: full screen).
     for key in [vk::CONTROL, vk::MENU, vk::SHIFT] {
@@ -40,13 +37,11 @@ pub fn send(command: &str) -> Result<(), String> {
     // chat opens and closes before it is drawn. One SendInput call keeps them in order, with no
     // other input in between.
     let sent = send_keys(&inputs);
+    // Restore after a partial send too, once the game has had time to consume any paste.
+    sleep(PASTE_DELAY);
+    clipboard.restore(command);
     if sent != inputs.len() {
         return Err(format!("{sent} of {} key events sent", inputs.len()));
-    }
-
-    sleep(PASTE_DELAY);
-    if let Some(previous) = previous {
-        let _ = clipboard.set_text(previous);
     }
     Ok(())
 }

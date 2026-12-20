@@ -193,7 +193,11 @@ fn overlay_window(app: &AppHandle) -> Result<WebviewWindow, String> {
  * Hides the overlays on screen for a screen capture (so their own text isn't read), without
  * changing their state: `show_after_capture` puts them back. Returns the ones hidden.
  */
-pub fn hide_for_capture(app: &AppHandle) -> Vec<isize> {
+pub struct HiddenCapture { windows: Vec<isize>, generation: u64 }
+impl HiddenCapture { pub fn is_empty(&self) -> bool { self.windows.is_empty() } }
+
+pub fn hide_for_capture(app: &AppHandle) -> HiddenCapture {
+    let generation = app.state::<OverlayState>().generation.load(Ordering::SeqCst);
     let mut hidden = Vec::new();
     for (label, window) in app.webview_windows() {
         if !label.starts_with("overlay") && label != crate::labels::LABELS {
@@ -201,11 +205,14 @@ pub fn hide_for_capture(app: &AppHandle) -> Vec<isize> {
         }
         hidden.extend(win::hide_for_capture(&window));
     }
-    hidden
+    HiddenCapture { windows: hidden, generation }
 }
 
-pub fn show_after_capture(hidden: &[isize]) {
-    win::show_after_capture(hidden);
+pub fn show_after_capture(app: &AppHandle, hidden: &HiddenCapture) {
+    if win::find_game_window().is_none() || app.state::<OverlayState>().generation.load(Ordering::SeqCst) != hidden.generation { return; }
+    let live: HashSet<isize> = app.webview_windows().values().filter_map(win::capture_handle).collect();
+    let windows: Vec<isize> = hidden.windows.iter().copied().filter(|hwnd| live.contains(hwnd)).collect();
+    win::show_after_capture(&windows);
 }
 
 fn overlay_hwnd(window: &WebviewWindow) -> Option<isize> {
@@ -227,9 +234,14 @@ pub fn overlay_max_height(app: AppHandle) -> Result<f64, String> {
 
 /// Positions and shows the overlay, sized to its content (logical pixels).
 #[tauri::command]
-pub fn show_overlay(app: AppHandle, window: WebviewWindow, content_width: f64, content_height: f64) -> Result<(), String> {
+pub fn show_overlay(app: AppHandle, window: WebviewWindow, content_width: f64, content_height: f64, ocr_session: Option<u64>) -> Result<(), String> {
+    if ocr_session.is_some_and(|session| !crate::labels::session_current(session)) { return Ok(()); }
     if !is_current(&app, &window) {
         return Ok(()); // A pinned overlay left on screen: it stays where the user put it.
+    }
+    if win::find_game_window().is_none() {
+        dismiss_without_game(&app);
+        return Ok(());
     }
     let state = app.state::<OverlayState>();
     let anchor = state.anchor.lock().unwrap().ok_or("no anchor")?;
@@ -295,9 +307,11 @@ pub fn remember_overlay_position(app: AppHandle, window: WebviewWindow) -> Resul
     }
     let game = win::game_client_rect().ok_or("game window not found")?;
     let pos = win::window_bounds(&window).ok_or("overlay not on screen")?;
-    let mut current = settings::current(&app);
-    current.overlay.position = Some(settings::Offset { x: pos.left - game.left, y: pos.top - game.top });
-    settings::persist(&app, current)
+    settings::update(&app, |s| {
+        s.overlay.position = Some(settings::Offset { x: pos.left - game.left, y: pos.top - game.top });
+        Ok(())
+    })?;
+    Ok(())
 }
 
 /// Linux: the user pressed the mouse on the overlay to move it. Wayland doesn't let a page move
@@ -387,6 +401,7 @@ pub fn hide_overlay(app: AppHandle, window: WebviewWindow) {
 }
 
 pub fn hide(app: &AppHandle) {
+    crate::labels::hide_labels(app.clone());
     if is_visible(app) {
         crate::debug::line("[overlay] hidden");
     }
@@ -445,6 +460,10 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
     loop {
         sleep(WATCH_INTERVAL);
         if !is_current() {
+            return;
+        }
+        if win::find_game_window().is_none() {
+            dismiss_without_game(&app);
             return;
         }
         if state.pinned.load(Ordering::SeqCst) {
@@ -506,5 +525,56 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
     crate::log::line(format!("[overlay] closed: {reason}"));
     if is_current() {
         hide(&app);
+    }
+}
+
+/// Called independently of cursor watchers: pinned windows left behind have no watcher.
+pub fn dismiss_without_game(app: &AppHandle) {
+    let state = app.state::<OverlayState>();
+    if !invalidate_missing_game(&state, win::find_game_window().is_some()) { return; }
+    hide(app);
+    for window in overlay_windows(app) {
+        win::hide_window(&window);
+    }
+    let _ = app.emit("overlay-hidden", Option::<String>::None);
+    crate::labels::hide_labels(app.clone());
+}
+fn invalidate_missing_game(state: &OverlayState, game_exists: bool) -> bool {
+    if game_exists || state.anchor.lock().unwrap().take().is_none() {
+        return false;
+    }
+    state.generation.fetch_add(1, Ordering::SeqCst);
+    state.visible.store(false, Ordering::SeqCst);
+    state.pinned.store(false, Ordering::SeqCst);
+    true
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::*;
+
+    #[test]
+    fn game_exit_invalidates_visible_hidden_and_pinned_sessions() {
+        for visible in [false, true] {
+            for pinned in [false, true] {
+                let state = OverlayState::default();
+                *state.anchor.lock().unwrap() = Some(Anchor {
+                    cursor: (-1600, 40),
+                    game: Rect { left: -1920, top: -200, width: 1920, height: 1080 },
+                    sticky: pinned, trade: false,
+                });
+                state.visible.store(visible, Ordering::SeqCst);
+                state.pinned.store(pinned, Ordering::SeqCst);
+                assert!(!invalidate_missing_game(&state, true));
+                assert!(state.anchor.lock().unwrap().is_some());
+                let generation = state.generation.load(Ordering::SeqCst);
+                assert!(invalidate_missing_game(&state, false));
+                assert!(state.anchor.lock().unwrap().is_none());
+                assert!(!state.visible.load(Ordering::SeqCst));
+                assert!(!state.pinned.load(Ordering::SeqCst));
+                assert_ne!(state.generation.load(Ordering::SeqCst), generation);
+                assert!(!invalidate_missing_game(&state, false));
+            }
+        }
     }
 }

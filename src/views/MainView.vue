@@ -68,13 +68,7 @@ watch([optionsOpen, helpOpen], ([options, help]) => {
 const itemText = ref("");
 /** "This is my gear": the item saved in the settings, by hand only. */
 async function saveGear(slot: string, text: string | null) {
-  const fresh = await getSettings();
-  const myGear = { ...(fresh.myGear ?? {}) };
-  if (text) myGear[slot] = text;
-  else delete myGear[slot];
-  const next = { ...fresh, myGear };
-  settings.value = next;
-  await saveSettings(next);
+  settings.value = await saveSettings({ myGear: { [slot]: text || null } });
 }
 
 /**
@@ -98,6 +92,14 @@ let unlistenHelp: UnlistenFn | undefined;
 let unlistenSearch: UnlistenFn | undefined;
 /** A search for the options, from a line of the overlay (a new object each time, so it runs again). */
 const optionsSearch = ref<{ text: string } | null>(null);
+function dismissMainView() {
+  // Clear the return route first: closing must never reopen an overlay.
+  openedFrom = null;
+  optionsOpen.value = false;
+  helpOpen.value = false;
+  enterCode.value = false;
+  optionsSearch.value = null;
+}
 onMounted(async () => {
   watchDebugState();
   try {
@@ -141,6 +143,7 @@ onUnmounted(() => {
 <template>
   <div class="window">
   <TitleBar
+    @closing="dismissMainView"
     :options-open="optionsOpen"
     :help-open="helpOpen"
     @toggle-options="optionsOpen = !optionsOpen; enterCode = false"

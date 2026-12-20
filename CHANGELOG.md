@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.3.28
+
+- Crafting previews for alloys, liquid emotions, quality currencies, catalysts, sockets, augments, Flux and Runeforging, with their limits. Random results are never invented. Part of these new panels is in English only for now.
+- Price check: choose the currency of the listings, or hide some currencies (Chance, for example).
+- Skill and support gems: a copied gem is searched as a gem, and a gem reward without a reliable price says so instead of showing a Rune's price.
+- The overlay closes when the game does, and can no longer come back late: this addresses the flickering or black screen.
+- Screen-read price labels go away when the page changes or the game loses focus. Reading again by itself is removed: press the shortcut for each read.
+- The main window closes when you click outside it or return to the game, and stays out of the taskbar (the notification-area icon remains).
+- Currency exchange: the offers returned are sorted by their real unit cost.
+- Instant Buyout listings are recognised correctly.
+- A missing price no longer counts as zero or hides the total, and prices from another league are no longer kept.
+- Discontinued omens are no longer offered for new crafts.
+- A setting that can't be saved shows an error.
+- A note from the developer: The Spanish version was among the priorities for this release, along with other features. But a bug introduced by a GitHub PR (the screen flickering or going black) used up all my AI credits to fix, so they are postponed. In future I may keep developing solo and stop taking PRs, unless people donate: fixing the errors other people may introduce costs too many tokens. Thank you for your understanding and your support <3
+- Un mot du développeur : La version espagnole faisait partie des priorités de cette version, tout comme d'autres fonctionnalités. Mais un bug introduit par une PR GitHub (l'écran qui clignote ou s'éteint) a consommé tous mes crédits d'IA pour le corriger : elles sont donc reportées. À l'avenir, je risque de continuer à développer en solo et de ne plus prendre de PR, sauf si des gens font des dons : corriger les erreurs que d'autres personnes peuvent introduire coûte trop de tokens. Merci pour votre compréhension et votre soutien <3
+- Thank you to Niou7, for the report about gem prices.
+- Thank you to Far0n, for the report about Instant Buyout listings.
+- Thank you to shoko131 and NigelvanDuijvendijk, for the listing currency filters.
+- Thank you to thereallordgru, for reporting the order of the exchange offers.
+- Thank you to mschoenbein, for the idea behind the price labels going away with the page.
+
+## 0.3.27
+
+- Compare with my gear: effects gained, lost and changed; detail of each resistance and of the elemental DPS.
+- Options: "Customize sections" chooses the sections shown; hidden ones keep working.
+- Allocated passives shown (Distorted Amulet, anointments); the Distorted Amulet's searched in the price check.
+- Definitions on elemental damage types; version in the title bar, opening the release notes.
+- Shortcuts no longer stop responding until a restart.
+- Settings saved field by field: two changes at once no longer overwrite each other.
+- Separate permissions for each window, and a content security policy.
+- Thank you to our contributor FreeBarbie for reviewing the code! Four points from this review are addressed in this version: shortcuts that could stop responding until a restart, settings that could overwrite each other, separate permissions for each window, and a content security policy.
+- A big thank you to KingDJoshy for contributing some Claude credits <3
+
+## 0.3.26
+
+- Price check: a new item's search replaces the running one (no `reading 'listings'` error, no previous item's prices).
+
 ## 0.3.25
 
 - Profile imports only add profiles, never a trade-site login (thanks @mschoenbein).

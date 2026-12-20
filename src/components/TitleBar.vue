@@ -1,15 +1,29 @@
 <script setup lang="ts">
 // Title bar of the main window, which has no system frame (decorations: false).
 // Dragging the bar moves the window; double-clicking it maximises.
-import { ref } from "vue";
+import { closeOptionsWindow } from "../options-window";
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import icon from "../assets/app-icon.png";
 import { t } from "../i18n";
 
 defineProps<{ optionsOpen?: boolean; helpOpen?: boolean }>();
-defineEmits<{ toggleOptions: []; toggleHelp: [] }>();
+const emit = defineEmits<{ toggleOptions: []; toggleHelp: []; closing: [] }>();
 
 const edition = __EDITION__;
+const version = ref("");
+/** "Beta 1.2.3" on the beta branch, "1.2.3" on main; whichever part is missing is left out. */
+const release = computed(() => [edition, version.value].filter(Boolean).join(" "));
+onMounted(async () => {
+  try {
+    version.value = await getVersion();
+  } catch {
+    // The browser demo has no application version.
+  }
+});
+const showWhatsNew = () => window.dispatchEvent(new Event("show-whats-new"));
 const win = () => getCurrentWindow();
 /** Pinned: the window stays above the game (and every other window) until unpinned. */
 const pinned = ref(false);
@@ -26,15 +40,28 @@ async function unpin() {
   await win().setAlwaysOnTop(false);
 }
 async function close() {
-  await unpin();
-  await win().close();
+  await closeOptionsWindow(() => emit("closing"), unpin, () => win().close());
 }
+let unlistenGame: UnlistenFn | undefined;
+onMounted(async () => {
+  unlistenGame = await listen("outside-focused", () => {
+    close().catch(() => {});
+  });
+});
+onUnmounted(() => unlistenGame?.());
 </script>
 
 <template>
   <header class="titlebar" data-tauri-drag-region>
     <img :src="icon" alt="" class="icon" data-tauri-drag-region />
-    <span class="title" data-tauri-drag-region>LazyPoe2<span v-if="edition" class="edition"> - {{ edition }}</span></span>
+    <span class="title" data-tauri-drag-region>LazyPoe2<template v-if="release"> - <button
+      type="button"
+      class="release"
+      :class="{ edition }"
+      :title="t('What\'s new')"
+      :aria-label="t('What\'s new')"
+      @click="showWhatsNew"
+    >{{ release }}</button></template></span>
     <div class="buttons">
       <button
         class="help"
@@ -88,7 +115,14 @@ async function close() {
 </template>
 
 <style scoped>
-.edition { color: #2fd6a6; }
+button.release {
+  display: inline; width: auto; height: auto; padding: 0 0.15em; margin: 0 -0.15em;
+  font: inherit; letter-spacing: inherit; color: inherit; border-radius: 3px;
+  white-space: nowrap;
+}
+button.release.edition { color: #2fd6a6; }
+button.release:hover { background: #2a251e; }
+button.release:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
 .titlebar {
   display: flex; align-items: center; gap: 0.5rem; height: 2.4rem; flex: none;
   padding-left: 0.7rem; background: #0f0d0a; border-bottom: 1px solid #2a251e; user-select: none;

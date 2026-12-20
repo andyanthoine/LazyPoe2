@@ -18,6 +18,178 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
   {
+    version: "0.3.28",
+    kind: "features",
+    title: { en: "Crafting previews, currency filters, a steadier overlay", fr: "Aperçus d'artisanat, filtres de devises, un overlay plus stable" },
+    sections: [
+      {
+        heading: { en: "New", fr: "Nouveau" },
+        items: [
+          {
+            en: "Crafting previews for alloys, liquid emotions, quality currencies, catalysts, sockets, augments, Flux and Runeforging, with their limits. Random results are never invented. Part of these new panels is in English only for now.",
+            fr: "Aperçus d'artisanat pour les alliages, émotions liquides, devises de qualité, catalyseurs, châsses, augmentations, Flux et Runeforging, avec leurs limites. Les résultats aléatoires ne sont jamais inventés. Une partie de ces nouveaux panneaux est en anglais pour l'instant.",
+          },
+          {
+            en: "Price check: choose the currency of the listings, or hide some currencies (Chance, for example).",
+            fr: "Recherche de prix : choisissez la devise des annonces, ou masquez certaines devises (Chance, par exemple).",
+          },
+          {
+            en: "Skill and support gems: a copied gem is searched as a gem, and a gem reward without a reliable price says so instead of showing a Rune's price.",
+            fr: "Gemmes de compétence et de soutien : une gemme copiée est cherchée comme une gemme, et une récompense en gemme sans prix fiable l'indique au lieu d'afficher le prix d'une Rune.",
+          },
+        ],
+      },
+      {
+        heading: { en: "Fixes", fr: "Corrections" },
+        items: [
+          {
+            en: "The overlay closes when the game does, and can no longer come back late: this addresses the flickering or black screen.",
+            fr: "L'overlay se ferme avec le jeu et ne peut plus réapparaître en retard : ceci traite le clignotement ou l'écran noir.",
+          },
+          {
+            en: "Screen-read price labels go away when the page changes or the game loses focus. Reading again by itself is removed: press the shortcut for each read.",
+            fr: "Les étiquettes de prix de la lecture d'écran disparaissent quand la page change ou que le jeu perd le focus. La relecture automatique est retirée : appuyez sur le raccourci à chaque lecture.",
+          },
+          {
+            en: "The main window closes when you click outside it or return to the game, and stays out of the taskbar (the notification-area icon remains).",
+            fr: "La fenêtre principale se ferme quand vous cliquez en dehors ou revenez au jeu, et n'apparaît plus dans la barre des tâches (l'icône de la zone de notification reste).",
+          },
+          {
+            en: "Currency exchange: the offers returned are sorted by their real unit cost.",
+            fr: "Échange de devises : les offres reçues sont triées selon leur coût unitaire réel.",
+          },
+          {
+            en: "Instant Buyout listings are recognised correctly.",
+            fr: "Les annonces en achat immédiat sont correctement reconnues.",
+          },
+          {
+            en: "A missing price no longer counts as zero or hides the total, and prices from another league are no longer kept.",
+            fr: "Un prix manquant ne compte plus pour zéro et ne masque plus le total, et les prix d'une autre ligue ne sont plus conservés.",
+          },
+          {
+            en: "Discontinued omens are no longer offered for new crafts.",
+            fr: "Les présages retirés du jeu ne sont plus proposés pour les nouveaux artisanats.",
+          },
+          {
+            en: "A setting that can't be saved shows an error.",
+            fr: "Un réglage qui ne peut pas être enregistré affiche une erreur.",
+          },
+        ],
+      },
+      {
+        heading: { en: "A note from the developer", fr: "Un mot du développeur" },
+        items: [
+          {
+            en: "The Spanish version was among the priorities for this release, along with other features. But a bug introduced by a GitHub PR (the screen flickering or going black) used up all my AI credits to fix, so they are postponed. In future I may keep developing solo and stop taking PRs, unless people donate: fixing the errors other people may introduce costs too many tokens. Thank you for your understanding and your support <3",
+            fr: "La version espagnole faisait partie des priorités de cette version, tout comme d'autres fonctionnalités. Mais un bug introduit par une PR GitHub (l'écran qui clignote ou s'éteint) a consommé tous mes crédits d'IA pour le corriger : elles sont donc reportées. À l'avenir, je risque de continuer à développer en solo et de ne plus prendre de PR, sauf si des gens font des dons : corriger les erreurs que d'autres personnes peuvent introduire coûte trop de tokens. Merci pour votre compréhension et votre soutien <3",
+          },
+        ],
+      },
+      {
+        heading: { en: "Thank you", fr: "Merci" },
+        items: [
+          {
+            en: "Niou7, for the report about gem prices.",
+            fr: "Niou7, pour le signalement sur le prix des gemmes.",
+          },
+          {
+            en: "Far0n, for the report about Instant Buyout listings.",
+            fr: "Far0n, pour le signalement sur les annonces en achat immédiat.",
+          },
+          {
+            en: "shoko131 and NigelvanDuijvendijk, for the listing currency filters.",
+            fr: "shoko131 et NigelvanDuijvendijk, pour les filtres de devises des annonces.",
+          },
+          {
+            en: "thereallordgru, for reporting the order of the exchange offers.",
+            fr: "thereallordgru, pour avoir signalé l'ordre des offres d'échange.",
+          },
+          {
+            en: "mschoenbein, for the idea behind the price labels going away with the page.",
+            fr: "mschoenbein, pour l'idée à l'origine de la disparition des étiquettes de prix avec la page.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.27",
+    kind: "features",
+    title: { en: "Clearer comparisons, options your way", fr: "Des comparaisons plus claires, des options à votre goût" },
+    sections: [
+      {
+        heading: { en: "New", fr: "Nouveau" },
+        items: [
+          {
+            en: "Compare with my gear: the effects gained, lost and changed are listed, and the totals show the detail of each resistance and of the elemental DPS (fire, cold, lightning).",
+            fr: "Comparaison avec votre équipement : les effets gagnés, perdus et modifiés sont listés, et les totaux donnent le détail de chaque résistance et du DPS élémentaire (feu, froid, foudre).",
+          },
+          {
+            en: "Options: choose which sections are shown with \"Customize sections\". Hidden sections keep working.",
+            fr: "Options : choisissez les rubriques affichées avec « Personnaliser les rubriques ». Les rubriques masquées restent actives.",
+          },
+          {
+            en: "Passives an item allocates (Distorted Amulet, anointments) are shown, and the Distorted Amulet's can be searched in the price check.",
+            fr: "Les passifs alloués par un objet (Distorted Amulet, onctions) sont affichés, et ceux de la Distorted Amulet peuvent être cherchés dans la recherche de prix.",
+          },
+          {
+            en: "Hover an underlined damage type in a modifier to read what it means.",
+            fr: "Survolez un type de dégâts souligné dans un modificateur pour lire sa définition.",
+          },
+          {
+            en: "The title bar shows the version: click it to read the release notes again.",
+            fr: "La barre de titre affiche la version : cliquez dessus pour relire les nouveautés.",
+          },
+        ],
+      },
+      {
+        heading: { en: "Fixes", fr: "Corrections" },
+        items: [
+          {
+            en: "Shortcuts no longer stop responding until a restart.",
+            fr: "Les raccourcis ne cessent plus de répondre jusqu'au redémarrage.",
+          },
+          {
+            en: "Two settings changed at almost the same time no longer overwrite each other.",
+            fr: "Deux réglages modifiés presque en même temps ne s'écrasent plus.",
+          },
+          {
+            en: "Security: each window only has the permissions it uses, and the app only loads content from the sources it needs.",
+            fr: "Sécurité : chaque fenêtre n'a que les permissions qu'elle utilise, et l'application ne charge que du contenu des sources dont elle a besoin.",
+          },
+        ],
+      },
+      {
+        heading: { en: "Thank you", fr: "Merci" },
+        items: [
+          {
+            en: "Thank you to our contributor FreeBarbie for reviewing the code! Four points from this review are addressed in this version: shortcuts that could stop responding until a restart, settings that could overwrite each other, separate permissions for each window, and a content security policy.",
+            fr: "Merci à notre contributeur FreeBarbie pour sa relecture du code ! Quatre points de cette relecture sont traités dans cette version : des raccourcis qui pouvaient ne plus répondre jusqu'au redémarrage, des réglages qui pouvaient s'écraser entre eux, des permissions séparées pour chaque fenêtre et une politique de sécurité du contenu.",
+          },
+          {
+            en: "A big thank you to KingDJoshy for contributing some Claude credits <3",
+            fr: "Un grand merci à KingDJoshy pour avoir offert des crédits Claude <3",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.26",
+    kind: "fixes",
+    title: { en: "Price check fix", fr: "Correction de la recherche de prix" },
+    sections: [
+      {
+        items: [
+          {
+            en: "Price check: checking a new item while the previous one's prices were still loading showed an error (\"reading 'listings'\") and searched nothing. The new item's search now replaces the running one, and late replies for the previous item are ignored.",
+            fr: "Recherche de prix : vérifier un nouvel objet pendant que les prix du précédent chargeaient encore affichait une erreur (« reading 'listings' ») sans rien chercher. La recherche du nouvel objet remplace maintenant celle en cours, et les réponses en retard pour l'objet précédent sont ignorées.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.3.25",
     kind: "fixes",
     title: { en: "Safer profile imports and trade login", fr: "Import de profils et connexion au trade plus sûrs" },

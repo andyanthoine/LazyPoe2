@@ -2,47 +2,24 @@
 // Features still being tested (marked beta).
 import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { getSettings, saveSettings, type Settings } from "../settings";
+import { getSettings, saveSettings, type Changes, type Settings } from "../settings";
 import { t } from "../i18n";
 
 const settings = ref<Settings | null>(null);
 
 async function toggleChances() {
   if (!settings.value) return;
-  const next: Settings = { ...settings.value, showChances: !settings.value.showChances };
-  await saveSettings(next);
-  settings.value = next;
+  settings.value = await saveSettings({ showChances: !settings.value.showChances });
 }
 
 async function toggleScreenRead() {
   if (!settings.value) return;
-  const next: Settings = { ...settings.value, screenRead: !settings.value.screenRead };
-  await saveSettings(next);
-  settings.value = next;
+  settings.value = await saveSettings({ screenRead: !settings.value.screenRead });
 }
 
-async function setReadInterval(e: Event) {
+async function setBest(patch: Changes<Settings>) {
   if (!settings.value) return;
-  const value = Number((e.target as HTMLInputElement).value);
-  if (!Number.isFinite(value)) return;
-  const screenReadInterval = Math.min(30, Math.max(0.5, value));
-  const next: Settings = { ...settings.value, screenReadInterval };
-  await saveSettings(next);
-  settings.value = next;
-}
-
-async function setBest(patch: Partial<Settings>) {
-  if (!settings.value) return;
-  const next: Settings = { ...settings.value, ...patch };
-  await saveSettings(next);
-  settings.value = next;
-}
-
-async function toggleFollow() {
-  if (!settings.value) return;
-  const next: Settings = { ...settings.value, screenReadFollow: !settings.value.screenReadFollow };
-  await saveSettings(next);
-  settings.value = next;
+  settings.value = await saveSettings(patch);
 }
 
 let unlisten: UnlistenFn | undefined;
@@ -54,6 +31,7 @@ onUnmounted(() => unlisten?.());
 </script>
 
 <template>
+  <p class="help">Named Skill/Support rewards may have no poe.ninja economy quote. Their level, quality and sockets affect trade prices. Copy the obtained gem and use Price check for a matching trade search; no trade searches are sent automatically for OCR reward rows.</p>
   <section v-if="settings" class="experimental">
     <h2>{{ t("Experimental") }} <span class="badge">{{ t("beta") }}</span></h2>
     <label class="check">
@@ -78,25 +56,7 @@ onUnmounted(() => unlisten?.());
         }}</span>
       </span>
     </label>
-    <label class="check sub" :class="{ off: !settings.screenRead }">
-      <input type="checkbox" :checked="settings.screenReadFollow" :disabled="!settings.screenRead" @change="toggleFollow" />
-      <span>
-        <span class="name">{{ t("Read again when the page changes") }}</span>
-        <span class="help">{{
-          t(
-            "While price labels are shown, the list (stash tab, tome…) is read again by itself, without pressing the key: at once when its page changes, and every few seconds anyway. Only the list's part of the screen: about a quarter of a second of one processor core each read. Nothing runs once the labels are gone (list closed, or nothing priced left).",
-          )
-        }}</span>
-      </span>
-    </label>
-    <div v-if="settings.screenRead && settings.screenReadFollow" class="interval">
-      <label>
-        {{ t("Read every") }}
-        <input type="number" min="0.5" max="30" step="0.5" :value="settings.screenReadInterval ?? 2" @change="setReadInterval" />
-        {{ t("seconds") }}
-      </label>
-      <span class="help">{{ t("Shorter: prices follow sooner, more processor use (2 s: about an eighth of one core while the labels are shown).") }}</span>
-    </div>
+    <p class="help">Screen reading requires a manual key press each time. Automatic page tracking is unavailable. Press the screen-read shortcut again to update labels.</p>
     <label class="check sub" :class="{ off: !settings.screenRead }">
       <input type="checkbox" :checked="settings.screenReadBest" :disabled="!settings.screenRead" @change="setBest({ screenReadBest: !settings.screenReadBest })" />
       <span>

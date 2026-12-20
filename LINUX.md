@@ -66,6 +66,9 @@ clipboard read once per key press, no game memory, no network traffic.
 - Mouse-button shortcuts go through Hyprland bindings: untested.
 - The overlay can't be resized from its edges (layer-shell surfaces have no window frame).
 - The screen read (tesseract) is less tested than Windows' OCR.
+- The options window doesn't close by itself when another window takes the focus, as it does on
+  Windows: in Hyprland the focus follows the mouse by default, and file dialogs belong to
+  another process, so it would close while in use.
 - Some texts in the app still say "Windows" (Start with Windows, Windows OCR…).
 - Updates: there are no Linux builds in the releases, so the update check finds none.
 - NVIDIA: the app keeps WebKitGTK's DMA-BUF renderer off the GPU buffers itself (they end the

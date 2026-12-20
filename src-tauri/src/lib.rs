@@ -52,6 +52,24 @@ pub fn mod_check_repeating() -> bool {
 /// A copy is in progress: another one would fight over the clipboard.
 static COPYING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// One copy or screen read at a time: holds its flag, and frees it when dropped, so an early
+/// return or a panic can't leave it set (every later one would then be ignored).
+struct Busy(&'static std::sync::atomic::AtomicBool);
+
+impl Busy {
+    /// None when one is already in progress.
+    fn start(flag: &'static std::sync::atomic::AtomicBool) -> Option<Self> {
+        // Built only when accepted: a refused guard would free the running one's flag when dropped.
+        (!flag.swap(true, std::sync::atomic::Ordering::SeqCst)).then(|| Self(flag))
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// `sticky`: the overlay doesn't close when the mouse moves away (Escape or a click outside do).
 /// What a mod check is for, besides showing the item.
 #[derive(Clone, Copy, PartialEq)]
@@ -88,10 +106,10 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
             return;
         }
     }
-    if COPYING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+    let Some(busy) = Busy::start(&COPYING) else {
         debug::line("[copy] ignored: a copy is already in progress");
         return;
-    }
+    };
     let Some(game) = win::game_client_rect() else {
         debug::line("[copy] ignored: no game window");
         return;
@@ -120,7 +138,7 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
     // Clipboard polling blocks, so keep it off the shortcut thread.
     std::thread::spawn(move || {
         let copied = item_copy::copy_hovered_item(&shortcut_keys);
-        COPYING.store(false, std::sync::atomic::Ordering::SeqCst);
+        drop(busy);
         let event = match copied {
             Ok(text) => {
                 debug::line(format!("[copy] item text received:\n{text}"));
@@ -151,6 +169,7 @@ static READING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ScreenReadEvent {
+    session: u64,
     lines: Vec<ocr::Line>,
     error: Option<String>,
     window: String,
@@ -163,34 +182,14 @@ struct ScreenReadEvent {
 /// front; nothing is sent to the game. The labels sit right of it, so they aren't read.
 #[tauri::command]
 fn screen_reread(app: AppHandle, area: labels::Area) {
-    if !settings::current(&app).screen_read_follow || !win::is_game_focused() {
-        return;
-    }
-    let Some(game) = win::game_client_rect() else { return };
-    if READING.swap(true, std::sync::atomic::Ordering::SeqCst) {
-        return;
-    }
-    std::thread::spawn(move || {
-        let start = std::time::Instant::now();
-        // Inside the game window.
-        let left = area.x.max(game.left);
-        let top = area.y.max(game.top);
-        let right = (area.x + area.width).min(game.left + game.width);
-        let bottom = (area.y + area.height).min(game.top + game.height);
-        let rect = win::Rect { left, top, width: (right - left).max(1), height: (bottom - top).max(1) };
-        let scale = if game.height <= 1600 { 2 } else { 1 };
-        let read = ocr::capture(rect).and_then(|image| ocr::read_both(&image, "en", scale, (left, top)));
-        READING.store(false, std::sync::atomic::Ordering::SeqCst);
-        let window = overlay::current_label(&app);
-        let lines = read.unwrap_or_default();
-        debug::line(format!("[ocr] read again: {} lines in {} ms", lines.len(), start.elapsed().as_millis()));
-        let _ = app.emit("screen-read", ScreenReadEvent { lines, error: None, window, auto: true });
-    });
+    // Automatic screen capture is disabled: GGG requires a manual key press per read.
+    let _ = (app, area);
 }
 
 /// Screen read: one capture of the game window, read with Windows' OCR, for what can't be
 /// copied (the Well of Souls' options…). Nothing is sent to the game.
 pub fn on_screen_read(app: &AppHandle) {
+    if !settings::current(app).screen_read { return; }
     debug::line("[ocr] screen read pressed");
     if !win::is_game_focused() && !overlay::is_focused(app) {
         debug::line("[ocr] ignored: the game isn't in front");
@@ -201,12 +200,12 @@ pub fn on_screen_read(app: &AppHandle) {
 
 fn screen_read(app: &AppHandle) {
     let auto = false;
-    if READING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+    let Some(busy) = Busy::start(&READING) else {
         debug::line("[ocr] ignored: a screen read is already in progress");
         return;
-    }
+    };
+    let session = labels::begin_session();
     let Some(game) = win::game_client_rect() else {
-        READING.store(false, std::sync::atomic::Ordering::SeqCst);
         debug::line("[ocr] ignored: no game window");
         return;
     };
@@ -219,26 +218,32 @@ fn screen_read(app: &AppHandle) {
         if !hidden.is_empty() {
             std::thread::sleep(std::time::Duration::from_millis(60));
         }
+        if !settings::current(&app).screen_read || !win::is_game_focused() {
+            overlay::show_after_capture(&app, &hidden);
+            return;
+        }
         let image = ocr::capture(game);
-        overlay::show_after_capture(&hidden);
+        overlay::show_after_capture(&app, &hidden);
         // Small game text reads better enlarged: twice up to 1600 px high.
         let scale = if game.height <= 1600 { 2 } else { 1 };
         let read = image.and_then(|image| ocr::read_both(&image, "en", scale, (game.left, game.top)));
-        READING.store(false, std::sync::atomic::Ordering::SeqCst);
+        drop(busy);
         let window = overlay::current_label(&app);
         let event = match read {
             Ok(lines) => {
                 // The count only: the text read stays out of the log.
                 log::line(format!("Screen read: {} lines read in {} ms.", lines.len(), start.elapsed().as_millis()));
-                ScreenReadEvent { lines, error: None, window, auto }
+                ScreenReadEvent { session, lines, error: None, window, auto }
             }
             Err(error) => {
                 debug::line(format!("[ocr] failed: {error}"));
                 log::line(format!("Screen read: {error}"));
-                ScreenReadEvent { lines: Vec::new(), error: Some(error), window, auto }
+                ScreenReadEvent { session, lines: Vec::new(), error: Some(error), window, auto }
             }
         };
-        let _ = app.emit("screen-read", event);
+        if labels::session_current(session) && win::is_game_focused() && settings::current(&app).screen_read {
+            let _ = app.emit("screen-read", event);
+        }
     });
 }
 
@@ -349,4 +354,44 @@ pub fn run() {
             #[cfg(windows)]
             let _ = event;
         });
+}
+
+#[cfg(test)]
+mod busy_tests {
+    use super::Busy;
+    use std::sync::atomic::AtomicBool;
+
+    #[test]
+    fn a_second_one_is_refused_until_the_first_ends() {
+        static FLAG: AtomicBool = AtomicBool::new(false);
+        let first = Busy::start(&FLAG);
+        assert!(first.is_some());
+        assert!(Busy::start(&FLAG).is_none());
+        assert!(Busy::start(&FLAG).is_none()); // a refusal doesn't free the first one's flag
+        drop(first);
+        assert!(Busy::start(&FLAG).is_some());
+    }
+
+    #[test]
+    fn freed_by_an_early_return() {
+        static FLAG: AtomicBool = AtomicBool::new(false);
+        fn copy(game: Option<()>) -> Option<()> {
+            let _busy = Busy::start(&FLAG)?;
+            game
+        }
+        assert!(copy(None).is_none()); // no game window
+        assert!(copy(Some(())).is_some()); // the next one isn't ignored
+    }
+
+    #[test]
+    fn freed_when_its_thread_panics() {
+        static FLAG: AtomicBool = AtomicBool::new(false);
+        let busy = Busy::start(&FLAG).unwrap();
+        let thread = std::thread::spawn(move || {
+            let _busy = busy;
+            panic!("expected by this test");
+        });
+        assert!(thread.join().is_err());
+        assert!(Busy::start(&FLAG).is_some());
+    }
 }

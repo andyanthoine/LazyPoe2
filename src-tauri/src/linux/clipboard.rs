@@ -62,3 +62,28 @@ fn watch(ready: &mpsc::Sender<Result<(), String>>) -> Result<(), String> {
         }
     }
 }
+
+/// The clipboard lent to a chat command: the user's own text comes back afterwards.
+pub struct ClipboardLoan {
+    clipboard: arboard::Clipboard,
+    previous: Option<String>,
+}
+
+impl ClipboardLoan {
+    /// Puts `command` in the clipboard, keeping the text it held.
+    pub fn put(command: &str) -> Result<Self, String> {
+        let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+        let previous = clipboard.get_text().ok();
+        clipboard.set_text(command.to_string()).map_err(|e| e.to_string())?;
+        Ok(Self { clipboard, previous })
+    }
+
+    /// Gives the user's text back, unless something else was copied meanwhile.
+    pub fn restore(mut self, command: &str) {
+        if let Some(previous) = self.previous.take()
+            && self.clipboard.get_text().is_ok_and(|current| current == command)
+        {
+            let _ = self.clipboard.set_text(previous);
+        }
+    }
+}

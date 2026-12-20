@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, WebviewWindow};
 
+pub use clipboard::ClipboardLoan;
 pub use hypr::{lua, lua_str};
 
 /// Virtual-key codes the shared code asks about (the settings keep Windows' codes).
@@ -169,6 +170,18 @@ pub fn window_handle(window: &WebviewWindow) -> Option<isize> {
         lua_str(&title)
     );
     lua(&code).ok().and_then(|a| parse_handle(&a))
+}
+
+/// The handle `hide_for_capture` gives for this window, on screen or hidden.
+pub fn capture_handle(window: &WebviewWindow) -> Option<isize> {
+    if layer::is_layer(window) { Some(layer::handle(window.label())) } else { window_handle(window) }
+}
+
+/// Whether the window in front leaves the options open (Windows: one of this app's). Always,
+/// here: in Hyprland the focus follows the mouse by default, and a file dialog belongs to another
+/// process (the desktop portal), so the options would close while in use.
+pub fn foreground_is_ours() -> bool {
+    true
 }
 
 /// Our windows' sizes are in Hyprland's logical pixels, the same as the page's CSS pixels.
@@ -336,12 +349,17 @@ pub fn hide_for_capture(window: &WebviewWindow) -> Option<isize> {
     }
     if layer::is_layer(window) {
         layer::hide(window);
-        CAPTURE_LAYERS.lock().unwrap_or_else(|e| e.into_inner()).push(window.clone());
+        let mut saved = CAPTURE_LAYERS.lock().unwrap_or_else(|e| e.into_inner());
+        saved.retain(|w| w.label() != window.label());
+        saved.push(window.clone());
         return Some(layer::handle(window.label()));
     }
     let handle = window_handle(window)?;
     let r = window_rect(handle);
-    CAPTURE_HIDDEN.lock().unwrap_or_else(|e| e.into_inner()).push((handle, r));
+    let mut saved = CAPTURE_HIDDEN.lock().unwrap_or_else(|e| e.into_inner());
+    saved.retain(|(h, _)| *h != handle); // Left by a capture whose windows weren't shown again.
+    saved.push((handle, r));
+    drop(saved);
     place_handle(handle, -100_000, -100_000, r.right - r.left, r.bottom - r.top);
     Some(handle)
 }
@@ -549,7 +567,7 @@ pub fn start(app: AppHandle) {
             "configreloaded" => {
                 crate::log::line("[hyprland] config reloaded: rules and shortcuts set again");
                 install();
-                crate::hotkeys::forget_registered(&app);
+                crate::hotkeys::forget_registered();
             }
             "activewindowv2" => on_focus_change(&app, data),
             _ => {}

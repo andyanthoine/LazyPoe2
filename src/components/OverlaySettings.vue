@@ -2,43 +2,47 @@
 // How the overlay looks: text size, background opacity and which parts of the item view it shows.
 import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { DEFAULT_TEXT_COLORS, getSettings, ITEM_SECTIONS, saveSettings, type ItemSection, type Settings } from "../settings";
+import { applyChanges, DEFAULT_TEXT_COLORS, getSettings, ITEM_SECTIONS, saveSettings, type Changes, type ItemSection, type Settings } from "../settings";
 import { t } from "../i18n";
 
 const settings = ref<Settings | null>(null);
+const saveError = ref("");
+let revision = 0;
 
 let saveTimer: number | undefined;
+/** What changed since the last save: only that is sent. */
+let pending: Changes<Settings> = {};
 /** Shown at once; saved (and sent to the overlay) a moment after the last change, while dragging too. */
-function update(change: Partial<Settings["overlay"]>, delay = 0) {
+function save(changes: Changes<Settings>, delay = 0) {
   if (!settings.value) return;
-  const next: Settings = { ...settings.value, overlay: { ...settings.value.overlay, ...change } };
-  settings.value = next;
+  revision++;
+  settings.value = applyChanges(settings.value, changes);
+  pending = applyChanges(pending, changes as Changes<Changes<Settings>>);
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     saveTimer = undefined;
-    saveSettings(next);
+    const sent = pending;
+    pending = {};
+    const mine = revision;
+    saveSettings(sent).then((confirmed) => {
+      if (mine === revision) { settings.value = confirmed; saveError.value = ""; }
+    }).catch(async () => {
+      saveError.value = "Settings could not be saved. Please try again.";
+      try {
+        const confirmed = await getSettings();
+        if (mine === revision) settings.value = confirmed;
+      } catch { saveError.value = "Settings could not be saved or reloaded. Reopen Options to check the saved values."; }
+    });
   }, delay);
 }
+const update = (change: Partial<Settings["overlay"]>, delay = 0) => save({ overlay: change }, delay);
 
 /** Text colours: shown at once while picking, saved a moment after. */
 function setColor(key: keyof Settings["textColors"], e: Event) {
-  if (!settings.value) return;
-  const next: Settings = {
-    ...settings.value,
-    textColors: { ...settings.value.textColors, [key]: (e.target as HTMLInputElement).value },
-  };
-  settings.value = next;
-  window.clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => {
-    saveTimer = undefined;
-    saveSettings(next);
-  }, 60);
+  save({ textColors: { [key]: (e.target as HTMLInputElement).value } }, 60);
 }
 function resetColors() {
-  if (!settings.value) return;
-  const next: Settings = { ...settings.value, textColors: { ...DEFAULT_TEXT_COLORS } };
-  settings.value = next;
-  saveSettings(next);
+  save({ textColors: { ...DEFAULT_TEXT_COLORS } });
 }
 const COLOR_ROWS: { key: keyof Settings["textColors"]; name: string }[] = [
   { key: "currentMods", name: "Item's modifiers" },
@@ -70,6 +74,7 @@ onUnmounted(() => unlisten?.());
 <template>
   <section v-if="settings" class="overlay-settings">
     <h2>{{ t("Overlay") }}</h2>
+    <p v-if="saveError" role="alert">{{ saveError }}</p>
     <label class="slider">
       <span class="name">{{ t("Text size") }}</span>
       <input

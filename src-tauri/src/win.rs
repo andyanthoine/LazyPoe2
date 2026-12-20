@@ -113,6 +113,11 @@ pub fn window_handle(window: &WebviewWindow) -> Option<isize> {
     window.hwnd().ok().map(|h| h.0 as isize)
 }
 
+/// The handle `hide_for_capture` gives for this window, on screen or hidden.
+pub fn capture_handle(window: &WebviewWindow) -> Option<isize> {
+    window_handle(window)
+}
+
 /// Physical pixels per logical pixel for this window.
 pub fn geometry_scale(window: &WebviewWindow) -> f64 {
     window.scale_factor().unwrap_or(1.0)
@@ -239,6 +244,39 @@ pub fn clipboard_sequence() -> u32 {
     unsafe { GetClipboardSequenceNumber() }
 }
 
+/// The clipboard lent to a chat command: the user's own text comes back afterwards.
+pub struct ClipboardLoan {
+    previous: Option<String>,
+    sequence: u32,
+}
+
+impl ClipboardLoan {
+    /// Puts `command` in the clipboard, keeping the text it held.
+    pub fn put(command: &str) -> Result<Self, String> {
+        let _guard = clipboard_win::Clipboard::new_attempts(10).map_err(|_| "Clipboard is busy".to_string())?;
+        let mut bytes = Vec::new();
+        let previous = clipboard_win::raw::get_string(&mut bytes).ok().and_then(|_| String::from_utf8(bytes).ok());
+        clipboard_win::raw::set_string(command).map_err(|_| "Could not write the chat command to the clipboard".to_string())?;
+        // The lock keeps the command and its sequence together.
+        Ok(Self { previous, sequence: clipboard_sequence() })
+    }
+
+    /// Gives the user's text back, unless something else was copied meanwhile.
+    pub fn restore(self, command: &str) {
+        let Some(previous) = self.previous else { return };
+        // Keep the clipboard locked across comparison and replacement: no concurrent copy can
+        // slip between them. Failure to acquire it leaves the user's clipboard untouched.
+        let Ok(_guard) = clipboard_win::Clipboard::new_attempts(10) else { return };
+        if clipboard_sequence() != self.sequence {
+            return;
+        }
+        let mut current = Vec::new();
+        if clipboard_win::raw::get_string(&mut current).is_ok() && current == command.as_bytes() {
+            let _ = clipboard_win::raw::set_string(&previous);
+        }
+    }
+}
+
 fn key(vk: u16, up: bool) -> INPUT {
     INPUT {
         r#type: INPUT_KEYBOARD,
@@ -308,4 +346,15 @@ pub fn local_time() -> String {
     // SAFETY: plain Win32 call, no arguments.
     let t = unsafe { GetLocalTime() };
     format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
+}
+
+// Owned dialogs and child windows count as interaction inside this application.
+pub fn foreground_is_ours() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GetWindowThreadProcessId, GA_ROOTOWNER};
+    let mut pid = 0;
+    unsafe {
+        let root = GetAncestor(GetForegroundWindow(), GA_ROOTOWNER);
+        GetWindowThreadProcessId(root, Some(&mut pid));
+    }
+    pid == std::process::id()
 }
