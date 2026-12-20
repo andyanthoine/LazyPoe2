@@ -138,6 +138,7 @@ Get the installer from the [**latest release**](../../releases/latest) (`LazyPoe
 - 🐞 **Found a bug?** [Report it here](../../issues/new), with the diagnostic info if you can.
 - 💡 **Have an idea?** [Suggest it](../../issues/new).
 - 💬 **Questions, or just want to share a craft?** Head to [Discussions](../../discussions).
+- **Reddit community:** join [r/LazyPoe2](https://www.reddit.com/r/LazyPoe2/) to discuss LazyPoe2 and share your crafts.
 
 ## Support the project 💛
 
