@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use tauri::{AppHandle, Manager};
-use windows::Win32::System::SystemInformation::GetLocalTime;
 
 /// Past this size, the log is renamed to lazypoe2.old.log and a new one starts.
 const MAX_SIZE: u64 = 512 * 1024;
@@ -48,9 +47,7 @@ pub fn path() -> Option<&'static PathBuf> {
 }
 
 fn timestamp() -> String {
-    // SAFETY: plain Win32 call, no arguments.
-    let t = unsafe { GetLocalTime() };
-    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
+    crate::win::local_time()
 }
 
 /// Appends a line to the log (and to the console in development), rotating under lock past MAX_SIZE.

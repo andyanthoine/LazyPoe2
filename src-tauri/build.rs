@@ -26,6 +26,7 @@ const COMMANDS: &[&str] = &[
     "back_to_overlay",
     "screen_reread",
     "overlay_keyboard",
+    "overlay_drag",
     "export_settings",
     "import_pick",
     "import_apply",

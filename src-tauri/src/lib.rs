@@ -16,10 +16,16 @@ mod supporter;
 mod trade;
 mod trade_session;
 mod tray;
+#[cfg(windows)]
+mod win;
+/// Linux (Hyprland): the same helpers as win.rs.
+#[cfg(target_os = "linux")]
+#[path = "linux/mod.rs"]
 mod win;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
+#[cfg(windows)]
 use tauri_plugin_global_shortcut::ShortcutState;
 
 /// Event sent to the frontend after each mod check.
@@ -243,20 +249,23 @@ fn screen_read(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // Must be the first plugin: a second launch just shows the running copy's window.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main_window(app)))
         .plugin(tauri_plugin_autostart::Builder::new().build())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(
-            tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, shortcut, event| {
-                    if event.state() == ShortcutState::Pressed {
-                        hotkeys::on_shortcut(app, shortcut);
-                    }
-                })
-                .build(),
-        )
+        .plugin(tauri_plugin_dialog::init());
+    // Linux: the shortcuts are Hyprland bindings (see linux/mod.rs), not this plugin.
+    #[cfg(windows)]
+    let builder = builder.plugin(
+        tauri_plugin_global_shortcut::Builder::new()
+            .with_handler(|app, shortcut, event| {
+                if event.state() == ShortcutState::Pressed {
+                    hotkeys::on_shortcut(app, shortcut);
+                }
+            })
+            .build(),
+    );
+    builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
@@ -290,6 +299,7 @@ pub fn run() {
             tray::back_to_overlay,
             screen_reread,
             overlay::overlay_keyboard,
+            overlay::overlay_drag,
             backup::export_settings,
             backup::import_pick,
             backup::import_apply,
@@ -314,18 +324,36 @@ pub fn run() {
             log::init(&handle);
             log::line(format!("LazyPoe2 {} started.", handle.package_info().version));
             crash::install(&handle);
+            // Linux: a missing tray (no StatusNotifier host) doesn't stop the app.
+            #[cfg(target_os = "linux")]
+            if let Err(e) = tray::create(app) {
+                log::line(format!("[tray] no tray icon: {e}"));
+            }
+            #[cfg(windows)]
             tray::create(app)?;
             // Loaded here unless a window already asked for them (see SettingsState).
             settings::current(&handle);
+            #[cfg(windows)]
             hotkeys::start_mouse_hook(handle.clone());
+            #[cfg(target_os = "linux")]
+            win::start(handle.clone());
             hot_corner::start(handle.clone());
             let watch = handle.clone();
             std::thread::spawn(move || hotkeys::watch_show_window_key(watch));
             std::thread::spawn(move || hotkeys::sync_keyboard_shortcuts(handle));
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, event| {
+            // Linux: our Hyprland bindings go away with the app.
+            #[cfg(target_os = "linux")]
+            if let tauri::RunEvent::Exit = event {
+                win::on_exit();
+            }
+            #[cfg(windows)]
+            let _ = event;
+        });
 }
 
 #[cfg(test)]

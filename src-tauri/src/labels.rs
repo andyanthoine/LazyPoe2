@@ -7,12 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static SESSION: AtomicU64 = AtomicU64::new(0);
 pub fn begin_session() -> u64 { SESSION.fetch_add(1, Ordering::SeqCst) + 1 }
 pub fn session_current(session: u64) -> bool { SESSION.load(Ordering::SeqCst) == session }
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SetWindowLongPtrW, SetWindowPos, ShowWindow, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
-};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{ocr, win};
 
@@ -55,10 +50,6 @@ struct LabelsEvent {
     names: Vec<String>,
 }
 
-fn hwnd(window: &WebviewWindow) -> Option<HWND> {
-    window.hwnd().ok().map(|h| HWND(h.0 as _))
-}
-
 /// Shows the labels over the game window, the mouse going through them.
 #[tauri::command]
 pub fn show_labels(app: AppHandle, labels: Vec<Label>, watch: Area, names: Vec<String>, session: u64) -> Result<(), String> {
@@ -66,24 +57,24 @@ pub fn show_labels(app: AppHandle, labels: Vec<Label>, watch: Area, names: Vec<S
     let reference = signature(&ocr::capture(win::Rect { left: watch.x, top: watch.y, width: watch.width, height: watch.height })?);
     let window = app.get_webview_window(LABELS).ok_or("labels window missing")?;
     let game = win::game_client_rect().ok_or("no game window")?;
-    window.set_size(PhysicalSize::new(game.width, game.height)).map_err(|e| e.to_string())?;
-    window.set_position(PhysicalPosition::new(game.left, game.top)).map_err(|e| e.to_string())?;
     let relative = labels.into_iter().map(|l| Label { x: l.x - game.left, y: l.y - game.top, ..l }).collect();
     let _ = app.emit_to(LABELS, "labels", LabelsEvent { labels: relative, watch: Some(watch), names });
-    let hwnd = hwnd(&window).ok_or("no labels window handle")?;
-    // SAFETY: a live window handle of this app. Click-through (transparent to the mouse) and
-    // never activated: the game keeps the focus and every click.
-    unsafe {
-        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let wanted = (WS_EX_NOACTIVATE.0 | WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0) as isize;
-        if style & wanted != wanted {
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | wanted);
-        }
-        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    }
+    // Over the game's area, click-through (transparent to the mouse) and never activated: the
+    // game keeps the focus and every click.
+    win::show_click_through(&window, game)?;
     let watcher = app.clone();
     std::thread::spawn(move || {
+        // Linux: a screen capture has our labels in it. Once they're drawn, the area with them is
+        // what it's compared to.
+        #[cfg(target_os = "linux")]
+        let reference = {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            if !session_current(session) { return; }
+            let drawn = ocr::capture(win::Rect { left: watch.x, top: watch.y, width: watch.width, height: watch.height })
+                .map(|image| signature(&image)).unwrap_or_default();
+            if !same_under_labels(&reference, &drawn) { hide_labels(watcher); return; }
+            drawn
+        };
         let mut changed = 0;
         while session_current(session) {
             std::thread::sleep(std::time::Duration::from_millis(250));
@@ -103,10 +94,7 @@ pub fn hide_labels(app: AppHandle) {
     begin_session();
     let _ = app.emit("ocr-cancelled", ());
     if let Some(window) = app.get_webview_window(LABELS) {
-        if let Some(hwnd) = hwnd(&window) {
-            // SAFETY: a live window handle of this app.
-            let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
-        }
+        win::hide_window(&window);
         let _ = app.emit_to(LABELS, "labels", LabelsEvent { labels: Vec::new(), watch: None, names: Vec::new() });
         crate::debug::line("[labels] hidden");
     }
@@ -150,9 +138,26 @@ fn signature_difference(a: &[u8], b: &[u8]) -> f64 {
     if a.is_empty() || a.len() != b.len() { return f64::INFINITY; }
     a.iter().zip(b).map(|(a,b)| (*a as f64 - *b as f64).abs()).sum::<f64>() / a.len() as f64
 }
+/// Linux: whether the area is the same one with our labels now drawn on it. They cover some of its
+/// cells; a page closed meanwhile changes nearly all of them.
+#[cfg(target_os = "linux")]
+fn same_under_labels(before: &[u8], after: &[u8]) -> bool {
+    let same = before.iter().zip(after).filter(|(a, b)| a.abs_diff(**b) < 8).count();
+    !before.is_empty() && before.len() == after.len() && same * 3 >= before.len()
+}
 #[cfg(test)]
 mod lifecycle_tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn labels_drawn_on_the_area_are_not_a_change_of_page() {
+        let before = vec![20u8; 576];
+        let mut labelled = before.clone();
+        labelled[..280].fill(90);
+        assert!(same_under_labels(&before, &labelled));
+        assert!(!same_under_labels(&before, &[90; 576]));
+        assert!(!same_under_labels(&before, &[]));
+    }
     #[test]
     fn visual_change_and_invalid_samples_are_conservative() {
         assert_eq!(signature_difference(&[10,20], &[10,20]), 0.0);
