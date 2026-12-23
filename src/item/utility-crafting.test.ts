@@ -104,3 +104,12 @@ describe("the usual socket limit", () => {
     expect(orb(0, "Quiver").eligible).toBe(false);
   });
 });
+it("matches runes written for foci, traps and swords to those item classes",()=>{
+  for(const [cls,rune] of [["Focus","Ancient Rune of Witchcraft"],["TrapTool","Ancient Rune of Mechanism"],["One Hand Sword","Ancient Rune of Blades"],["Two Hand Sword","Ancient Rune of Blades"]]){
+    const preview=utilityPreview(item,cls,rune);
+    expect(preview.eligible).toBeNull();
+    expect(preview.effect).not.toBe("");
+    expect(preview.limit).not.toBe("No target-specific effect has been verified for this item class.");
+  }
+  expect(utilityPreview(item,"Wand","Ancient Rune of Blades").eligible).toBe(false);
+});

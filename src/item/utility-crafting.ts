@@ -15,12 +15,12 @@ const armour = ["Body Armour", "Helmet", "Gloves", "Boots", "TowerShield", "Targ
 const martial = ["One Hand Sword", "Two Hand Sword", "One Hand Axe", "Two Hand Axe", "One Hand Mace", "Two Hand Mace", "Claw", "Dagger", "Spear", "Flail", "Warstaff", "Talisman", "Bow", "Crossbow", "TrapTool"];
 const texts = (item: ParsedItem) => item.mods.flatMap(m=>m.lines);
 type Augment = (typeof data.augments)[number];
-const AUGMENT_CLASSES: Record<string,string>={"Helmets":"Helmet","Body Armours":"Body Armour","Sceptres":"Sceptre","Wands":"Wand","Staves":"Staff","Quarterstaves":"Warstaff","Quarterstaff":"Warstaff","Bows":"Bow","Crossbows":"Crossbow","Spears":"Spear","Talismans":"Talisman","Daggers":"Dagger","Bucklers":"Buckler","One Hand Maces":"One Hand Mace","Two Hand Maces":"Two Hand Mace","One Hand Swords":"One Hand Sword","Two Hand Swords":"Two Hand Sword","One Hand Axes":"One Hand Axe","Two Hand Axes":"Two Hand Axe"};
+const AUGMENT_CLASSES: Record<string,string>={"Helmets":"Helmet","Body Armours":"Body Armour","Sceptres":"Sceptre","Wands":"Wand","Staves":"Staff","Quarterstaves":"Warstaff","Quarterstaff":"Warstaff","Bows":"Bow","Crossbows":"Crossbow","Spears":"Spear","Talismans":"Talisman","Daggers":"Dagger","Bucklers":"Buckler","One Hand Maces":"One Hand Mace","Two Hand Maces":"Two Hand Mace","One Hand Swords":"One Hand Sword","Two Hand Swords":"Two Hand Sword","One Hand Axes":"One Hand Axe","Two Hand Axes":"Two Hand Axe","Foci":"Focus","Traps":"TrapTool"};
 /** The effects an augment has on this item class, Bonded ones left out. */
 export function augmentEffects(augment: Augment, itemClass: string | undefined): string[] {
   const matches = (label: string): boolean => label.split(/, | or /).some(part=>{
     const key=AUGMENT_CLASSES[part]??part;
-    return key==="All Equipment" || key===itemClass || key==="Armour" && armour.includes(itemClass??"") || key==="Shields" && ["TowerShield","Targe","CrestShield","Buckler"].includes(itemClass??"") || key==="Martial Weapon" && martial.includes(itemClass??"") || key==="Caster Weapon" && ["Wand","Staff","Sceptre"].includes(itemClass??"") || key==="Weapon" && [...martial,"Wand","Staff","Sceptre"].includes(itemClass??"");
+    return key==="All Equipment" || key===itemClass || key==="Armour" && armour.includes(itemClass??"") || key==="Shields" && ["TowerShield","Targe","CrestShield","Buckler"].includes(itemClass??"") || key==="Martial Weapon" && martial.includes(itemClass??"") || key==="Caster Weapon" && ["Wand","Staff","Sceptre"].includes(itemClass??"") || key==="Sword" && ["One Hand Sword","Two Hand Sword"].includes(itemClass??"") || key==="Weapon" && [...martial,"Wand","Staff","Sceptre"].includes(itemClass??"");
   });
   return augment.effects.filter(e=>!e.bonded && matches(e.text.split(": ")[0])).map(e=>e.text);
 }
