@@ -59,4 +59,27 @@ describe("Spanish and French copies", () => {
     expect(preview.replacesQuality).toBeUndefined();
     expect(utilityPreview({ ...ring, qualityType: "Life Modifiers" }, "Ring", "Flesh Catalyst").eligible).toBe(false);
   });
+  it("reads multi-line Spanish requirements for requiredLevel", () => {
+    expect(es("Requisitos:\nNivel: 78\nDes: 100").requiredLevel).toBe(78);
+    expect(es("Requisitos: Nivel 64").requiredLevel).toBe(64);
+  });
+  it("reads French and Spanish loose allocations and anoints before modifier headers", () => {
+    const frAnoint = fr('Attribue Secours auxiliaire (enchant)\n{ Préfixe : « Test » (Palier : 1) — Vie }\n+100(90-110) de Vie maximale');
+    expect(frAnoint.enchants).toEqual(["Attribue Secours auxiliaire"]);
+    expect(frAnoint.allocations).toBeUndefined();
+    expect(tradeRows(frAnoint, data).rows.find((r) => r.group === "enchant")?.target.id).toBe("enchant.stat_2954116742|30392");
+
+    const frAlloc = fr('Attribue Secours auxiliaire\n{ Modificateur Implicite }\n+10 à la Force');
+    expect(frAlloc.allocations).toEqual(["Attribue Secours auxiliaire"]);
+    expect(frAlloc.enchants).toEqual([]);
+
+    const esAnoint = es('Asigna Socorro (enchant)\n{ Mod. de prefijo "Test" (Grado: 1) — Vida }\n+100(90-110) a la vida máxima');
+    expect(esAnoint.enchants).toEqual(["Asigna Socorro"]);
+    expect(esAnoint.allocations).toBeUndefined();
+    expect(tradeRows(esAnoint, data).rows.find((r) => r.group === "enchant")?.target.id).toBe("enchant.stat_2954116742|30392");
+
+    const esAlloc = es('Asigna Socorro\n{ Mod. implícito }\n+10 a la fuerza');
+    expect(esAlloc.allocations).toEqual(["Asigna Socorro"]);
+    expect(esAlloc.enchants).toEqual([]);
+  });
 });

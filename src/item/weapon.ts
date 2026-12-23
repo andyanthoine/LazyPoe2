@@ -23,7 +23,7 @@ const RANGE = new RegExp(String.raw`(\d+)-(\d+)`, "g");
 const LINES = {
   physical: /^(?:Physical Damage|Daño físico|D[ée]g[âa]ts physiques) ?: (.+)$/i,
   elemental:
-    /^(?:Daño elemental|Elemental Damage|Fire Damage|Daño de fuego|Cold Damage|Daño de frío|Lightning Damage|Daño de rayo|D[ée]g[âa]ts (?:[ée]l[ée]mentaires|de feu|de froid|de foudre)) ?: (.+)$/i,
+    /^(?:Daño elemental|Elemental Damage|Fire Damage|Daño de fuego|Cold Damage|Daño de (?:hielo|frío)|Lightning Damage|Daño de rayo|D[ée]g[âa]ts (?:[ée]l[ée]mentaires|de feu|de froid|de foudre)) ?: (.+)$/i,
   chaos: /^(?:Chaos Damage|Daño de caos|D[ée]g[âa]ts de chaos) ?: (.+)$/i,
   attacksPerSecond: new RegExp(String.raw`^(?:Attacks per Second|Ataques por segundo|Attaques par seconde) ?: (${NUMBER})`, "i"),
 };
@@ -32,7 +32,7 @@ export const PHYSICAL_LINE = LINES.physical;
 
 const ELEMENT_LINES: Record<Element, RegExp> = {
   fire: /^(?:Fire Damage|Daño de fuego|D[ée]g[âa]ts de feu) ?:/i,
-  cold: /^(?:Cold Damage|Daño de frío|D[ée]g[âa]ts de froid) ?:/i,
+  cold: /^(?:Cold Damage|Daño de (?:hielo|frío)|D[ée]g[âa]ts de froid) ?:/i,
   lightning: /^(?:Lightning Damage|Daño de rayo|D[ée]g[âa]ts de foudre) ?:/i,
 };
 
