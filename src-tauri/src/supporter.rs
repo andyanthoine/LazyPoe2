@@ -19,7 +19,7 @@ fn normalize(name: &str) -> String {
 }
 
 /// 16 characters (80 bits of the HMAC), without dashes.
-fn make_code(name: &str) -> Option<String> {
+pub(crate) fn make_code(name: &str) -> Option<String> {
     let key = base64::engine::general_purpose::STANDARD.decode(KEY).ok()?;
     let mut mac = Hmac::<Sha256>::new_from_slice(&key).ok()?;
     mac.update(format!("LazyPoe2-supporter-v1:{}", normalize(name)).as_bytes());
@@ -48,7 +48,7 @@ fn clean(code: &str) -> String {
         .collect()
 }
 
-fn is_valid(name: &str, code: &str) -> bool {
+pub(crate) fn is_valid(name: &str, code: &str) -> bool {
     if name.trim().is_empty() || code.trim().is_empty() {
         return false;
     }
