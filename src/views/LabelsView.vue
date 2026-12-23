@@ -14,20 +14,15 @@ interface Label {
   text: string;
   /** A reward without a price: greyed. */
   muted?: boolean;
-  /** The note while the list is read again by itself: "OCR ON", green dot. */
-  live?: boolean;
   /** The most expensive line: in the chosen colour. */
   best?: boolean;
 }
 const labels = ref<Label[]>([]);
-/** Hidden while the game isn't in front (the window stays on top of everything). */
-const away = ref(false);
 let enabled = false;
 const bestColor = ref("#2fd6a6");
 let unlisten: UnlistenFn | undefined;
 let unlistenSettings: UnlistenFn | undefined;
 const dpr = () => window.devicePixelRatio || 1;
-const reading = ref(false);
 function close() {
   labels.value = [];
   invoke("hide_labels").catch(() => {});
@@ -44,8 +39,7 @@ onMounted(async () => {
   unlistenSettings = await listen<Settings>("settings-changed", ({ payload }) => applySettings(payload));
   unlisten = await listen<{ labels: Label[]; names: string[] }>("labels", ({ payload }) => {
     if (!enabled) return;
-    labels.value = payload.labels.map(label => ({ ...label, live: false }));
-    away.value = false;
+    labels.value = payload.labels;
   });
 });
 onUnmounted(() => {
@@ -55,14 +49,14 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="layer" :class="{ away }">
+  <div class="layer">
     <span
       v-for="(l, i) in labels"
       :key="i"
       class="tag"
       :class="{ muted: l.muted, best: l.best }"
       :style="{ '--best': bestColor, left: `${l.x / dpr() + 10}px`, top: `${(l.y + l.height / 2) / dpr()}px` }"
-      ><template v-if="l.live"><span class="dot" :class="{ reading }" aria-hidden="true"></span><b class="on">OCR ON</b> · </template>{{ l.text }}</span
+      >{{ l.text }}</span
     >
   </div>
 </template>
@@ -73,7 +67,6 @@ html.labels, html.labels body { background: transparent !important; overflow: hi
 
 <style scoped>
 .layer { position: fixed; inset: 0; pointer-events: none; }
-.layer.away { visibility: hidden; }
 .tag {
   position: absolute;
   transform: translateY(-50%);
@@ -87,14 +80,6 @@ html.labels, html.labels body { background: transparent !important; overflow: hi
   white-space: nowrap;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
 }
-.dot {
-  display: inline-block; width: 0.55rem; height: 0.55rem; margin-right: 0.3rem; border-radius: 50%;
-  background: #3ddc84; box-shadow: 0 0 4px #3ddc84; vertical-align: 0.05rem;
-  animation: pulse 2s ease-in-out infinite;
-}
-.dot.reading { animation-duration: 0.4s; }
-@keyframes pulse { 50% { opacity: 0.35; } }
-.on { color: #3ddc84; font-weight: 700; }
 .tag.best { color: var(--best); border-color: var(--best); box-shadow: 0 0 8px var(--best); }
 .tag.muted { color: #9a9283; border-color: #4a4338; font-weight: 400; font-size: 0.85rem; }
 </style>

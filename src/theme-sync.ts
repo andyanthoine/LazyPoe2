@@ -11,6 +11,7 @@ type Release = () => void;
 export async function followSettingsTheme(isDisposed: () => boolean): Promise<Release> {
   let revision = 0;
   const release = await listen<Settings>("settings-changed", ({ payload }) => {
+    if (isDisposed()) return;
     revision++;
     applyTheme(payload.theme);
   });
@@ -20,6 +21,7 @@ export async function followSettingsTheme(isDisposed: () => boolean): Promise<Re
     const settings = await getSettings();
     if (!isDisposed() && initialRevision === revision) applyTheme(settings.theme);
   } catch { /* Keep the current theme if settings cannot be read. */ }
+  if (isDisposed()) { release(); return () => {}; }
   return release;
 }
 
