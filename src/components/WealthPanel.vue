@@ -50,7 +50,11 @@ try {
 }
 function remember(change: Partial<typeof view.value>) {
   view.value = { ...view.value, ...change };
-  localStorage.setItem(VIEW_KEY, JSON.stringify(view.value));
+  try {
+    localStorage.setItem(VIEW_KEY, JSON.stringify(view.value));
+  } catch {
+    // View preferences are optional when storage is full.
+  }
 }
 
 const league = computed(() => wealthLeague(props.settings?.prices.league, prices.leagues, prices.snapshot?.league));
@@ -95,10 +99,12 @@ const icon = (name: string) => {
 const missing = (of: { unreadable: number; unpriced: number }) =>
   [of.unreadable && t("{n} unreadable", { n: of.unreadable }), of.unpriced && t("{n} without a price", { n: of.unpriced })].filter(Boolean).join(", ");
 
+let archiveRevision = 0;
 function persist(next: Archive) {
   if (damaged.value) throw new Error("The saved Wealth data is damaged. Export it, then delete it to start again.");
   saveArchive(localStorage, next);
   archive.value = next;
+  archiveRevision++;
 }
 function run(action: () => void) {
   error.value = "";
@@ -138,6 +144,7 @@ const confirmed = () =>
   run(() => {
     if (asking.value === "all") {
       archive.value = deleteAll(localStorage);
+      archiveRevision++;
       damaged.value = false;
     } else persist(removeTab(archive.value, asking.value));
     asking.value = "";
@@ -150,6 +157,7 @@ const played = ref<{ text: string; failed?: boolean } | null>(null);
 async function sendNow() {
   if (sending.value || busy.value) return;
   sending.value = true;
+  asking.value = "";
   emit("playedSending");
   played.value = null;
   try {
@@ -164,19 +172,29 @@ async function sendNow() {
   }
 }
 
+function decodeCapture(data: string | number[]): Uint8Array {
+  if (typeof data !== "string") return new Uint8Array(data);
+  const bin = atob(data);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
 async function refreshNow() {
   if (busy.value || sending.value) return;
   busy.value = true;
+  asking.value = "";
   error.value = "";
   played.value = null;
   const at = league.value;
+  const revision = archiveRevision;
   try {
     // Only reached from the button: one click, one screen read.
     const next = await refresh(archive.value, at, selected.value, {
       capture: async () => {
-        const image = await invoke<{ width: number; height: number; data: number[]; game: { width: number; height: number } }>("wealth_capture");
+        const image = await invoke<{ width: number; height: number; data: string | number[]; game: { width: number; height: number } }>("wealth_capture");
         remember({ size: image.game });
-        return { ...image, data: new Uint8Array(image.data) };
+        return { ...image, data: decodeCapture(image.data) };
       },
       read: readCurrency,
       prices: async () => {
@@ -186,6 +204,7 @@ async function refreshNow() {
       played: clientLog,
       now: () => Date.now(),
     });
+    if (revision !== archiveRevision) return;
     persist(next);
     select(latest(next.points)!.tabId!);
   } catch (e) {
@@ -299,7 +318,7 @@ const defaultColor = computed(() => props.settings?.textColors?.priceBars ?? "#4
     <div v-if="asking" class="confirm" role="alertdialog" :aria-label="t('Confirm')">
       <span v-if="asking === 'all'">{{ t("Delete all Wealth data, in every league?") }}</span>
       <span v-else>{{ t("Remove “{name}” and its history?", { name: tabName(asking) }) }}</span>
-      <button class="danger" @click="confirmed">{{ asking === "all" ? t("Delete") : t("Remove") }}</button>
+      <button class="danger" :disabled="busy || sending" @click="confirmed">{{ asking === "all" ? t("Delete") : t("Remove") }}</button>
       <button ref="keepButton" @click="asking = ''">{{ t("Cancel") }}</button>
     </div>
     <p v-if="error" role="alert" class="error">{{ t(error) }}</p>
@@ -364,7 +383,7 @@ const defaultColor = computed(() => props.settings?.textColors?.priceBars ?? "#4
 
     <footer v-if="archive.tabs.length || archive.points.length || damaged">
       <button class="small" @click="exportArchive">{{ t("Export") }}</button>
-      <button class="small" :disabled="busy" @click="ask('all')">{{ t("Delete all…") }}</button>
+      <button class="small" :disabled="busy || sending" @click="ask('all')">{{ t("Delete all…") }}</button>
     </footer>
   </section>
 </template>
