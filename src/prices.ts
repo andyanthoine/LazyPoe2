@@ -144,9 +144,23 @@ function loadRetry(league: string): Retry | null {
     return null;
   }
 }
+function writeStorage(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage quota full or unavailable: keep prices in memory.
+  }
+}
+function clearStorage(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage unavailable.
+  }
+}
 const retryDelay = (fails: number) => RETRY_DELAYS[Math.min(fails, RETRY_DELAYS.length) - 1] ?? RETRY_DELAYS[0]!;
 const saveRetry = (league: string, fails: number) =>
-  localStorage.setItem(RETRY_KEY, JSON.stringify({ league, fails, at: Date.now() + retryDelay(fails) } satisfies Retry));
+  writeStorage(RETRY_KEY, JSON.stringify({ league, fails, at: Date.now() + retryDelay(fails) } satisfies Retry));
 
 let asked: Settings["prices"] | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -217,7 +231,7 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
       // Never show quotes from the previous league while this league is loading.
       if (prices.snapshot && prices.snapshot.league !== league) {
         prices.snapshot = null;
-        localStorage.removeItem(STORAGE_KEY);
+        clearStorage(STORAGE_KEY);
       }
       const s = prices.snapshot;
       const fresh = !!s && Date.now() - s.fetchedAt < MAX_AGE;
@@ -274,7 +288,7 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
           categories: CATEGORIES.length - missing.length,
           ...(missing.length ? { missing } : {}),
         };
-      if (!keep) localStorage.setItem(STORAGE_KEY, JSON.stringify(prices.snapshot));
+      if (!keep) writeStorage(STORAGE_KEY, JSON.stringify(prices.snapshot));
       prices.failed = failures;
       prices.error = failures.length ? `Incomplete prices for ${league}: ${failures.join(", ")}` : "";
       if (failures.length || mixed) {
@@ -283,7 +297,7 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
       } else {
         clearTimeout(timer);
         timer = undefined;
-        localStorage.removeItem(RETRY_KEY);
+        clearStorage(RETRY_KEY);
       }
       const units = prices.snapshot?.units ?? {};
       debugLog(`prices: ${Object.keys(got.values).length} prices of ${league} fetched, ${failures.length} categories missing (1 div = ${units.divine ? (units.divine / (units.exalted ?? 1)).toFixed(1) : "?"} ex)`);

@@ -174,4 +174,49 @@ describe("economy snapshot refresh", () => {
     expect(JSON.parse(localStorage.getItem("lazypoe2-prices")!).league).toBe("New");
   });
 
+  it("keeps refreshed prices in memory when localStorage throws QuotaExceededError", async () => {
+    respond();
+    const quotaError = () => {
+      throw Object.assign(new Error("QuotaExceededError"), { name: "QuotaExceededError" });
+    };
+    vi.stubGlobal("localStorage", {
+      getItem: () => null,
+      setItem: quotaError,
+      removeItem: quotaError,
+    });
+    const { prices, refreshPrices } = await import("./prices");
+    await expect(refreshPrices({ enabled: true, league: "New" } as never, true)).resolves.toBeUndefined();
+    expect(prices.snapshot?.league).toBe("New");
+    expect(prices.snapshot?.values).toEqual({ "Exalted Orb": 1 });
+    expect(prices.snapshot?.categories).toBe(15);
+    expect(prices.error).toBe("");
+  });
+
+  it("still schedules a retry without throwing when storage is full on failure", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000_000);
+    let fail = true;
+    invoke.mockImplementation(async (command) => {
+      if (command === "price_leagues") return [{ name: "New", indexed: true, hardcore: false }];
+      if (fail) throw new Error("offline");
+      return { items: [{ id: "exalted", name: "Exalted Orb" }], lines: [{ id: "exalted", primaryValue: 1 }] };
+    });
+    const quotaError = () => {
+      throw Object.assign(new Error("QuotaExceededError"), { name: "QuotaExceededError" });
+    };
+    vi.stubGlobal("localStorage", {
+      getItem: () => null,
+      setItem: quotaError,
+      removeItem: quotaError,
+    });
+    const { prices, refreshPrices } = await import("./prices");
+    await expect(refreshPrices({ enabled: true, league: "New" } as never, true)).resolves.toBeUndefined();
+    expect(prices.error).toContain("Incomplete prices");
+    fail = false;
+    await vi.advanceTimersByTimeAsync(2 * 60_000 + 2000);
+    expect(prices.snapshot?.values).toEqual({ "Exalted Orb": 1 });
+    expect(prices.error).toBe("");
+    vi.useRealTimers();
+  });
+
 });

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  addReading, addTab, deleteAll, emptyArchive, loadArchive, OLD_KEY, pointsOf, RETENTION, removeTab, saveArchive, series, STORAGE_KEY,
-  tabsOf, totalOf, unitPrice, type Archive, type Quote,
+  addReading, addTab, deleteAll, emptyArchive, loadArchive, MAX_TOTAL_POINTS, OLD_KEY, pointsOf, RETENTION, removeTab, saveArchive, series,
+  STORAGE_KEY, tabsOf, totalOf, unitPrice, type Archive, type Quote,
 } from "./history";
 import type { ReadSlot } from "./reader";
 import type { Count } from "./count";
@@ -85,6 +85,20 @@ describe("storage", () => {
     saveArchive(s, a);
     expect(loadArchive(s)).toEqual(a);
   });
+  it("caps total points across leagues at MAX_TOTAL_POINTS, dropping oldest overall first", () => {
+    const leagues = ["Alpha", "Beta", "Gamma"];
+    let a: Archive = { ...emptyArchive(), tabs: leagues.map((league) => ({ id: league, name: league, league })) };
+    // 160 points per league (each <= RETENTION) = 480 total (> MAX_TOTAL_POINTS = 400).
+    for (let i = 0; i < 160; i++) {
+      for (let j = 0; j < leagues.length; j++) {
+        const league = leagues[j]!;
+        const at = i * leagues.length + j;
+        a = addReading(a, league, [row("Chaos Orb", exact(1))], { ...quote, league }, at, null);
+      }
+    }
+    expect(a.points).toHaveLength(MAX_TOTAL_POINTS);
+    expect(a.points.map((p) => p.at)).toEqual(Array.from({ length: MAX_TOTAL_POINTS }, (_, i) => i + (480 - MAX_TOTAL_POINTS)));
+  });
   it("keeps the last points of each league, whatever the others hold", () => {
     const other: Quote = { ...quote, league: "Other" };
     let a: Archive = { ...emptyArchive(), tabs: [{ id: "s", name: "s", league: "Standard" }, { id: "o", name: "o", league: "Other" }] };
@@ -99,6 +113,20 @@ describe("storage", () => {
     const s = storage();
     saveArchive(s, a);
     expect(loadArchive(s)).toEqual(a);
+  });
+  it("caps total points across leagues at MAX_TOTAL_POINTS, dropping oldest overall first", () => {
+    const leagues = ["Alpha", "Beta", "Gamma"];
+    let a: Archive = { ...emptyArchive(), tabs: leagues.map((league) => ({ id: league, name: league, league })) };
+    // 160 points per league (each <= RETENTION) = 480 total (> MAX_TOTAL_POINTS = 400).
+    for (let i = 0; i < 160; i++) {
+      for (let j = 0; j < leagues.length; j++) {
+        const league = leagues[j]!;
+        const at = i * leagues.length + j;
+        a = addReading(a, league, [row("Chaos Orb", exact(1))], { ...quote, league }, at, null);
+      }
+    }
+    expect(a.points).toHaveLength(MAX_TOTAL_POINTS);
+    expect(a.points.map((p) => p.at)).toEqual(Array.from({ length: MAX_TOTAL_POINTS }, (_, i) => i + (480 - MAX_TOTAL_POINTS)));
   });
   it("refuses damaged data without touching it", () => {
     for (const bad of ["{", "null", '{"version":3}', '{"version":2,"tabs":[],"points":[{}]}']) {
@@ -162,5 +190,30 @@ describe("migration from the first format", () => {
     loadArchive(s);
     expect(deleteAll(s)).toEqual(emptyArchive());
     expect(loadArchive(s)).toEqual(emptyArchive());
+  });
+  it("trims oversized legacy archives to per-league and global point caps", () => {
+    const singleLeague = {
+      version: 1,
+      tabs: [{ id: "t1", name: "C", owner }],
+      points: Array.from({ length: RETENTION + 25 }, (_, i) => ({
+        id: `p${i}`, owner, at: i, complete: true, scans: [scan("t1", i, 1)], quote: oldQuote,
+      })),
+    };
+    const trimmedSingle = loadArchive(storage({ [OLD_KEY]: JSON.stringify(singleLeague) }));
+    expect(trimmedSingle.points).toHaveLength(RETENTION);
+    expect(trimmedSingle.points[0]!.at).toBe(25);
+
+    const leagues = ["L1", "L2", "L3"];
+    const multiLeague = {
+      version: 1,
+      tabs: leagues.map((league) => ({ id: league, name: league, owner: { ...owner, league } })),
+      points: Array.from({ length: 540 }, (_, i) => {
+        const league = leagues[i % leagues.length]!;
+        return { id: `m${i}`, owner: { ...owner, league }, at: i, complete: true, scans: [scan(league, i, 1)], quote: null };
+      }),
+    };
+    const trimmedMulti = loadArchive(storage({ [OLD_KEY]: JSON.stringify(multiLeague) }));
+    expect(trimmedMulti.points).toHaveLength(MAX_TOTAL_POINTS);
+    expect(trimmedMulti.points[0]!.at).toBe(540 - MAX_TOTAL_POINTS);
   });
 });

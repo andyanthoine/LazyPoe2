@@ -28,6 +28,36 @@ export const STORAGE_KEY = "lazypoe2-wealth-v2";
 export const OLD_KEY = "lazypoe2-wealth-v1";
 /** Points kept in each league: the oldest ones of that league go first. */
 export const RETENTION = 200;
+/** Total points kept across all leagues: once exceeded, the oldest points overall go first. */
+export const MAX_TOTAL_POINTS = 400;
+
+/** Keeps at most RETENTION points per league and MAX_TOTAL_POINTS overall, dropping oldest first. */
+export function trimPoints(points: Point[]): Point[] {
+  const byLeague = new Map<string, number[]>();
+  points.forEach((p, index) => {
+    const key = p.league.trim().toLowerCase();
+    const list = byLeague.get(key);
+    if (list) list.push(index);
+    else byLeague.set(key, [index]);
+  });
+  const dropped = new Set<number>();
+  for (const list of byLeague.values()) {
+    if (list.length > RETENTION) {
+      for (const index of list.slice(0, list.length - RETENTION)) dropped.add(index);
+    }
+  }
+  const kept = dropped.size ? points.filter((_, index) => !dropped.has(index)) : points;
+  if (kept.length <= MAX_TOTAL_POINTS) return kept;
+  const excess = kept.length - MAX_TOTAL_POINTS;
+  const overflow = new Set(
+    kept
+      .map((p, index) => ({ at: p.at, index }))
+      .sort((a, b) => a.at - b.at || a.index - b.index)
+      .slice(0, excess)
+      .map((entry) => entry.index),
+  );
+  return kept.filter((_, index) => !overflow.has(index));
+}
 
 export const latest = <T>(list: T[]): T | undefined => list[list.length - 1];
 export const emptyArchive = (): Archive => ({ version: 2, tabs: [], points: [] });
@@ -114,9 +144,7 @@ export function addReading(archive: Archive, tabId: string, rows: ReadSlot[], qu
     quote: { fetchedAt: quote.fetchedAt, units: quote.units, values: Object.fromEntries(Object.entries(quote.values).filter(([n]) => names.has(n))) },
   };
   // A deep copy: later price refreshes never change a saved point.
-  const next = { ...archive, points: [...archive.points, JSON.parse(JSON.stringify(point)) as Point] };
-  const dropped = new Set(pointsOf(next, tab.league).slice(0, -RETENTION));
-  return { ...next, points: next.points.filter((p) => !dropped.has(p)) };
+  return { ...archive, points: trimPoints([...archive.points, JSON.parse(JSON.stringify(point)) as Point]) };
 }
 
 const isCount = (c: Count | null) => !!c && (c.kind === "unknown" || (c.kind === "exact" && Number.isFinite(c.value)) ||

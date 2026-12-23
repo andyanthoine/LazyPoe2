@@ -1,5 +1,6 @@
 //! One ephemeral screen image per explicit Wealth button invocation. No timers or files.
 //! Our windows stay on screen: Windows leaves them out of the image.
+use base64::Engine;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use crate::win::Rect;
@@ -12,9 +13,20 @@ use windows::Win32::UI::WindowsAndMessaging::{
 pub struct Capture {
     width: i32,
     height: i32,
-    data: Vec<u8>,
+    data: String,
     /// The whole game window: the image can be only its left part.
     game: Size,
+}
+
+impl Capture {
+    fn from_image(image: crate::ocr::Image, game: Size) -> Self {
+        Self {
+            width: image.width,
+            height: image.height,
+            data: base64::engine::general_purpose::STANDARD.encode(image.pixels),
+            game,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -91,7 +103,7 @@ pub async fn wealth_capture(app: AppHandle) -> Result<Capture, String> {
         let game = Size { width: area.width, height: area.height };
         let area = capture_area(area)?;
         let _excluded = Excluded::new(app.webview_windows().values().filter_map(|w| w.hwnd().ok()).map(|h| h.0 as isize))?;
-        crate::ocr::capture(area).map(|image| Capture { width: image.width, height: image.height, data: image.pixels, game })
+        crate::ocr::capture(area).map(|image| Capture::from_image(image, game))
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -122,6 +134,19 @@ mod tests {
         assert_eq!(size(2560, 1377), Ok((-7, 5, 895, 1032)));
         assert_eq!(size(1920, 1079), Err("The game is 1079 px high: only heights from 1080 to 2880 are supported.".into()));
         assert!(size(5120, 2881).is_err());
+    }
+
+    #[test]
+    fn capture_encodes_pixels_as_standard_base64() {
+        let pixels = vec![0, 127, 255, 1, 2, 3, 4, 5];
+        let image = crate::ocr::Image { width: 2, height: 1, pixels: pixels.clone() };
+        let capture = Capture::from_image(image, Size { width: 1920, height: 1080 });
+        let json = serde_json::to_value(&capture).unwrap();
+        assert_eq!(json["width"], 2);
+        assert_eq!(json["height"], 1);
+        assert_eq!(json["data"], "AH//AQIDBAU=");
+        assert_eq!(json["game"], serde_json::json!({ "width": 1920, "height": 1080 }));
+        assert_eq!(base64::engine::general_purpose::STANDARD.decode(capture.data).unwrap(), pixels);
     }
 
     /// With real windows on this screen (a white square, under a second): `cargo test wealth -- --ignored`.

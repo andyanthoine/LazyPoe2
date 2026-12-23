@@ -1,5 +1,5 @@
 // Archive format 1 (profiles, modes, surveys begun and finished) → format 2 (one point per reading).
-import type { Archive, Point, Reading, Tab } from "./history";
+import { trimPoints, type Archive, type Point, type Reading, type Tab } from "./history";
 import type { Count } from "./count";
 
 interface OldOwner { profile: string; league: string; mode: string }
@@ -37,5 +37,5 @@ export function migrateV1(old: OldArchive): Archive {
       quote: p.quote && { fetchedAt: p.quote.fetchedAt, values: p.quote.values, units: p.quote.units },
     });
   }
-  return { version: 2, tabs, points };
+  return { version: 2, tabs, points: trimPoints(points) };
 }
