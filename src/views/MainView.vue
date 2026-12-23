@@ -53,9 +53,10 @@ watch([wealthOpen, optionsOpen, helpOpen], () => playedReturn.cancel(), { flush:
 const notepadOpen = ref(false);
 /** The note to open for editing (double-click on a screen note); `seq` refocuses the same note again. */
 const noteToEdit = ref<{ index: number; seq: number }>();
+let noteEditSeq = 0;
 function openNotepad(event?: { payload?: unknown }) {
   const index = event?.payload;
-  if (typeof index === "number" && Number.isInteger(index) && index >= 0) noteToEdit.value = { index, seq: (noteToEdit.value?.seq ?? 0) + 1 };
+  noteToEdit.value = typeof index === "number" && Number.isInteger(index) && index >= 0 ? { index, seq: ++noteEditSeq } : undefined;
   openedFrom = null;
   optionsOpen.value = false;
   helpOpen.value = false;
@@ -63,6 +64,7 @@ function openNotepad(event?: { payload?: unknown }) {
   notepadOpen.value = true;
 }
 watch([optionsOpen, helpOpen, wealthOpen], (views) => { if (views.some(Boolean)) notepadOpen.value = false; });
+watch(notepadOpen, (open) => { if (!open) noteToEdit.value = undefined; }, { flush: "sync" });
 /** The title bar's pin. */
 const pinned = ref(false);
 watch([optionsOpen, helpOpen], ([options, help]) => { if (options || help) wealthOpen.value = false; });
@@ -125,6 +127,7 @@ const optionsSearch = ref<{ text: string } | null>(null);
 function dismissMainView() {
   playedReturn.cancel();
   notepadOpen.value = false;
+  noteToEdit.value = undefined;
   // Clear the return route first: closing must never reopen an overlay.
   openedFrom = null;
   optionsOpen.value = false;
