@@ -135,7 +135,7 @@ const LABELS: Record<GameLanguage, Labels> = {
     itemClass: /^Clase de objeto: (.+)$/, rarity: /^Rareza: (.+)$/,
     itemLevel: /^Nivel de objeto: (\d+)/, quality: /^Calidad: \+(\d+)%/,
     corrupted: "Corrupto", sanctified: "Santificado", mirrored: "Reflejado", unidentified: "Sin identificar",
-    rarities: { Normal: "Normal", Mágico: "Magic", Raro: "Rare", Único: "Unique" },
+    rarities: { Normal: "Normal", Mágico: "Magic", Raro: "Rare", Único: "Unique", Gema: "Gem" },
   },
   fr: {
     itemClass: /^Classe d['’]objet ?: (.+)$/,
@@ -146,7 +146,7 @@ const LABELS: Record<GameLanguage, Labels> = {
     sanctified: "Sanctifié",
     mirrored: "Reflété",
     unidentified: "Non identifié",
-    rarities: { Normal: "Normal", Magique: "Magic", Rare: "Rare", Unique: "Unique" },
+    rarities: { Normal: "Normal", Magique: "Magic", Rare: "Rare", Unique: "Unique", Gemme: "Gem" },
   },
 };
 
@@ -178,6 +178,9 @@ function localizedModHeader(line: string): RegExpExecArray | null {
   const match = [line, qualifiers.join(" ") || undefined, kind, name, tier, tags] as unknown as RegExpExecArray;
   return match;
 }
+
+const SKILL_GEM_CLASS = /^(?:Skill Gems|Gemmes d['’]aptitude|Gemas de habilidad)$/i;
+const SUPPORT_GEM_CLASS = /^(?:Support Gems|Gemmes de soutien|Gemas de asistencia)$/i;
 
 export function parseItem(text: string): ParsedItem | null {
   const lines = text.replace(/\r/g, "").split("\n").map((l) => l.trimEnd());
@@ -219,7 +222,8 @@ export function parseItem(text: string): ParsedItem | null {
     enchants: [],
     mods: [],
   };
-  if(["Skill Gems","Support Gems"].includes(itemClass)) item.gem={kind:itemClass==="Support Gems"?"support":"skill"};
+  if (SKILL_GEM_CLASS.test(itemClass)) item.gem = { kind: "skill" };
+  else if (SUPPORT_GEM_CLASS.test(itemClass)) item.gem = { kind: "support" };
   if(item.gem?.kind==="skill" && kalguuran.skills.includes(item.baseType)) item.gem.kalguuran=true;
 
   for (const section of sections.slice(1)) {
@@ -240,20 +244,22 @@ export function parseItem(text: string): ParsedItem | null {
 function parseSection(section: string[], item: ParsedItem, labels: Labels): void {
   if (section.length === 0) return;
 
+  // "Requirements:" then "Level: 61": the character's level, never the gem's.
+  const requirements = /^(?:Requirements|Pr[ée]requis|N[ée]cessite|Requisitos)/i.test(section[0]);
   for (const line of section) {
-    if(item.gem){
-      const level=/^(?:Level|Niveau|Nivel)\s*:\s*(\d+)/.exec(line);
-      if(level) { item.gem.level=Number(level[1]); if(/\(augmented\)/.test(line))item.gem.augmentedLevel=true; }
-      const support=/^(?:Sockets|Engarces|Ch[âa]sses)\s*:\s*((?:G\s*)+)$/.exec(line);
-      if(support) item.gem.supportSockets=(support[1].match(/G/g)??[]).length;
+    if (item.gem && !requirements) {
+      const level = /^(?:Level|Niveau|Nivel)\s*:\s*(\d+)/.exec(line);
+      if (level) { item.gem.level = Number(level[1]); if (/\(augmented\)/.test(line)) item.gem.augmentedLevel = true; }
+      const support = /^(?:Sockets|Engarces|Ch[âa]sses)\s*:\s*((?:G\s*)+)$/.exec(line);
+      if (support) item.gem.supportSockets = (support[1].match(/G/g) ?? []).length;
     }
     const itemLevel = labels.itemLevel.exec(line);
     if (itemLevel) item.itemLevel = Number(itemLevel[1]);
     // "Requires: Level 61, 42 Dex" (French: "Nécessite : Niveau 61"), or a "Requirements:"
     // section with a "Level: 61" line.
     const required =
-      /^(?:Requires|Requirements|Requiere|N[ée]cessite|Requiert|Pr[ée]requis)\s*:?\s*(?:Level|Niveau|Nivel)\s*:?\s*(\d+)/i.exec(line) ??
-      (/^(?:Requirements|Pr[ée]requis|N[ée]cessite)/i.test(section[0]) ? /^(?:Level|Niveau|Nivel)\s*:\s*(\d+)/i.exec(line) : null);
+      /^(?:Requires|Requirements|Requiere|Requisitos|N[ée]cessite|Requiert|Pr[ée]requis)\s*:?\s*(?:Level|Niveau|Nivel)\s*:?\s*(\d+)/i.exec(line) ??
+      (requirements ? /^(?:Level|Niveau|Nivel)\s*:\s*(\d+)/i.exec(line) : null);
     if (required) item.requiredLevel = Number(required[1]);
     const stack = /^(?:Stack Size|Taille de la pile|Taille de pile|Taille de l['’]ensemble|Tamaño de la pila)\s*:\s*([\d\s.,\u00a0]+)\//.exec(line);
     if (stack) item.stackSize = Number(stack[1].replace(/[\s.,\u00a0]/g, ""));
@@ -276,7 +282,7 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
   const headerOf = (l: string) => (item.language !== "en" ? localizedModHeader(l) : MOD_HEADER.exec(l));
   // Lines under a modifier header belong to that modifier: only the ones before it are read here.
   const firstHeader = section.findIndex((l) => headerOf(l));
-  const loose = (firstHeader < 0 ? section : section.slice(0, firstHeader)).filter((l) => /^Allocates .+/.test(l));
+  const loose = (firstHeader < 0 ? section : section.slice(0, firstHeader)).filter((l) => /^(?:Allocates|Attribue|Asigna) .+/.test(l));
   const anointed = loose.filter((l) => l.endsWith(" (enchant)"));
   item.enchants.push(...anointed.map((l) => stripSuffix(l, " (enchant)")));
   const allocations = loose.filter((l) => !anointed.includes(l));

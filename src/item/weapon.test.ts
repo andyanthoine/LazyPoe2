@@ -40,6 +40,18 @@ describe("weapon DPS", () => {
     expect(weaponDps(parseItem(fr)!)!.total).toBeCloseTo(154.225);
   });
 
+  it("reads Spanish cold damage (Daño de hielo and Daño de frío)", () => {
+    for (const label of ["Daño de hielo", "Daño de frío"]) {
+      const es = `Clase de objeto: Dagas\nRareza: Raro\nHoja\nDaga de ritual\n--------\nDaño físico: 10-30\n${label}: 20-40 (cold)\nAtaques por segundo: 1.50\n--------\nNivel de objeto: 80`;
+      const item = parseItem(es)!;
+      expect(item.weapon).toMatchObject({ physical: [10, 30], elemental: [[20, 40]], elements: ["cold"], attacksPerSecond: 1.5 });
+      const dps = weaponDps(item)!;
+      expect(dps.physical).toBeCloseTo(30);
+      expect(dps.elemental).toBeCloseTo(45);
+      expect(dps.total).toBeCloseTo(75);
+    }
+  });
+
   it("is absent for armour", () => {
     expect(weaponDps(parseItem(gloves)!)).toBeUndefined();
   });
