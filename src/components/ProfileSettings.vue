@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Build profiles: one per character or build, each with its map marks and its item rules. The
 // active one is used by the map check and the item check (and can be switched there too).
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { changesBetween, getSettings, saveSettings, type MapCheck, type MapProfile, type Settings } from "../settings";
 import { activeProfile, withProfile } from "../item/map-check";
@@ -15,6 +15,12 @@ let disarm: number | undefined;
 
 const check = computed(() => settings.value!.mapCheck);
 const profile = computed(() => activeProfile(check.value));
+// The second click deletes only the profile the first one was for: profiles changed (another one
+// picked, here or in another window) ask again.
+watch(() => settings.value?.mapCheck, () => {
+  window.clearTimeout(disarm);
+  armed.value = false;
+});
 const summary = (p: MapProfile) => {
   const marks = (p.brick?.length ?? 0) + p.danger.length + p.wanted.length;
   return t("{marks} map marks · {rules} item rules", { marks, rules: p.items?.rules.length ?? 0 });
@@ -59,7 +65,10 @@ onMounted(async () => {
   settings.value = await getSettings();
   unlisten = await listen<Settings>("settings-changed", ({ payload }) => (settings.value = payload));
 });
-onUnmounted(() => unlisten?.());
+onUnmounted(() => {
+  window.clearTimeout(disarm);
+  unlisten?.();
+});
 </script>
 
 <template>
