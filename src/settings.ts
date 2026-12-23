@@ -164,6 +164,8 @@ export interface Settings {
     /** Tablets added once to the lists of types left out (kept as read; set by the app). */
     tabletsLeftOut?: boolean;
     relicsLeftOut?: boolean;
+    /** Verdicts on the old scale moved once to the new bounds (kept as read; set by the app). */
+    levelsRescaled?: boolean;
     weaponSets?: "swap" | "both";
     /** The weapon set in use, in "swap" mode. */
     activeSet?: 1 | 2;

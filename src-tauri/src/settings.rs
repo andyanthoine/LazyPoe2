@@ -451,6 +451,10 @@ pub struct ItemCheck {
     /// Relics added once; missing saved fields must trigger migration.
     #[serde(default)]
     pub relics_left_out: bool,
+    /// Verdicts on the old scale (0, 20, 40) moved once to the new bounds. Missing from a saved
+    /// file: false, so they're checked at the next load; bounds chosen later are kept.
+    #[serde(default)]
+    pub levels_rescaled: bool,
 }
 
 /// Item types left out of the gear score and of the price check's colours by default: uniques
@@ -473,15 +477,31 @@ pub struct ScoreLevel {
 }
 
 impl ItemCheck {
+    fn has_legacy_levels(&self) -> bool {
+        let [a, b, c] = self.levels.as_slice() else { return false };
+        if a.label != "Bad gear" || b.label != "Good gear" || c.label != "Awesome gear" {
+            return false;
+        }
+        let bounds = [(a.min, a.max), (b.min, b.max), (c.min, c.max)];
+        bounds == [(Some(0.0), None), (Some(20.0), None), (Some(40.0), None)]
+            || bounds == [(None, Some(20.0)), (Some(20.0), Some(40.0)), (Some(40.0), None)]
+            || bounds == [(Some(0.0), Some(19.0)), (Some(20.0), Some(39.0)), (Some(40.0), None)]
+    }
+
     /// Verdicts set before every tier had 100 points by default (0, 20, 40…): far too low now,
-    /// back to the defaults. Run at each load; does nothing once the bounds are on the new scale.
+    /// moved once to the default bounds (the user's colours and listing styles kept).
     fn migrate(&mut self) {
-        let legacy = self.levels.len() == 3 && self.levels.iter().zip([
-            (Some(0.0), Some(19.0), "Bad gear"),
-            (Some(20.0), Some(39.0), "Good gear"),
-            (Some(40.0), None, "Awesome gear"),
-        ]).all(|(level, (min, max, label))| level.min == min && level.max == max && level.label == label && level.color.is_empty() && level.listing.is_empty());
-        if legacy { self.levels = ItemCheck::default().levels; }
+        if !self.levels_rescaled {
+            if self.has_legacy_levels() {
+                for (level, default) in self.levels.iter_mut().zip(Self::default().levels) {
+                    level.min = default.min;
+                    level.max = default.max;
+                    if level.color.is_empty() { level.color = default.color; }
+                    if level.listing.is_empty() { level.listing = default.listing; }
+                }
+            }
+            self.levels_rescaled = true;
+        }
         // Tablets, listed since 0.3.24: left out by default, as charms and flasks.
         if !self.tablets_left_out {
             for list in [&mut self.score_skip, &mut self.trade_skip] {
@@ -527,6 +547,7 @@ impl Default for ItemCheck {
             active_set: 1,
             tablets_left_out: true,
             relics_left_out: true,
+            levels_rescaled: true,
         }
     }
 }
@@ -801,16 +822,28 @@ fn weapon_slots(class: &str) -> Option<&'static [&'static str]> {
 }
 
 impl Settings {
-    /// See `migrate_shortcuts`; also run on imported settings.
+    /// Runs every settings migration; returns whether theme or shortcuts changed (so a read writes
+    /// the converted copy back to disk).
+    pub(crate) fn migrate(&mut self) -> bool {
+        let theme_changed = self.migrate_theme();
+        self.item_check.migrate();
+        migrate_gear(&mut self.my_gear);
+        let keys_changed = self.migrate_keys();
+        theme_changed || keys_changed
+    }
+
+    /// See `migrate_shortcuts`.
     pub fn migrate_keys(&mut self) -> bool {
         migrate_shortcuts(&mut self.shortcuts, &mut self.alt_shortcuts, layout_char)
     }
 
-    fn migrate_theme(&mut self) {
-        if !self.theme_migrated || !matches!(self.theme.as_str(), "amethyst" | "minimal") {
+    fn migrate_theme(&mut self) -> bool {
+        let changed = !self.theme_migrated || !matches!(self.theme.as_str(), "amethyst" | "minimal");
+        if changed {
             self.theme = "amethyst".into();
         }
         self.theme_migrated = true;
+        changed
     }
 }
 
@@ -820,9 +853,10 @@ fn migrate_gear(gear: &mut std::collections::HashMap<String, String>) {
     let mut old: Vec<String> = gear.keys().filter(|k| weapon_slots(k.trim_end_matches(" #2")).is_some()).cloned().collect();
     old.sort();
     for key in old {
-        let Some(text) = gear.remove(&key) else { continue };
         let slots = weapon_slots(key.trim_end_matches(" #2")).unwrap_or(&[]);
-        if let Some(free) = slots.iter().find(|s| !gear.contains_key(**s)) {
+        // No free slot: the weapon stays under its old key, so it isn't lost.
+        let Some(free) = slots.iter().find(|s| !gear.contains_key(**s)) else { continue };
+        if let Some(text) = gear.remove(&key) {
             gear.insert((*free).to_string(), text);
         }
     }
@@ -837,13 +871,8 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
         match fs::read_to_string(path) {
             Ok(text) => {
                 let mut settings: Settings = serde_json::from_str(&text).map_err(|e| format!("unreadable ({e})"))?;
-                let theme_changed = !settings.theme_migrated || !matches!(settings.theme.as_str(), "amethyst" | "minimal");
-                settings.migrate_theme();
-                settings.item_check.migrate();
-                migrate_gear(&mut settings.my_gear);
-                let keys_changed = settings.migrate_keys();
                 // Read correctly: used even if the converted copy can't be written (done again at the next start).
-                if (theme_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                if settings.migrate() && let Err(e) = write_settings(path, &settings) {
                     log::line(format!("Settings: converted settings not saved yet ({e})."));
                 }
                 return Ok(settings);
@@ -1062,6 +1091,16 @@ mod tests {
         assert_eq!(gear.len(), 4);
     }
 
+    #[test]
+    fn weapons_without_a_free_slot_keep_their_original_key() {
+        let mut gear: std::collections::HashMap<String, String> =
+            [("Bows", "a"), ("Crossbows", "b"), ("Quarterstaves", "c")].map(|(k, v)| (k.to_string(), v.to_string())).into();
+        migrate_gear(&mut gear);
+        assert_eq!(gear["Weapon 1"], "a");
+        assert_eq!(gear["Weapon 2"], "b");
+        assert_eq!(gear["Quarterstaves"], "c");
+    }
+
     /// A settings file written by 0.1.0 (fewer fields) keeps every value after an update.
     #[test]
     fn old_settings_file_loads() {
@@ -1090,6 +1129,24 @@ mod tests {
         assert!(!s.quit_with_game);
         assert!(s.overlay.two_columns);
         assert_eq!(s.text_colors.can_roll, TextColors::default().can_roll);
+    }
+
+    #[test]
+    fn old_minimums_migrate_once_even_if_the_user_later_chooses_them() {
+        let mut check: ItemCheck = serde_json::from_str(r##"{"levels":[{"min":0,"label":"Bad gear","color":"#123456"},{"min":20,"label":"Good gear","listing":"highlight"},{"min":40,"label":"Awesome gear"}]}"##).unwrap();
+        let original = check.levels.clone();
+        check.migrate();
+        assert_eq!(check.levels[0].max, Some(300.0));
+        assert_eq!(check.levels[1].min, Some(300.0));
+        assert_eq!(check.levels[2].min, Some(420.0));
+        assert_eq!(check.levels[0].color, "#123456");
+        assert_eq!(check.levels[1].listing, "highlight");
+        assert_eq!(check.levels[2].color, "#8fd6a8");
+        assert!(check.levels_rescaled);
+        check.levels = original;
+        let mut reloaded: ItemCheck = serde_json::from_value(serde_json::to_value(check).unwrap()).unwrap();
+        reloaded.migrate();
+        assert_eq!(reloaded.levels[1].min, Some(20.0));
     }
 
     #[test]

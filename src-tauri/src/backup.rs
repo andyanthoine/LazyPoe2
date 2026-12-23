@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::settings::{self, MapProfile, Settings};
+use crate::settings::{self, MapProfile, Settings, SupporterCode};
 
 /// What a backup file holds.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -100,7 +100,7 @@ pub fn merged(current: &Settings, backup: &Backup) -> Result<Settings, String> {
     }
     let value = backup.settings.clone().ok_or("This file holds no settings.")?;
     let mut next: Settings = serde_json::from_value(value).map_err(|_| "This file's settings can't be read.".to_string())?;
-    next.migrate_keys();
+    next.migrate();
     next.notepad = current.notepad.clone();
     next.note_details = current.note_details.clone();
     next.travel_accepted = current.travel_accepted;
@@ -110,7 +110,7 @@ pub fn merged(current: &Settings, backup: &Backup) -> Result<Settings, String> {
     if next.trade.account.is_empty() {
         next.trade.account = current.trade.account.clone();
     }
-    if next.supporter.is_none() {
+    if !crate::supporter::is_supporter(&next) {
         next.supporter = current.supporter.clone();
     }
     Ok(next)
@@ -140,13 +140,19 @@ pub fn summarize(current: &Settings, backup: &Backup) -> Result<ImportSummary, S
         "profiles" => backup.profiles.clone().unwrap_or_default(),
         _ => merged(current, backup)?.map_check.profiles,
     };
-    let account = backup.kind == "all"
-        && backup
-            .settings
-            .as_ref()
-            .and_then(|s| s.pointer("/trade/account"))
-            .and_then(|a| a.as_str())
-            .is_some_and(|a| !a.is_empty());
+    let has_account = backup
+        .settings
+        .as_ref()
+        .and_then(|s| s.pointer("/trade/account"))
+        .and_then(|a| a.as_str())
+        .is_some_and(|a| !a.is_empty());
+    let has_supporter = backup
+        .settings
+        .as_ref()
+        .and_then(|s| s.get("supporter"))
+        .and_then(|s| serde_json::from_value::<SupporterCode>(s.clone()).ok())
+        .is_some_and(|s| crate::supporter::is_valid(&s.name, &s.code));
+    let account = backup.kind == "all" && (has_account || has_supporter);
     Ok(ImportSummary {
         kind: backup.kind.clone(),
         version: backup.version.clone(),
@@ -221,6 +227,87 @@ mod tests {
         let backup = Backup { app: "LazyPoe2".into(), kind: "profiles".into(), profiles: Some(vec![profile("Ranger"), profile("Witch")]), ..Default::default() };
         let names: Vec<_> = merged(&current, &backup).unwrap().map_check.profiles.into_iter().map(|p| p.name).collect();
         assert_eq!(names, ["Ranger", "Ranger (2)", "Witch"]);
+    }
+
+    #[test]
+    fn full_import_runs_all_migrations_and_keeps_custom_styles() {
+        let backup = Backup {
+            app: "LazyPoe2".into(),
+            kind: "all".into(),
+            settings: Some(serde_json::json!({
+                "theme": "obsidian",
+                "myGear": { "Bows": "bow", "Crossbows": "xbow", "Quarterstaves": "staff" },
+                "shortcuts": {
+                    "modCheck": { "code": "KeyQ", "vk": 65, "modifiers": ["Alt"], "label": "Alt + Q" }
+                },
+                "itemCheck": {
+                    "scoreSkip": ["Charms"],
+                    "tradeSkip": [],
+                    "levels": [
+                        { "max": 20, "label": "Bad gear", "color": "#123456" },
+                        { "min": 20, "max": 40, "label": "Good gear", "listing": "highlight" },
+                        { "min": 40, "label": "Awesome gear" }
+                    ]
+                }
+            })),
+            ..Default::default()
+        };
+        let next = merged(&Settings::default(), &backup).unwrap();
+        assert_eq!(next.theme, "amethyst");
+        assert!(next.theme_migrated);
+        assert_eq!(next.my_gear["Weapon 1"], "bow");
+        assert_eq!(next.my_gear["Weapon 2"], "xbow");
+        assert_eq!(next.my_gear["Quarterstaves"], "staff");
+        assert_eq!(next.shortcuts.mod_check.code, "KeyA");
+        assert_eq!(next.shortcuts.mod_check.label, "Alt + A");
+        assert_eq!(next.item_check.score_skip, ["Charms", "Tablets", "Relics"]);
+        assert_eq!(next.item_check.trade_skip, ["Tablets", "Relics"]);
+        let levels = next.item_check.levels;
+        assert_eq!(levels[0].max, Some(300.0));
+        assert_eq!(levels[1].max, Some(420.0));
+        assert_eq!(levels[0].color, "#123456");
+        assert_eq!(levels[1].listing, "highlight");
+        assert!(next.item_check.levels_rescaled);
+    }
+
+    #[test]
+    fn supporter_code_is_reported_and_invalid_entries_never_wipe_valid_one() {
+        let valid_code = crate::supporter::make_code("Donor One").unwrap();
+        let other_code = crate::supporter::make_code("Donor Two").unwrap();
+        let mut current = Settings::default();
+        current.supporter = Some(SupporterCode { name: "donor one".into(), code: valid_code.clone() });
+
+        let valid_backup = Backup {
+            app: "LazyPoe2".into(),
+            kind: "all".into(),
+            settings: Some(serde_json::json!({ "supporter": { "name": "Donor Two", "code": other_code } })),
+            ..Default::default()
+        };
+        assert!(summarize(&current, &valid_backup).unwrap().account);
+        let applied = merged(&current, &valid_backup).unwrap();
+        assert_eq!(applied.supporter.as_ref().map(|s| s.name.as_str()), Some("Donor Two"));
+
+        for bad in [
+            serde_json::json!({ "supporter": { "name": "", "code": "" } }),
+            serde_json::json!({ "supporter": { "name": "Fake", "code": "INVALID000000000" } }),
+            serde_json::json!({ "supporter": null }),
+        ] {
+            let backup = Backup { app: "LazyPoe2".into(), kind: "all".into(), settings: Some(bad), ..Default::default() };
+            assert!(!summarize(&current, &backup).unwrap().account);
+            let kept = merged(&current, &backup).unwrap();
+            assert_eq!(
+                kept.supporter.as_ref().map(|s| (s.name.as_str(), s.code.as_str())),
+                Some(("donor one", valid_code.as_str())),
+            );
+        }
+
+        let invalid = Backup {
+            app: "LazyPoe2".into(),
+            kind: "all".into(),
+            settings: Some(serde_json::json!({ "supporter": { "name": "Fake", "code": "INVALID000000000" } })),
+            ..Default::default()
+        };
+        assert!(merged(&Settings::default(), &invalid).unwrap().supporter.is_none());
     }
 
     #[test]
