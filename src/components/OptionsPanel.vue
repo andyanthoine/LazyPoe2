@@ -215,20 +215,30 @@ let place: ReturnType<typeof keepSpot> | undefined;
 onBeforeUnmount(() => place?.stop());
 
 let unlisten: UnlistenFn | undefined;
+let alive = true;
 onMounted(async () => {
   const scroller = searchBar.value?.closest("main");
   if (scroller) {
     place = keepSpot(scroller, () => ordered.value.map((s) => bodies.value[s.id]?.parentElement).filter((el) => !!el));
   }
-  settings.value = await getSettings();
+  const loaded = await getSettings();
+  if (!alive) return;
+  settings.value = loaded;
   // The collapsed, hidden and moved sections are known from here on.
   await nextTick();
+  if (!alive) return;
   if (!props.startSearch && !props.startUnlock) place?.restore();
-  unlisten = await listen<Settings>("settings-changed", ({ payload }) => (settings.value = payload));
+  const stop = await listen<Settings>("settings-changed", ({ payload }) => (settings.value = payload));
+  if (!alive) {
+    stop();
+    return;
+  }
+  unlisten = stop;
   window.addEventListener("click", closeMenu);
   window.addEventListener("blur", closeMenu);
 });
 onUnmounted(() => {
+  alive = false;
   unlisten?.();
   window.removeEventListener("click", closeMenu);
   window.removeEventListener("blur", closeMenu);

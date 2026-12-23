@@ -200,17 +200,6 @@ struct ScreenReadEvent {
     lines: Vec<ocr::Line>,
     error: Option<String>,
     window: String,
-    /// Read again by itself (the page under the price labels changed), not by the key.
-    auto: bool,
-}
-
-/// The list under the price labels changed (a new stash page; Options → Experimental, "read
-/// again"): only that part of the screen read again, without the key. Only while the game is in
-/// front; nothing is sent to the game. The labels sit right of it, so they aren't read.
-#[tauri::command]
-fn screen_reread(app: AppHandle, area: labels::Area) {
-    // Automatic screen capture is disabled: GGG requires a manual key press per read.
-    let _ = (app, area);
 }
 
 /// Screen read: one capture of the game window, read with Windows' OCR, for what can't be
@@ -226,7 +215,6 @@ pub fn on_screen_read(app: &AppHandle) {
 }
 
 fn screen_read(app: &AppHandle) {
-    let auto = false;
     if !may_read(READING.load(std::sync::atomic::Ordering::SeqCst) != 0, labels::input_seen()) {
         debug::line("[ocr] ignored: a screen read is already in progress");
         return;
@@ -262,12 +250,12 @@ fn screen_read(app: &AppHandle) {
             Ok(lines) => {
                 // The count only: the text read stays out of the log.
                 log::line(format!("Screen read: {} lines read in {} ms.", lines.len(), start.elapsed().as_millis()));
-                ScreenReadEvent { session, lines, error: None, window, auto }
+                ScreenReadEvent { session, lines, error: None, window }
             }
             Err(error) => {
                 debug::line(format!("[ocr] failed: {error}"));
                 log::line(format!("Screen read: {error}"));
-                ScreenReadEvent { session, lines: Vec::new(), error: Some(error), window, auto }
+                ScreenReadEvent { session, lines: Vec::new(), error: Some(error), window }
             }
         };
         if labels::session_current(session) && win::is_game_focused() && settings::current(&app).screen_read {
@@ -317,8 +305,6 @@ pub fn run() {
             overlay::overlay_ready,
             labels::show_labels,
             labels::hide_labels,
-            labels::read_region,
-            labels::region_signature,
             trade::trade_search,
             trade::trade_exchange,
             trade::trade_fetch,
@@ -333,7 +319,6 @@ pub fn run() {
             tray::open_options,
             tray::open_help,
             tray::back_to_overlay,
-            screen_reread,
             overlay::overlay_keyboard,
             backup::export_settings,
             backup::import_pick,
@@ -348,7 +333,6 @@ pub fn run() {
             log::log_message,
             crash::report_crash,
             crash::take_pending_crash,
-            crash::test_crash,
             diagnostics::diagnostic_info,
             diagnostics::open_log,
             debug::debug_status,

@@ -3,15 +3,22 @@
 //! nothing is sent to the game.
 
 use serde::Serialize;
-use windows::core::{Interface, HSTRING};
+use windows::core::HSTRING;
+#[cfg(test)]
+use windows::core::Interface;
 use windows::Globalization::Language;
-use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapDecoder, BitmapPixelFormat, SoftwareBitmap};
+use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
+#[cfg(test)]
+use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapDecoder};
 use windows::Media::Ocr::OcrEngine;
-use windows::Storage::Streams::{DataWriter, InMemoryRandomAccessStream};
+use windows::Storage::Streams::DataWriter;
+#[cfg(test)]
+use windows::Storage::Streams::InMemoryRandomAccessStream;
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject,
     BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, SRCCOPY,
 };
+#[cfg(test)]
 use windows_future::IAsyncOperation;
 
 use crate::win::Rect;
@@ -174,7 +181,7 @@ fn to_bitmap(image: &Image) -> windows::core::Result<SoftwareBitmap> {
 }
 
 /// An image file (PNG, JPEG, WebP…) as BGRA pixels: for tests on saved screenshots.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn load(bytes: &[u8]) -> windows::core::Result<Image> {
     let stream = InMemoryRandomAccessStream::new()?;
     let writer = DataWriter::CreateDataWriter(&stream)?;

@@ -113,14 +113,27 @@ async function unlock() {
 }
 
 let unlisten: UnlistenFn | undefined;
+let alive = true;
 onMounted(async () => {
-  version.value = await getVersion();
-  settings.value = await getSettings();
-  supporter.value = await invoke<boolean>("supporter_status");
+  const currentVersion = await getVersion();
+  if (!alive) return;
+  version.value = currentVersion;
+  const loaded = await getSettings();
+  if (!alive) return;
+  settings.value = loaded;
+  const isSupporter = await invoke<boolean>("supporter_status");
+  if (!alive) return;
+  supporter.value = isSupporter;
   watchDebugState();
-  unlisten = await listen<Settings>("settings-changed", ({ payload }) => (settings.value = payload));
+  const stop = await listen<Settings>("settings-changed", ({ payload }) => (settings.value = payload));
+  if (!alive) {
+    stop();
+    return;
+  }
+  unlisten = stop;
 });
 onUnmounted(() => {
+  alive = false;
   unlisten?.();
   window.clearInterval(countdown);
 });

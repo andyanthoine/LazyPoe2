@@ -28,22 +28,40 @@ const props = defineProps<{
 const emit = defineEmits<{ layout: []; error: [text: string] }>();
 watchTravel();
 
+/** Memoized gear scores, verdicts and per-line points keyed by listing id. */
+const scores = computed(() => {
+  const out = new Map<string, number | undefined>();
+  if (!props.rules) return out;
+  const itemClass = props.itemClass ?? "";
+  for (const l of props.listings) if (l.item) out.set(l.id, listingScore(l.item.sections, itemClass, props.rules));
+  return out;
+});
+const verdicts = computed(() => {
+  const out = new Map<string, ReturnType<typeof verdict>>();
+  if (!props.scoreLevels) return out;
+  for (const [id, s] of scores.value) if (s !== undefined) out.set(id, verdict(s, props.scoreLevels));
+  return out;
+});
+const pointsByListing = computed(() => {
+  const out = new Map<string, ReturnType<typeof listingLinePoints>>();
+  if (!props.rules) return out;
+  const itemClass = props.itemClass ?? "";
+  for (const l of props.listings) if (opened.value[l.id] && l.item) out.set(l.id, listingLinePoints(l.item.sections, itemClass, props.rules));
+  return out;
+});
 /** A listing's gear score (undefined: no points apply, or the score is off). */
-const scoreOf = (l: { item?: ListingItem }) => (props.rules && l.item ? listingScore(l.item.sections, props.itemClass ?? "", props.rules) : undefined);
+const scoreOf = (l: { id: string; item?: ListingItem }) => scores.value.get(l.id);
 /** Each line's points of a listing (for the opened item). */
-const linePoints = (l: { item?: ListingItem }) => (props.rules && l.item ? listingLinePoints(l.item.sections, props.itemClass ?? "", props.rules) : []);
+const linePoints = (l: { id: string; item?: ListingItem }) => pointsByListing.value.get(l.id) ?? [];
 const showScores = computed(() => !!props.rules && hasScores(props.rules));
 /** A listing's verdict (its colour; the worst one dimmed, the best one highlighted). */
-const verdictOf = (l: { item?: ListingItem }) => {
-  const s = scoreOf(l);
-  return s === undefined || !props.scoreLevels ? undefined : verdict(s, props.scoreLevels);
-};
-function scoreClass(l: { item?: ListingItem }) {
+const verdictOf = (l: { id: string; item?: ListingItem }) => verdicts.value.get(l.id);
+function scoreClass(l: { id: string; item?: ListingItem }) {
   const v = verdictOf(l);
   return v ? { high: v.listing === "highlight", dim: v.listing === "dim" } : {};
 }
 /** The verdict's colour on the score badge and the row. */
-function scoreStyle(l: { item?: ListingItem }) {
+function scoreStyle(l: { id: string; item?: ListingItem }) {
   const v = verdictOf(l);
   return v ? { "--verdict": v.color } : {};
 }
