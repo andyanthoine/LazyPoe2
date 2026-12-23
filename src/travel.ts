@@ -34,7 +34,11 @@ export function travelError(e: unknown): string {
 }
 
 /** One click, one request. True once the site accepted it; otherwise `failed` gets why. */
-export async function travelTo(ticket: string | undefined, failed: (text: string) => void): Promise<boolean> {
+export async function travelTo(
+  ticket: string | undefined,
+  failed: (text: string) => void,
+  stillCurrent: () => boolean = () => true,
+): Promise<boolean> {
   if (!travelState.on || travelling.value) return false;
   if (!travelState.login) {
     failed(t("To travel to hideouts from here, add your pathofexile.com login in Options → Price check."));
@@ -48,12 +52,12 @@ export async function travelTo(ticket: string | undefined, failed: (text: string
   try {
     await invoke("trade_travel", { token: ticket });
   } catch (e) {
-    failed(travelError(e));
+    if (stillCurrent()) failed(travelError(e));
     return false;
   } finally {
     travelling.value = false;
   }
-  // On the way: the overlay steps aside.
-  await invoke("hide_overlay").catch(() => {});
+  // On the way: the overlay steps aside, unless the view moved on meanwhile.
+  if (stillCurrent()) await invoke("hide_overlay").catch(() => {});
   return true;
 }

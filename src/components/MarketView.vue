@@ -67,10 +67,14 @@ const offers = computed(() => received.value && sortOffers(received.value.list, 
 const total = ref(0);
 const loading = ref(false);
 const error = ref("");
-let sellerGeneration = 0;
-onUnmounted(() => { sellerGeneration++; });
+const sellerGeneration = ref(0);
+const stillCurrent = computed(() => {
+  const mine = sellerGeneration.value;
+  return () => sellerGeneration.value === mine;
+});
+onUnmounted(() => { sellerGeneration.value++; });
 async function loadSellers() {
-  const mine = ++sellerGeneration;
+  const mine = ++sellerGeneration.value;
   const id = modData.exchange?.[props.name];
   if (!id) return;
   // Searched once the league is known (watched below).
@@ -86,14 +90,14 @@ async function loadSellers() {
       league,
       query: exchangeQuery(id, props.options?.saleType),
     });
-    if (mine !== sellerGeneration) return;
+    if (mine !== sellerGeneration.value) return;
     total.value = answer.total ?? 0;
     received.value = { list: exchangeOffers(answer).filter((o) => !isOwnAccount(o.account, props.options?.account)), league };
   } catch (e) {
-    if (mine !== sellerGeneration) return;
+    if (mine !== sellerGeneration.value) return;
     error.value = errorText(e);
   } finally {
-    if (mine !== sellerGeneration) return;
+    if (mine !== sellerGeneration.value) return;
     loading.value = false;
     layout();
   }
@@ -103,7 +107,7 @@ async function loadSellers() {
 watch(
   () => [props.sellers, props.name, props.league, props.item, props.options?.saleType] as const,
   ([sellers]) => {
-    sellerGeneration++;
+    sellerGeneration.value++;
     loading.value = false;
     received.value = null;
     total.value = 0;
@@ -160,7 +164,7 @@ watch([one, stack, sparkline], layout);
       <p v-if="loading" class="total">{{ t("Searching…") }}</p>
       <template v-else-if="offers">
         <p class="total">{{ t("{n} sellers on the exchange", { n: total.toLocaleString() }) }}</p>
-        <ExchangeOffers v-if="offers.length" :offers="offers" @layout="layout" @error="(text) => (error = text)" />
+        <ExchangeOffers v-if="offers.length" :offers="offers" :still-current="stillCurrent" @layout="layout" @error="(text) => (error = text)" />
       </template>
     </section>
 

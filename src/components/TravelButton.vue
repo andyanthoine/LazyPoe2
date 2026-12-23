@@ -1,24 +1,42 @@
 <script setup lang="ts">
 // The house button of an offer: Travel to the seller's hideout, as the trade site's own button (one
 // click, one request). Shown only once the user turned it on in Options → Price check.
-import { nextTick, ref } from "vue";
+import { computed, nextTick, onUnmounted, shallowRef } from "vue";
 import AppIcon from "./AppIcon.vue";
 import { t } from "../i18n";
 import { travelState, travelling, travelTo } from "../travel";
 
-const props = defineProps<{ /** The offer's travel ticket: only with the user's login. */ ticket?: string }>();
+const props = defineProps<{
+  /** The offer's travel ticket: only with the user's login. */
+  ticket?: string;
+  /** False once the list moved on to another search or closed. */
+  stillCurrent?: () => boolean;
+}>();
 const emit = defineEmits<{ layout: []; error: [text: string] }>();
-/** "": not asked for. */
-const state = ref<"" | "asking" | "going">("");
+let alive = true;
+onUnmounted(() => { alive = false; });
+/** The click this button shows ("asking" or "going"), bound to the ticket and search it belongs to. */
+const asked = shallowRef<{ ticket?: string; still?: () => boolean; kind: "asking" | "going" } | null>(null);
+const state = computed(() =>
+  asked.value && asked.value.ticket === props.ticket && asked.value.still === props.stillCurrent ? asked.value.kind : "",
+);
 
 async function travel() {
   if (state.value || travelling.value) return;
-  state.value = "asking";
-  const gone = await travelTo(props.ticket, (text) => {
-    emit("error", text);
-    nextTick(() => emit("layout"));
-  });
-  state.value = gone ? "going" : "";
+  const ticket = props.ticket;
+  const still = props.stillCurrent;
+  const mine = { ticket, still, kind: "asking" as const };
+  asked.value = mine;
+  const current = () => alive && props.ticket === ticket && props.stillCurrent === still && (!still || still());
+  const gone = await travelTo(
+    ticket,
+    (text) => {
+      emit("error", text);
+      nextTick(() => emit("layout"));
+    },
+    current,
+  );
+  if (asked.value === mine) asked.value = gone && current() ? { ticket, still, kind: "going" } : null;
 }
 </script>
 

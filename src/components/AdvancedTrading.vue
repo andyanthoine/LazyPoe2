@@ -90,17 +90,23 @@ const tradeError = (e: unknown) =>
     ? t("The trade site finds this search too heavy to answer without a login. Use fewer modifiers here, or press Trade site: it opens the same search there, where your login raises the limit.")
     : errorText(e);
 const run = latestSearch();
+const searchVersion = ref(0);
+const stillCurrent = computed(() => {
+  const version = searchVersion.value;
+  return () => searchVersion.value === version;
+});
 const state = {
   loading: (value: boolean) => { loading.value = value; },
   error: (e: unknown) => { error.value = e ? tradeError(e) : ""; },
 };
 /** Whatever is on its way is no longer wanted. */
 function forget() {
+  searchVersion.value++;
   run.invalidate();
   loading.value = false;
   error.value = "";
 }
-onUnmounted(() => run.invalidate());
+onUnmounted(() => { searchVersion.value++; run.invalidate(); });
 
 // --- The search edited -------------------------------------------------------------------------
 const saleType = () => (SALE_TYPES.some((s) => s.id === props.options?.saleType) ? props.options!.saleType! : "securable");
@@ -273,6 +279,7 @@ const sortDirection = computed(() => (search.value.sort.dir === "asc" ? t("Lowes
 // --- Listings ----------------------------------------------------------------------------------
 const PAGE = 10;
 const query = () => buildQuery(search.value);
+const resultsQuery = () => (session.value.results ? JSON.parse(session.value.results.query) : query());
 const stale = computed(() => !!session.value.results && (session.value.results.query !== JSON.stringify(query()) || session.value.results.league !== league.value));
 
 /** The next listings of the search, 10 at most: one request, on the user's click. */
@@ -296,6 +303,7 @@ async function searchItems() {
     error.value = t("The trade site only answers weighted sums when you are logged in: press Trade site to run this search there, or untick the weighted group.");
     return layout();
   }
+  searchVersion.value++;
   const own = session.value;
   const sent = query();
   const where = league.value;
@@ -352,6 +360,7 @@ async function searchExchange() {
     return layout();
   }
   if (selfPaid()) return layout();
+  searchVersion.value++;
   const own = session.value;
   const sent = buildExchangeQuery(exchange.value);
   const where = league.value;
@@ -526,7 +535,7 @@ watch(
               <span v-if="stale" class="stale"> · {{ t("the search changed: press Search again") }}</span>
             </p>
             <TradeListings
-              v-if="session.results.listings.length" :listings="session.results.listings" :league="session.results.league" :query="query"
+              v-if="session.results.listings.length" :listings="session.results.listings" :league="session.results.league" :query="resultsQuery" :still-current="stillCurrent"
               :rules="item ? rules : undefined" :item-class="item?.itemClass" :score-levels="scoreLevels" @layout="layout" @error="(text) => (error = text)"
             />
             <p v-if="!session.results.total" class="hint">{{ t("Nothing on sale matches: remove a filter, or lower a value.") }}</p>
@@ -567,7 +576,7 @@ watch(
           <section v-if="session.offers" ref="shownResults" class="results">
             <h3>{{ t("Offers") }}</h3>
             <p class="total">{{ t("{n} sellers on the exchange", { n: session.offers.total.toLocaleString() }) }}<span v-if="staleOffers" class="stale"> · {{ t("the search changed: press Search again") }}</span></p>
-            <ExchangeOffers v-if="session.offers.list.length" :offers="sortedOffers.slice(0, session.offers.shown)" :item-name="exchangeName" @layout="layout" @error="(text) => (error = text)" />
+            <ExchangeOffers v-if="session.offers.list.length" :offers="sortedOffers.slice(0, session.offers.shown)" :item-name="exchangeName" :still-current="stillCurrent" @layout="layout" @error="(text) => (error = text)" />
             <p v-else class="hint">{{ t("No seller matches: ask for less stock, or accept other currencies.") }}</p>
             <button v-if="session.offers.shown < session.offers.list.length" type="button" class="load-more" @click="session.offers.shown += OFFERS_SHOWN">{{ t("Show more ({shown} of {total})", { shown: session.offers.shown, total: session.offers.list.length }) }}</button>
           </section>
