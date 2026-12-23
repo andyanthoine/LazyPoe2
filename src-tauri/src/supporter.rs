@@ -69,17 +69,23 @@ pub fn supporter_status(app: AppHandle) -> bool {
 
 /// Saves the code when it matches the name; returns whether it did.
 #[tauri::command]
-pub fn unlock_supporter(app: AppHandle, name: String, code: String) -> Result<bool, String> {
+pub async fn unlock_supporter(app: AppHandle, name: String, code: String) -> Result<bool, String> {
     if !is_valid(&name, &code) {
         crate::log::line("Donor code refused.");
         return Ok(false);
     }
-    settings::update(&app, |s| {
-        s.supporter = Some(SupporterCode { name: normalize(&name), code: clean(&code) });
-        Ok(())
-    })?;
-    crate::log::line("Donor code accepted: donate button removed.");
-    Ok(true)
+    let supporter = SupporterCode { name: normalize(&name), code: clean(&code) };
+    // Off the UI thread: a held settings file is tried again for up to a second.
+    tauri::async_runtime::spawn_blocking(move || -> Result<bool, String> {
+        settings::update(&app, |s| {
+            s.supporter = Some(supporter);
+            Ok(())
+        })?;
+        crate::log::line("Donor code accepted: donate button removed.");
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

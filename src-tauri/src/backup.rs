@@ -156,54 +156,107 @@ pub fn summarize(current: &Settings, backup: &Backup) -> Result<ImportSummary, S
     })
 }
 
+/// Cap imported files so a huge or unrelated file can't exhaust memory.
+const MAX_BACKUP_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Reads a backup file's UTF-8 text, refusing files larger than `max_bytes`.
+fn read_limited(path: &std::path::Path, max_bytes: u64) -> Result<String, String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|_| "This file can't be read.".to_string())?;
+    if file.metadata().is_ok_and(|m| m.len() > max_bytes) {
+        return Err("This file is too large to be a LazyPoe2 settings file.".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(max_bytes + 1).read_to_end(&mut bytes).map_err(|_| "This file can't be read.".to_string())?;
+    if bytes.len() as u64 > max_bytes {
+        return Err("This file is too large to be a LazyPoe2 settings file.".into());
+    }
+    String::from_utf8(bytes).map_err(|_| "This file can't be read.".to_string())
+}
+
+/// Validates before mutating saved crafts/trades, and keeps `pending` intact on error so the user can retry.
+fn run_import(
+    pending: &Mutex<Option<Backup>>,
+    apply: bool,
+    validate: impl FnOnce(&Backup) -> Result<(), String>,
+    import_saved: impl FnOnce(&Backup) -> Result<(), String>,
+    update_settings: impl FnOnce(&Backup) -> Result<(), String>,
+) -> Result<Option<String>, String> {
+    if !apply {
+        let mut slot = pending.lock().unwrap_or_else(|e| e.into_inner());
+        return slot.take().map(|_| None).ok_or_else(|| "No file to import.".into());
+    }
+    let Some(backup) = pending.lock().unwrap_or_else(|e| e.into_inner()).clone() else {
+        return Err("No file to import.".into());
+    };
+    validate(&backup)?;
+    import_saved(&backup)?;
+    update_settings(&backup)?;
+    *pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    Ok(Some(backup.kind))
+}
+
 /// Asks where to save, then writes the backup. Returns false when the user cancelled.
 #[tauri::command]
 pub async fn export_settings(app: AppHandle, window: WebviewWindow, profiles_only: bool, personal: bool) -> Result<bool, String> {
-    let backup = build(&app, &settings::current(&app), profiles_only, personal)?;
-    let name = if profiles_only { "LazyPoe2-profiles.json" } else { "LazyPoe2-settings.json" };
-    let picked = app
-        .dialog()
-        .file()
-        .set_parent(&window)
-        .add_filter("LazyPoe2 settings", &["json"])
-        .set_file_name(name)
-        .blocking_save_file();
-    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(false) };
-    let json = serde_json::to_string_pretty(&backup).map_err(|e| e.to_string())?;
-    std::fs::write(&path, json).map_err(|e| e.to_string())?;
-    crate::log::line(format!("Settings exported ({}{}).", backup.kind, if personal { ", with personal data" } else { "" }));
-    Ok(true)
+    tauri::async_runtime::spawn_blocking(move || -> Result<bool, String> {
+        let backup = build(&app, &settings::current(&app), profiles_only, personal)?;
+        let name = if profiles_only { "LazyPoe2-profiles.json" } else { "LazyPoe2-settings.json" };
+        let picked = app
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .add_filter("LazyPoe2 settings", &["json"])
+            .set_file_name(name)
+            .blocking_save_file();
+        let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(false) };
+        let json = serde_json::to_string_pretty(&backup).map_err(|e| e.to_string())?;
+        settings::write_file(&path, &json)?;
+        crate::log::line(format!("Settings exported ({}{}).", backup.kind, if personal { ", with personal data" } else { "" }));
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Asks for a file and reads it; applied only by `import_apply`. None when the user cancelled.
 #[tauri::command]
 pub async fn import_pick(app: AppHandle, window: WebviewWindow) -> Result<Option<ImportSummary>, String> {
-    let picked = app.dialog().file().set_parent(&window).add_filter("LazyPoe2 settings", &["json"]).blocking_pick_file();
-    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
-    let text = std::fs::read_to_string(&path).map_err(|_| "This file can't be read.".to_string())?;
-    let backup = parse(&text)?;
-    let summary = summarize(&settings::current(&app), &backup)?;
-    *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(backup);
-    Ok(Some(summary))
+    tauri::async_runtime::spawn_blocking(move || -> Result<Option<ImportSummary>, String> {
+        let picked = app.dialog().file().set_parent(&window).add_filter("LazyPoe2 settings", &["json"]).blocking_pick_file();
+        let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
+        let text = read_limited(&path, MAX_BACKUP_BYTES)?;
+        let backup = parse(&text)?;
+        let summary = summarize(&settings::current(&app), &backup)?;
+        *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(backup);
+        Ok(Some(summary))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Applies the file picked by `import_pick` (or forgets it when `apply` is false).
 #[tauri::command]
-pub fn import_apply(app: AppHandle, apply: bool) -> Result<(), String> {
-    let Some(backup) = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take() else {
-        return Err("No file to import.".into());
-    };
+pub async fn import_apply(app: AppHandle, apply: bool) -> Result<(), String> {
     if !apply {
+        run_import(&PENDING, false, |_| Ok(()), |_| Ok(()), |_| Ok(()))?;
         return Ok(());
     }
-    // First, as they only add: when it fails, nothing else changes; tried again, nothing comes twice.
-    crate::saved::import(&app, saved_to_apply(&backup))?;
-    settings::update(&app, |s| {
-        *s = merged(s, &backup)?;
+    // Off the UI thread: a held settings file is tried again for up to a second.
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        if let Some(kind) = run_import(
+            &PENDING,
+            true,
+            |backup| merged(&settings::current(&app), backup).map(|_| ()),
+            |backup| crate::saved::import(&app, saved_to_apply(backup)),
+            |backup| settings::update(&app, |s| { *s = merged(s, backup)?; Ok(()) }).map(|_| ()),
+        )? {
+            crate::log::line(format!("Settings imported ({kind})."));
+        }
         Ok(())
-    })?;
-    crate::log::line(format!("Settings imported ({}).", backup.kind));
-    Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -342,5 +395,55 @@ mod tests {
         assert!(next.chat_commands);
         assert_eq!(next.shortcuts.hideout.code, "F6");
         assert!(!serde_json::to_string(&parsed).unwrap().contains("0123456789abcdef"));
+    }
+
+    #[test]
+    fn import_read_enforces_size_limit_and_utf8() {
+        let dir = std::env::temp_dir().join(format!("lazypoe2-backup-limit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("backup.json");
+
+        assert!(read_limited(&file, 16).is_err());
+        std::fs::write(&file, "1234567890123456").unwrap();
+        assert_eq!(read_limited(&file, 16).unwrap(), "1234567890123456");
+        std::fs::write(&file, "12345678901234567").unwrap();
+        assert!(read_limited(&file, 16).unwrap_err().contains("too large"));
+        std::fs::write(&file, [0xFFu8, 0xFE]).unwrap();
+        assert_eq!(read_limited(&file, 16).unwrap_err(), "This file can't be read.");
+        assert_eq!(MAX_BACKUP_BYTES, 16 * 1024 * 1024);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn import_validates_before_saved_and_keeps_pending_until_success_or_cancel() {
+        let backup = Backup { app: "LazyPoe2".into(), kind: "all".into(), ..Default::default() };
+        let pending = Mutex::new(Some(backup));
+
+        // Validation fails before saved::import runs; pending stays for retry or cancel.
+        let mut saved_called = false;
+        let err = run_import(&pending, true, |_| Err("bad".into()), |_| { saved_called = true; Ok(()) }, |_| Ok(())).unwrap_err();
+        assert_eq!(err, "bad");
+        assert!(!saved_called);
+        assert!(pending.lock().unwrap().is_some());
+
+        // Write failure keeps pending intact so retrying can succeed.
+        let err = run_import(&pending, true, |_| Ok(()), |_| Ok(()), |_| Err("locked".into())).unwrap_err();
+        assert_eq!(err, "locked");
+        assert!(pending.lock().unwrap().is_some());
+
+        // Succeeding clears pending and returns the imported kind.
+        assert_eq!(run_import(&pending, true, |_| Ok(()), |_| Ok(()), |_| Ok(())).unwrap(), Some("all".into()));
+        assert!(pending.lock().unwrap().is_none());
+        assert!(run_import(&pending, true, |_| Ok(()), |_| Ok(()), |_| Ok(())).is_err());
+
+        // Cancelling clears pending without running import steps.
+        *pending.lock().unwrap() = Some(Backup { app: "LazyPoe2".into(), kind: "profiles".into(), ..Default::default() });
+        assert_eq!(
+            run_import(&pending, false, |_| panic!("validate"), |_| panic!("saved"), |_| panic!("update")).unwrap(),
+            None,
+        );
+        assert!(pending.lock().unwrap().is_none());
     }
 }

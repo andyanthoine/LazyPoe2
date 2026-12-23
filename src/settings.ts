@@ -242,7 +242,13 @@ export const getSettings = () => invoke<Settings>("get_settings");
 export type Changes<T> = T extends readonly unknown[] ? T : T extends object ? { [K in keyof T]?: Changes<T[K]> | null } : T;
 
 /** Saves these settings over the ones as they are now (never a whole copy, which may be old); returns them all. */
-export const saveSettings = (changes: Changes<Settings>) => invoke<Settings>("save_settings", { changes });
+export function saveSettings(changes: Changes<Settings>): Promise<Settings> {
+  // One save at a time, in order: the app writes off its UI thread, where a later save could pass.
+  const run = saving.then(() => invoke<Settings>("save_settings", { changes }));
+  saving = run.catch(() => undefined);
+  return run;
+}
+let saving: Promise<unknown> = Promise.resolve();
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
