@@ -25,11 +25,16 @@ impl Watch {
             self.gone_since = None;
             return false;
         }
+        if !enabled {
+            self.seen = false;
+            self.gone_since = None;
+            return false;
+        }
         if !self.seen {
             return false;
         }
         let since = *self.gone_since.get_or_insert(now);
-        enabled && now.duration_since(since) >= GRACE
+        now.saturating_duration_since(since) >= GRACE
     }
 }
 
@@ -86,5 +91,43 @@ mod tests {
         w.observe(false, true, t);
         assert!(!w.observe(false, false, t + Duration::from_secs(1)));
         assert!(!w.observe(false, false, t + Duration::from_secs(60)));
+    }
+
+    #[test]
+    fn enabling_after_game_closed_earlier_does_not_quit_immediately() {
+        let mut w = Watch::default();
+        let t = Instant::now();
+        // Game runs and exits while the option is off.
+        assert!(!w.observe(false, true, t));
+        assert!(!w.observe(false, false, t + Duration::from_secs(1)));
+        // More than the grace delay passes, then the user turns the option on.
+        assert!(!w.observe(true, false, t + Duration::from_secs(60)));
+        assert!(!w.observe(true, false, t + Duration::from_secs(120)));
+        // Once the game starts again and later closes for the grace delay, it quits.
+        assert!(!w.observe(true, true, t + Duration::from_secs(130)));
+        assert!(!w.observe(true, false, t + Duration::from_secs(131)));
+        assert!(!w.observe(true, false, t + Duration::from_secs(140)));
+        assert!(w.observe(true, false, t + Duration::from_secs(141)));
+    }
+
+    #[test]
+    fn enabling_while_game_runs_quits_after_it_closes() {
+        let mut w = Watch::default();
+        let t = Instant::now();
+        assert!(!w.observe(false, true, t));
+        assert!(!w.observe(true, true, t + Duration::from_secs(5)));
+        assert!(!w.observe(true, false, t + Duration::from_secs(10)));
+        assert!(!w.observe(true, false, t + Duration::from_secs(19)));
+        assert!(w.observe(true, false, t + Duration::from_secs(20)));
+    }
+
+    #[test]
+    fn disabling_during_grace_resets_watch() {
+        let mut w = Watch::default();
+        let t = Instant::now();
+        assert!(!w.observe(true, true, t));
+        assert!(!w.observe(true, false, t + Duration::from_secs(1)));
+        assert!(!w.observe(false, false, t + Duration::from_secs(5)));
+        assert!(!w.observe(true, false, t + Duration::from_secs(30)));
     }
 }

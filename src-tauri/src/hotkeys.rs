@@ -6,16 +6,16 @@
 //! reserved: it still reaches the game and other apps (Exiled Exchange's F5, a browser…).
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Listener, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetMessageW, KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, SetWindowsHookExW,
-    WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_LBUTTONDOWN,
+    UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
     WM_MOUSEHWHEEL, WM_MOUSEWHEEL,
 };
@@ -69,41 +69,198 @@ fn to_shortcut(binding: &Binding) -> Option<Shortcut> {
     text.parse().ok()
 }
 
-/// Bindings that should be active right now, with their action.
-fn active_bindings(app: &AppHandle) -> Vec<(Binding, Action)> {
-    let current = settings::current(app);
-    let in_game = is_game_focused() || overlay::is_focused(app);
-    let mut active = Vec::new();
-    // The main keys, then the alternate ones: both do the same.
-    for shortcuts in [current.shortcuts, current.alt_shortcuts] {
-        if in_game {
-            active.push((shortcuts.mod_check, Action::ModCheck));
-            active.push((shortcuts.mod_check_sticky, Action::ModCheckSticky));
-            active.push((shortcuts.trade_search, Action::TradeSearch));
-            active.push((shortcuts.trade_site, Action::TradeSite));
-            active.push((shortcuts.compare, Action::Compare));
-            active.push((shortcuts.advanced_crafting, Action::AdvancedCrafting));
-            active.push((shortcuts.advanced_trading, Action::AdvancedTrading));
-            if current.screen_read {
-                active.push((shortcuts.screen_read, Action::ScreenRead));
-            }
-        }
-        // Chat commands: only when turned on, and only to the game itself (the chat is there).
-        if current.chat_commands && is_game_focused() {
-            active.push((shortcuts.hideout, Action::Hideout));
-        }
-        if in_game && overlay::is_visible(app) {
-            active.push((shortcuts.close_overlay, Action::CloseOverlay));
-        }
-        // Works anywhere, not only in the game. A key is watched by `watch_show_window_key`
-        // (never reserved); a mouse button goes through the mouse hook.
-        active.push((shortcuts.notepad, Action::Notepad));
-        if shortcuts.show_window.is_set() && shortcuts.show_window.is_mouse() {
-            active.push((shortcuts.show_window, Action::ShowWindow));
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Scope {
+    InGame,
+    GameOnly,
+    InGameOverlayVisible,
+    Anywhere,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Modifiers {
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Focus {
+    game: bool,
+    overlay: bool,
+    overlay_visible: bool,
+}
+
+impl Scope {
+    fn is_active(self, focus: Focus) -> bool {
+        match self {
+            Self::InGame => focus.game || focus.overlay,
+            Self::GameOnly => focus.game,
+            Self::InGameOverlayVisible => (focus.game || focus.overlay) && focus.overlay_visible,
+            Self::Anywhere => true,
         }
     }
-    active.retain(|(binding, _)| binding.is_set());
-    active
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct ConfiguredBinding {
+    binding: Binding,
+    action: Action,
+    scope: Scope,
+    shortcut: Option<Shortcut>,
+}
+
+/// Cached shortcut bindings read by low-level input hooks without cloning `Settings` or taking
+/// `SettingsState`'s lock on every keystroke/click.
+static CACHED_BINDINGS: Mutex<Option<Arc<Vec<ConfiguredBinding>>>> = Mutex::new(None);
+
+fn configured_bindings(current: &settings::Settings) -> Vec<ConfiguredBinding> {
+    let mut entries = Vec::new();
+    let mut push = |binding: &Binding, action: Action, scope: Scope| {
+        if binding.is_set() {
+            entries.push(ConfiguredBinding {
+                shortcut: to_shortcut(binding),
+                binding: binding.clone(),
+                action,
+                scope,
+            });
+        }
+    };
+    // The main keys, then the alternate ones: both do the same.
+    for shortcuts in [&current.shortcuts, &current.alt_shortcuts] {
+        push(&shortcuts.mod_check, Action::ModCheck, Scope::InGame);
+        push(&shortcuts.mod_check_sticky, Action::ModCheckSticky, Scope::InGame);
+        push(&shortcuts.trade_search, Action::TradeSearch, Scope::InGame);
+        push(&shortcuts.trade_site, Action::TradeSite, Scope::InGame);
+        push(&shortcuts.compare, Action::Compare, Scope::InGame);
+        push(&shortcuts.advanced_crafting, Action::AdvancedCrafting, Scope::InGame);
+        push(&shortcuts.advanced_trading, Action::AdvancedTrading, Scope::InGame);
+        if current.screen_read {
+            push(&shortcuts.screen_read, Action::ScreenRead, Scope::InGame);
+        }
+        // Chat commands: only when turned on, and only to the game itself (the chat is there).
+        if current.chat_commands {
+            push(&shortcuts.hideout, Action::Hideout, Scope::GameOnly);
+        }
+        push(&shortcuts.close_overlay, Action::CloseOverlay, Scope::InGameOverlayVisible);
+        // Works anywhere, not only in the game. A key is watched by `watch_show_window_key`
+        // (never reserved); a mouse button goes through the mouse hook.
+        push(&shortcuts.notepad, Action::Notepad, Scope::Anywhere);
+        if shortcuts.show_window.is_mouse() {
+            push(&shortcuts.show_window, Action::ShowWindow, Scope::Anywhere);
+        }
+    }
+    entries
+}
+
+fn update_cached_bindings(current: &settings::Settings) -> Arc<Vec<ConfiguredBinding>> {
+    let next = configured_bindings(current);
+    let mut cache = CACHED_BINDINGS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(existing) = cache.as_ref()
+        && **existing == next
+    {
+        return Arc::clone(existing);
+    }
+    let arc = Arc::new(next);
+    *cache = Some(Arc::clone(&arc));
+    arc
+}
+
+fn refresh_cached_bindings(app: &AppHandle) -> Arc<Vec<ConfiguredBinding>> {
+    let current = settings::current(app);
+    update_cached_bindings(&current)
+}
+
+fn cached_bindings() -> Option<Arc<Vec<ConfiguredBinding>>> {
+    CACHED_BINDINGS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+fn modifiers_state() -> Modifiers {
+    Modifiers {
+        ctrl: is_key_down(VK_CONTROL),
+        alt: is_key_down(VK_MENU),
+        shift: is_key_down(VK_SHIFT),
+    }
+}
+
+fn focus_state(app: &AppHandle) -> Focus {
+    Focus {
+        game: is_game_focused(),
+        overlay: overlay::is_focused(app),
+        overlay_visible: overlay::is_visible(app),
+    }
+}
+
+struct LazyFocus<F> {
+    load: Option<F>,
+    value: Option<Focus>,
+}
+
+impl<F: FnOnce() -> Focus> LazyFocus<F> {
+    fn new(load: F) -> Self {
+        Self { load: Some(load), value: None }
+    }
+
+    fn get(&mut self) -> Focus {
+        if let Some(value) = self.value {
+            return value;
+        }
+        let load = self.load.take().expect("focus loaded at most once");
+        let value = load();
+        self.value = Some(value);
+        value
+    }
+}
+
+fn match_mouse_binding(
+    bindings: &[ConfiguredBinding],
+    button: &str,
+    mods: Modifiers,
+    focus: impl FnOnce() -> Focus,
+) -> Option<Action> {
+    let mut lazy = LazyFocus::new(focus);
+    for entry in bindings {
+        if entry.binding.code == button
+            && matches_modifiers(&entry.binding, mods.ctrl, mods.alt, mods.shift)
+            && (entry.scope == Scope::Anywhere || entry.scope.is_active(lazy.get()))
+        {
+            return Some(entry.action);
+        }
+    }
+    None
+}
+
+fn match_key_bindings(
+    bindings: &[ConfiguredBinding],
+    vk: u32,
+    mods: Modifiers,
+    focus: impl FnOnce() -> Focus,
+) -> Vec<(Option<Shortcut>, Action)> {
+    let mut lazy = LazyFocus::new(focus);
+    let mut pressed = Vec::new();
+    for entry in bindings {
+        if entry.binding.vk == vk
+            && !entry.binding.is_mouse()
+            && matches_modifiers(&entry.binding, mods.ctrl, mods.alt, mods.shift)
+            && (entry.scope == Scope::Anywhere || entry.scope.is_active(lazy.get()))
+        {
+            pressed.push((entry.shortcut, entry.action));
+        }
+    }
+    pressed
+}
+
+fn desired_shortcuts(bindings: &[ConfiguredBinding], focus: Focus) -> Vec<(Shortcut, Action)> {
+    let mut desired: Vec<(Shortcut, Action)> = Vec::new();
+    for entry in bindings {
+        if entry.scope.is_active(focus)
+            && let Some(s) = entry.shortcut
+            && !desired.iter().any(|(d, _)| *d == s)
+        {
+            desired.push((s, entry.action));
+        }
+    }
+    desired
 }
 
 pub fn run_action(app: &AppHandle, action: Action) {
@@ -164,14 +321,8 @@ pub fn sync_keyboard_shortcuts(app: AppHandle) {
         } else {
             last_front.clear();
         }
-        let mut desired: Vec<(Shortcut, Action)> = Vec::new();
-        for (binding, action) in active_bindings(&app) {
-            if let Some(s) = to_shortcut(&binding)
-                && !desired.iter().any(|(d, _)| *d == s)
-            {
-                desired.push((s, action));
-            }
-        }
+        let bindings = refresh_cached_bindings(&app);
+        let desired = desired_shortcuts(&bindings, focus_state(&app));
         let state = app.state::<Registered>();
         if attempts.due(&desired, &state.0, Instant::now()) {
             let shortcuts = app.global_shortcut();
@@ -245,10 +396,9 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
         }
         if !injected {
             if let Some(button) = button {
-                let action = active_bindings(app)
-                    .into_iter()
-                    .find(|(b, _)| b.code == button && modifiers_match(b))
-                    .map(|(_, a)| a);
+                let action = cached_bindings().and_then(|bindings| {
+                    match_mouse_binding(&bindings, button, modifiers_state(), || focus_state(app))
+                });
                 if action != Some(Action::ScreenRead) {
                     crate::labels::note_input();
                 }
@@ -377,17 +527,19 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
         if info.flags.0 & LLKHF_INJECTED.0 == 0 {
             let slot = &SWALLOW_REPEATS[(info.vkCode & 0xFF) as usize];
             if let Some(app) = HOOK_APP.get() {
-                let pressed: Vec<_> = active_bindings(app)
-                    .into_iter()
-                    .filter(|(binding, _)| binding.vk == info.vkCode && !binding.is_mouse() && modifiers_match(binding))
-                    .map(|(binding, action)| (to_shortcut(&binding), action))
-                    .collect();
+                let pressed = cached_bindings()
+                    .map(|bindings| match_key_bindings(&bindings, info.vkCode, modifiers_state(), || focus_state(app)))
+                    .unwrap_or_default();
                 if touches_page(info.vkCode, slot.load(Ordering::SeqCst), pressed.iter().any(|(_, action)| *action == Action::ScreenRead)) {
                     crate::labels::note_input();
                 }
-                let matched = pressed.iter().any(|(shortcut, _)| {
-                    shortcut.is_some_and(|shortcut| app.state::<Registered>().0.lock().unwrap().iter().any(|(s, _)| *s == shortcut))
-                });
+                let matched = !pressed.is_empty() && {
+                    let state = app.state::<Registered>();
+                    let registered = state.0.lock().unwrap_or_else(|e| e.into_inner());
+                    pressed.iter().any(|(shortcut, _)| {
+                        shortcut.is_some_and(|shortcut| registered.iter().any(|(s, _)| *s == shortcut))
+                    })
+                };
                 // A key the plugin can't register: acts from here and is kept from the game, as a mouse button.
                 let hooked = pressed.iter().find(|(shortcut, _)| shortcut.is_none()).map(|(_, action)| *action);
                 if let Some(action) = hooked.filter(|_| !matched && arm_press(slot, true)) {
@@ -440,20 +592,46 @@ pub fn key_held(vk: u16) -> bool {
 
 /// Installs the low-level mouse and keyboard hooks on their own thread (they need a message loop).
 pub fn start_mouse_hook(app: AppHandle) {
+    refresh_cached_bindings(&app);
+    let _ = app.listen("settings-changed", |event| {
+        if let Ok(settings) = serde_json::from_str::<settings::Settings>(event.payload()) {
+            update_cached_bindings(&settings);
+        }
+    });
     let _ = HOOK_APP.set(app);
     std::thread::spawn(|| {
         // SAFETY: installs global low-level hooks; the message loop below keeps them alive.
         unsafe {
-            match SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), None, 0) {
-                Ok(_) => KEYBOARD_HOOK.store(true, Ordering::SeqCst),
-                Err(e) => crate::log::line(format!("[hotkeys] keyboard hook failed: {e}")),
-            }
-            if let Err(e) = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), None, 0) {
-                crate::log::line(format!("[hotkeys] mouse hook failed: {e}"));
-                return;
-            }
+            let kb_hook = match SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), None, 0) {
+                Ok(hook) => {
+                    KEYBOARD_HOOK.store(true, Ordering::SeqCst);
+                    Some(hook)
+                }
+                Err(e) => {
+                    crate::log::line(format!("[hotkeys] keyboard hook failed: {e}"));
+                    None
+                }
+            };
+            let mouse_hook = match SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), None, 0) {
+                Ok(hook) => hook,
+                Err(e) => {
+                    crate::log::line(format!("[hotkeys] mouse hook failed: {e}"));
+                    if let Some(hook) = kb_hook {
+                        let _ = UnhookWindowsHookEx(hook);
+                    }
+                    KEYBOARD_HOOK.store(false, Ordering::SeqCst);
+                    forget_released_keys();
+                    return;
+                }
+            };
             let mut msg = MSG::default();
-            while GetMessageW(&mut msg, None, 0, 0).as_bool() {}
+            while GetMessageW(&mut msg, None, 0, 0).0 > 0 {}
+            let _ = UnhookWindowsHookEx(mouse_hook);
+            if let Some(hook) = kb_hook {
+                let _ = UnhookWindowsHookEx(hook);
+            }
+            KEYBOARD_HOOK.store(false, Ordering::SeqCst);
+            forget_released_keys();
         }
     });
 }
@@ -514,6 +692,67 @@ mod tests {
         }
         assert_eq!(pending.load(Ordering::SeqCst), 0);
         assert_eq!(mouse_bit("ordinary"), 0);
+    }
+
+    #[test]
+    fn cached_bindings_match_scopes_without_querying_focus_on_miss() {
+        let mut s = settings::Settings {
+            chat_commands: true,
+            screen_read: true,
+            ..Default::default()
+        };
+        s.shortcuts.notepad = Binding { code: "F8".into(), vk: 0x77, modifiers: vec![], label: "F8".into() };
+        s.shortcuts.show_window = Binding { code: "MouseBack".into(), vk: 0x05, modifiers: vec![], label: "Mouse 4".into() };
+        s.alt_shortcuts.mod_check = Binding { code: "Oem8".into(), vk: 0xDF, modifiers: vec!["Alt".into()], label: "Alt + !".into() };
+        let bindings = configured_bindings(&s);
+
+        let no_mods = Modifiers { ctrl: false, alt: false, shift: false };
+        let alt_only = Modifiers { ctrl: false, alt: true, shift: false };
+        let outside = Focus { game: false, overlay: false, overlay_visible: false };
+        let game_only = Focus { game: true, overlay: false, overlay_visible: false };
+        let overlay_only = Focus { game: false, overlay: true, overlay_visible: true };
+
+        // Unrelated key / mouse button never evaluates focus.
+        assert!(match_key_bindings(&bindings, 0x5A, no_mods, || panic!("focus queried on miss")).is_empty());
+        assert_eq!(match_mouse_binding(&bindings, "MouseLeft", no_mods, || panic!("focus queried on miss")), None);
+
+        // Anywhere bindings match without needing focus.
+        assert_eq!(match_mouse_binding(&bindings, "MouseBack", no_mods, || panic!("focus queried for anywhere")), Some(Action::ShowWindow));
+        let notepad = match_key_bindings(&bindings, 0x77, no_mods, || panic!("focus queried for anywhere"));
+        assert_eq!(notepad.len(), 1);
+        assert_eq!(notepad[0].1, Action::Notepad);
+
+        // GameOnly (hideout = F5 / 0x74) matches in game, not when only overlay is focused.
+        assert_eq!(match_key_bindings(&bindings, 0x74, no_mods, || game_only).len(), 1);
+        assert!(match_key_bindings(&bindings, 0x74, no_mods, || overlay_only).is_empty());
+
+        // InGame (mod_check = Alt+V / 0x56, alt = Alt+Oem8 / 0xDF) matches in game or overlay, not outside.
+        assert_eq!(match_key_bindings(&bindings, 0x56, alt_only, || game_only).len(), 1);
+        assert_eq!(match_key_bindings(&bindings, 0x56, alt_only, || overlay_only).len(), 1);
+        assert!(match_key_bindings(&bindings, 0x56, alt_only, || outside).is_empty());
+        let oem8 = match_key_bindings(&bindings, 0xDF, alt_only, || game_only);
+        assert_eq!(oem8, vec![(None, Action::ModCheck)]);
+
+        // CloseOverlay (Escape / 0x1B) requires overlay_visible too.
+        assert!(match_key_bindings(&bindings, 0x1B, no_mods, || game_only).is_empty());
+        assert_eq!(match_key_bindings(&bindings, 0x1B, no_mods, || overlay_only).len(), 1);
+
+        // Turning off chat_commands and screen_read omits both from configured bindings.
+        s.chat_commands = false;
+        s.screen_read = false;
+        let disabled = configured_bindings(&s);
+        assert!(match_key_bindings(&disabled, 0x74, no_mods, || game_only).is_empty());
+        assert!(match_key_bindings(&disabled, 0x42, alt_only, || game_only).is_empty());
+
+        // desired_shortcuts skips mouse & unknown keys and respects scope.
+        let desired_out = desired_shortcuts(&bindings, outside);
+        assert_eq!(desired_out.len(), 1);
+        assert_eq!(desired_out[0].1, Action::Notepad);
+        let desired_game = desired_shortcuts(&bindings, game_only);
+        assert!(desired_game.iter().any(|(_, a)| *a == Action::ModCheck));
+        assert!(desired_game.iter().any(|(_, a)| *a == Action::Hideout));
+        assert!(!desired_game.iter().any(|(_, a)| *a == Action::CloseOverlay));
+        assert!(!desired_game.iter().any(|(_, a)| *a == Action::ShowWindow));
     }
 }
 

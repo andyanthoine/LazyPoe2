@@ -10,7 +10,7 @@
 //! prepared hidden as soon as the overlay was pinned, which becomes the current one; the pinned
 //! window stays on screen, on its own, until its close button (or unpin) closes it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::sleep;
@@ -51,6 +51,8 @@ pub struct OverlayState {
     spare: Mutex<Option<String>>,
     /// Overlay windows whose page is loaded (listening for checks).
     ready: Mutex<HashSet<String>>,
+    /// Cached native handles of overlay windows by label, read from input hooks without touching Tauri windows.
+    hwnds: Mutex<HashMap<String, isize>>,
     next_id: AtomicU64,
     anchor: Mutex<Option<Anchor>>,
     /// Bumped on each show/hide; stops stale cursor watchers.
@@ -69,6 +71,7 @@ impl Default for OverlayState {
             current: Mutex::new(OVERLAY_LABEL.into()),
             spare: Mutex::new(None),
             ready: Mutex::new(HashSet::new()),
+            hwnds: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
             anchor: Mutex::new(None),
             generation: AtomicU64::new(0),
@@ -79,12 +82,61 @@ impl Default for OverlayState {
     }
 }
 
+impl OverlayState {
+    fn cache_hwnd(&self, label: &str, hwnd: isize) {
+        if hwnd != 0 {
+            self.hwnds.lock().unwrap_or_else(|e| e.into_inner()).insert(label.to_string(), hwnd);
+        }
+    }
+
+    fn remove_window(&self, label: &str) {
+        self.hwnds.lock().unwrap_or_else(|e| e.into_inner()).remove(label);
+        self.ready.lock().unwrap_or_else(|e| e.into_inner()).remove(label);
+        let mut spare = self.spare.lock().unwrap_or_else(|e| e.into_inner());
+        if spare.as_deref() == Some(label) {
+            *spare = None;
+        }
+    }
+
+    fn contains_hwnd(&self, hwnd: isize) -> bool {
+        hwnd != 0 && self.hwnds.lock().unwrap_or_else(|e| e.into_inner()).values().any(|&h| h == hwnd)
+    }
+}
+
 pub fn current_label(app: &AppHandle) -> String {
     app.state::<OverlayState>().current.lock().unwrap().clone()
 }
 
+pub fn is_current_label(app: &AppHandle, label: &str) -> bool {
+    label == current_label(app)
+}
+
 fn is_current(app: &AppHandle, window: &WebviewWindow) -> bool {
-    window.label() == current_label(app)
+    is_current_label(app, window.label())
+}
+
+fn is_left_behind(label: &str, current: &str, spare: Option<&str>) -> bool {
+    label.starts_with(OVERLAY_LABEL) && label != current && spare != Some(label)
+}
+
+fn register_window(app: &AppHandle, window: &WebviewWindow) {
+    if let Some(hwnd) = overlay_hwnd(window) {
+        app.state::<OverlayState>().cache_hwnd(window.label(), hwnd);
+    }
+}
+
+/// Caches the native handles of overlay windows created at startup (before input hooks start).
+pub fn register_initial_windows(app: &AppHandle) {
+    for window in overlay_windows(app) {
+        register_window(app, &window);
+    }
+}
+
+/// Cleans up cached overlay state when an overlay window is destroyed.
+pub fn on_window_destroyed(app: &AppHandle, label: &str) {
+    if label.starts_with(OVERLAY_LABEL) {
+        app.state::<OverlayState>().remove_window(label);
+    }
 }
 
 /// Every overlay window: the current one and the pinned ones left on screen.
@@ -141,7 +193,10 @@ fn prepare_spare(app: &AppHandle) {
             .shadow(false)
             .build();
         match built {
-            Ok(_) => crate::debug::line(format!("[overlay] {label} prepared for the next check")),
+            Ok(window) => {
+                register_window(&app, &window);
+                crate::debug::line(format!("[overlay] {label} prepared for the next check"));
+            }
             Err(e) => {
                 crate::debug::line(format!("[overlay] could not prepare another overlay window: {e}"));
                 *app.state::<OverlayState>().spare.lock().unwrap() = None;
@@ -153,6 +208,7 @@ fn prepare_spare(app: &AppHandle) {
 /// An overlay window's page is loaded and listening for checks.
 #[tauri::command]
 pub fn overlay_ready(app: AppHandle, window: WebviewWindow) {
+    register_window(&app, &window);
     app.state::<OverlayState>().ready.lock().unwrap().insert(window.label().to_string());
 }
 
@@ -162,7 +218,7 @@ fn close_left_behind(app: &AppHandle, window: &WebviewWindow) {
     if let Some(hwnd) = overlay_hwnd(window) {
         give_keyboard_back(hwnd);
     }
-    app.state::<OverlayState>().ready.lock().unwrap().remove(window.label());
+    app.state::<OverlayState>().remove_window(window.label());
     let _ = window.close();
 }
 
@@ -171,9 +227,9 @@ pub fn is_visible(app: &AppHandle) -> bool {
 }
 
 /// True when an overlay window itself is in front (the user clicked into it).
+/// Reads only cached handles so low-level input hooks never call `window.hwnd()`.
 pub fn is_focused(app: &AppHandle) -> bool {
-    let fg = foreground();
-    overlay_windows(app).iter().filter_map(overlay_hwnd).any(|hwnd| hwnd == fg)
+    app.state::<OverlayState>().contains_hwnd(foreground())
 }
 
 /// Gives the keyboard back to the game, when this overlay has it: never takes the front from
@@ -303,7 +359,11 @@ pub fn show_overlay(app: AppHandle, window: WebviewWindow, content_width: f64, c
     let anchor = state.anchor.lock().unwrap().ok_or("no anchor")?;
     let scale = window.scale_factor().map_err(|e| e.to_string())?;
     let game = anchor.game;
-    let before = area_of(overlay_hwnd(&window).unwrap_or_default());
+    let raw_hwnd = overlay_hwnd(&window);
+    if let Some(raw) = raw_hwnd {
+        state.cache_hwnd(window.label(), raw);
+    }
+    let before = area_of(raw_hwnd.unwrap_or_default());
 
     // The game's side panels (inventory/stash) are 370/600 of the game height wide.
     let panel = game.height * 370 / 600;
@@ -341,7 +401,9 @@ pub fn show_overlay(app: AppHandle, window: WebviewWindow, content_width: f64, c
     if how.refit {
         return Ok(()); // On screen and watched already.
     }
-    let hwnd = HWND(overlay_hwnd(&window).ok_or("no overlay handle")? as _);
+    let raw = raw_hwnd.or_else(|| overlay_hwnd(&window)).ok_or("no overlay handle")?;
+    state.cache_hwnd(window.label(), raw);
+    let hwnd = HWND(raw as _);
     // SAFETY: valid window handle; show and raise without activating (the game keeps focus).
     // WS_EX_NOACTIVATE also keeps clicks on the overlay from activating it: the game stays in
     // front, so its "mute in background" option doesn't cut the sound.
@@ -401,6 +463,7 @@ pub fn remember_overlay_position(app: AppHandle, window: WebviewWindow) -> Resul
 pub fn overlay_keyboard(window: WebviewWindow, on: bool) -> Result<(), String> {
     use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
     let raw = overlay_hwnd(&window).ok_or("no overlay handle")?;
+    window.app_handle().state::<OverlayState>().cache_hwnd(window.label(), raw);
     let hwnd = HWND(raw as _);
     // SAFETY: a live window handle of this app.
     unsafe {
@@ -604,8 +667,14 @@ pub fn dismiss_without_game(app: &AppHandle) {
         crate::log::line("Overlay closed: the game's window is gone.");
     }
     hide(app, "the game's window is gone");
+    let current = current_label(app);
+    let spare = state.spare.lock().unwrap_or_else(|e| e.into_inner()).clone();
     for window in overlay_windows(app) {
-        if let Some(hwnd) = overlay_hwnd(&window) {
+        let label = window.label();
+        if is_left_behind(label, &current, spare.as_deref()) {
+            state.remove_window(label);
+            let _ = window.close();
+        } else if let Some(hwnd) = overlay_hwnd(&window) {
             // SAFETY: live app-owned window; never activates another application.
             let _ = unsafe { ShowWindow(HWND(hwnd as _), SW_HIDE) };
         }
@@ -650,5 +719,39 @@ mod lifecycle_tests {
                 assert!(!invalidate_missing_game(&state, false));
             }
         }
+    }
+
+    #[test]
+    fn hwnd_cache_tracks_overlay_windows_and_cleans_up_on_remove() {
+        let state = OverlayState::default();
+        state.cache_hwnd("overlay", 0);
+        assert!(!state.contains_hwnd(0));
+
+        state.cache_hwnd("overlay", 0x1001);
+        state.cache_hwnd("overlay-1", 0x1002);
+        state.ready.lock().unwrap().insert("overlay-1".into());
+        *state.spare.lock().unwrap() = Some("overlay-2".into());
+
+        assert!(state.contains_hwnd(0x1001));
+        assert!(state.contains_hwnd(0x1002));
+        assert!(!state.contains_hwnd(0x9999));
+
+        state.remove_window("overlay-1");
+        assert!(!state.contains_hwnd(0x1002));
+        assert!(!state.ready.lock().unwrap().contains("overlay-1"));
+        assert_eq!(state.spare.lock().unwrap().as_deref(), Some("overlay-2"));
+
+        state.remove_window("overlay-2");
+        assert!(state.spare.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn left_behind_filter_keeps_current_and_spare_and_closes_pinned() {
+        assert!(!is_left_behind("overlay-1", "overlay-1", Some("overlay-2")));
+        assert!(!is_left_behind("overlay-2", "overlay-1", Some("overlay-2")));
+        assert!(is_left_behind("overlay", "overlay-1", Some("overlay-2")));
+        assert!(is_left_behind("overlay-0", "overlay-1", None));
+        assert!(!is_left_behind("main", "overlay-1", Some("overlay-2")));
+        assert!(!is_left_behind("labels", "overlay-1", Some("overlay-2")));
     }
 }
