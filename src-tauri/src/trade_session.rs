@@ -12,7 +12,7 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -33,8 +33,16 @@ pub const REFUSED: &str = "The trade site refused your login, so LazyPoe2 won't 
 
 /// Read once, kept in memory while the app runs.
 static SESSION: Mutex<Option<Option<String>>> = Mutex::new(None);
+/// Incremented whenever the saved login changes (sign-in, sign-out, turn-off).
+static GENERATION: AtomicU64 = AtomicU64::new(0);
 /// The site answered 401 or 403 to this login: not sent again until another one is saved.
 static WAS_REFUSED: AtomicBool = AtomicBool::new(false);
+
+/// A saved login tagged with the generation at which it was read.
+pub struct Login {
+    pub id: String,
+    pub generation: u64,
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct TravelStatus {
@@ -56,7 +64,10 @@ fn folder(app: &AppHandle) -> Option<PathBuf> {
 }
 
 fn protect(data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
-    let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
+    let cb_data = u32::try_from(data.len()).ok()?;
+    let empty = 0u8;
+    let pb_data = if data.is_empty() { std::ptr::from_ref(&empty) } else { data.as_ptr() }.cast_mut();
+    let input = CRYPT_INTEGER_BLOB { cbData: cb_data, pbData: pb_data };
     let mut output = CRYPT_INTEGER_BLOB::default();
     // SAFETY: valid input blob; the output is allocated by Windows and freed below.
     unsafe {
@@ -66,14 +77,21 @@ fn protect(data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
             CryptUnprotectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut output)
         };
         ok.ok()?;
-        let bytes = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
-        let _ = LocalFree(Some(HLOCAL(output.pbData as _)));
-        Some(bytes)
+        let bytes = if output.cbData == 0 {
+            Some(Vec::new())
+        } else if output.pbData.is_null() {
+            None
+        } else {
+            Some(std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec())
+        };
+        if !output.pbData.is_null() {
+            let _ = LocalFree(Some(HLOCAL(output.pbData as _)));
+        }
+        bytes
     }
 }
 
-fn saved(app: &AppHandle) -> Option<String> {
-    let mut session = SESSION.lock().unwrap_or_else(|e| e.into_inner());
+fn load_saved(session: &mut Option<Option<String>>, app: &AppHandle) -> Option<String> {
     session
         .get_or_insert_with(|| {
             let bytes = std::fs::read(folder(app)?.join(FILE)).ok()?;
@@ -82,19 +100,46 @@ fn saved(app: &AppHandle) -> Option<String> {
         .clone()
 }
 
+fn set_session(value: Option<String>) -> u64 {
+    let mut session = SESSION.lock().unwrap_or_else(|e| e.into_inner());
+    *session = Some(value);
+    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    WAS_REFUSED.store(false, Ordering::SeqCst);
+    generation
+}
+
 /// The login to send: none while travel is off, nor once the site refused it.
-pub fn usable(app: &AppHandle) -> Option<String> {
-    if on(app) && !is_refused() { saved(app) } else { None }
+pub fn usable(app: &AppHandle) -> Option<Login> {
+    if !on(app) {
+        return None;
+    }
+    let mut session = SESSION.lock().unwrap_or_else(|e| e.into_inner());
+    if is_refused() {
+        return None;
+    }
+    let id = load_saved(&mut session, app)?;
+    Some(Login { id, generation: GENERATION.load(Ordering::SeqCst) })
 }
 
 pub fn is_refused() -> bool {
     WAS_REFUSED.load(Ordering::SeqCst)
 }
 
-/// The site refused the login: it isn't sent any more.
-pub fn refused() {
-    WAS_REFUSED.store(true, Ordering::SeqCst);
-    crate::log::line("Travel to hideout: the trade site refused the login, not sent again.");
+/// Marks the active login generation as refused; ignores stale generations and duplicates.
+fn mark_refused(generation: u64) -> bool {
+    let _session = SESSION.lock().unwrap_or_else(|e| e.into_inner());
+    if generation != GENERATION.load(Ordering::SeqCst) {
+        return false;
+    }
+    !WAS_REFUSED.swap(true, Ordering::SeqCst)
+}
+
+/// The site refused the login: it isn't sent any more, and every window hears of it.
+pub fn refused(app: &AppHandle, generation: u64) {
+    if mark_refused(generation) {
+        crate::log::line("Travel to hideout: the trade site refused the login, not sent again.");
+        tell(app);
+    }
 }
 
 /// Writes `bytes` to a temporary file, then moves it over `file`: a write that fails leaves the
@@ -138,14 +183,17 @@ pub fn delete_unused_logins(app: &AppHandle) {
 
 fn delete_login(app: &AppHandle) -> Result<(), String> {
     // Forgotten at once, even if the file can't be deleted.
-    *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = Some(None);
-    WAS_REFUSED.store(false, Ordering::SeqCst);
+    set_session(None);
     delete_in(&folder(app).ok_or("no settings folder")?, &FILES).map(drop).map_err(|e| e.to_string())
 }
 
 fn status(app: &AppHandle) -> TravelStatus {
     let on = on(app);
-    TravelStatus { on, login: on && saved(app).is_some() }
+    let login = on && {
+        let mut session = SESSION.lock().unwrap_or_else(|e| e.into_inner());
+        !is_refused() && load_saved(&mut session, app).is_some()
+    };
+    TravelStatus { on, login }
 }
 
 /// Every window hears of it: the buttons come and go at once.
@@ -211,8 +259,7 @@ pub fn travel_sign_in(app: AppHandle, id: String) -> Result<TravelStatus, String
     let dir = folder(&app).ok_or("no settings folder")?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     replace_file(&dir.join(FILE), &encrypted)?;
-    *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = Some(Some(id));
-    WAS_REFUSED.store(false, Ordering::SeqCst);
+    set_session(Some(id));
     Ok(tell(&app))
 }
 
@@ -255,6 +302,33 @@ mod tests {
         let encrypted = protect(LOGIN.as_bytes(), true).expect("encrypt");
         assert!(!encrypted.windows(LOGIN.len()).any(|w| w == LOGIN.as_bytes()));
         assert_eq!(protect(&encrypted, false).expect("decrypt"), LOGIN.as_bytes());
+    }
+
+    #[test]
+    fn protects_empty_slice() {
+        if let Some(encrypted) = protect(&[], true) {
+            assert!(protect(&encrypted, false).expect("decrypt empty").is_empty());
+        }
+        assert!(protect(&[], false).is_none());
+    }
+
+    #[test]
+    fn stale_refusal_does_not_poison_a_new_login() {
+        let g1 = set_session(Some(LOGIN.into()));
+        let g2 = set_session(Some(LOGIN.into()));
+        assert!(g2 > g1);
+        // A late 401/403 from the replaced login is ignored.
+        assert!(!mark_refused(g1));
+        assert!(!is_refused());
+        // A refusal for the active login trips once and ignores duplicates.
+        assert!(mark_refused(g2));
+        assert!(is_refused());
+        assert!(!mark_refused(g2));
+        // Signing out clears refusal and advances the generation.
+        let g3 = set_session(None);
+        assert!(g3 > g2);
+        assert!(!is_refused());
+        assert!(!mark_refused(g2));
     }
 
     #[test]
