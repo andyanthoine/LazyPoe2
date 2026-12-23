@@ -321,6 +321,21 @@ describe("negative values", () => {
     expect(pick.min).toBe(-13);
     expect(pick.max).toBeUndefined();
   });
+
+  it("marks a negative resistance total row as negative and searches it with min, not max", () => {
+    const text = rareGloves
+      .replace(/\+18% to Lightning Resistance \(rune\)\r?\n/, "")
+      .replace("+24(21-25)% to Fire Resistance", "-13(-15--10)% to Fire Resistance");
+    const found = tradeRows(parseItem(text)!, data);
+    const total = found.rows.find((r) => r.key === "t-pseudo.pseudo_total_fire_resistance")!;
+    expect(total.value).toBe(-13);
+    expect(total.negative).toBe(true);
+    const exact = presetPicks(found, "exact", OPTIONS)[total.key];
+    expect(exact).toEqual({ checked: true, min: -13 });
+    const similar = presetPicks(found, "similar", OPTIONS)[total.key];
+    expect(similar.min).toBe(-15);
+    expect(similar.max).toBeUndefined();
+  });
 });
 
 describe("rarity filter", () => {

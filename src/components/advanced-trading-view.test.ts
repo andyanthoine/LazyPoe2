@@ -270,3 +270,49 @@ it("a search left for the browser or a click in the game is found again when the
   expect(again.root.all("section", "results")).toHaveLength(0);
   again.close();
 });
+
+it("disabling a stat row or group clears an orphaned sort key back to price", async () => {
+  const { root, problems, close } = open();
+  await fresh(root);
+  await enter(root.all("input", "finder")[0]!, "maximum life");
+  await click(button(root, "found-stat"));
+  await enter(root.all("input", "finder")[0]!, "");
+
+  const order = () => root.all("select", "order")[0]!;
+  const statOption = order().all("option").find((o) => String(o.props.value).startsWith("stat."))!;
+  expect(statOption).toBeDefined();
+  await enter(order(), String(statOption.props.value));
+  expect((await siteQuery(root)).sort).toEqual({ [statOption.props.value as string]: "desc" });
+
+  // Unticking the stat row resets the orphaned sort key back to price.
+  const rowCheckbox = () => root.all("label", "stat-label")[0]!.all("input")[0]!;
+  await (rowCheckbox().props.onChange as () => void)();
+  await flush();
+  expect(order().props.value).toBe("price");
+  expect((await siteQuery(root)).sort).toEqual({ price: "asc" });
+
+  // Re-tick the row, sort by it again, then untick the whole group.
+  await (rowCheckbox().props.onChange as () => void)();
+  await flush();
+  await enter(order(), String(statOption.props.value));
+  expect((await siteQuery(root)).sort).toEqual({ [statOption.props.value as string]: "desc" });
+  const groupCheckbox = root.all("section", "group")[0]!.all("div", "group-head")[0]!.all("input")[0]!;
+  await (groupCheckbox.props.onChange as () => void)();
+  await flush();
+  expect(order().props.value).toBe("price");
+  expect((await siteQuery(root)).sort).toEqual({ price: "asc" });
+
+  // Unticking a weighted group selected as statgroup.N resets sort back to price too.
+  await click(root.all("button", "new-group").find((b) => b.text === "+ Weighted Sum")!);
+  const weightedOpt = order().all("option").find((o) => String(o.props.value).startsWith("statgroup."))!;
+  expect(weightedOpt).toBeDefined();
+  await enter(order(), String(weightedOpt.props.value));
+  expect((await siteQuery(root)).sort).toEqual({ [weightedOpt.props.value as string]: "desc" });
+  const weightedCheckbox = root.all("section", "group")[1]!.all("div", "group-head")[0]!.all("input")[0]!;
+  await (weightedCheckbox.props.onChange as () => void)();
+  await flush();
+  expect(order().props.value).toBe("price");
+  expect((await siteQuery(root)).sort).toEqual({ price: "asc" });
+  expect(problems).toEqual([]);
+  close();
+});

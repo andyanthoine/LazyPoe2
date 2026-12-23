@@ -49,6 +49,22 @@ describe("values after a quality change", () => {
     const { item } = quality("Blacksmith's Whetstone", stateOf(sword), 20);
     expect(item.weapon).toEqual({ ...sword.weapon, physical: [60, 120] });
   });
+  it("basic quality orbs follow Maximum Quality above 20%, cap at it, and unblock Vaal Infuser", () => {
+    const capped: ParsedItem = { ...sword, quality: 20, runes: ["One Hand Swords: Maximum Quality is 40%"] };
+    const whetstone = methods.find((m) => m.name === "Blacksmith's Whetstone")!;
+    const infuser = methods.find((m) => m.name === "Vaal Blacksmith's Infuser")!;
+    expect(methodStatus(whetstone, craftContext(capped, data)).state).toBe("yes");
+    expect(methodStatus(infuser, craftContext(capped, data)).state).toBe("no");
+    const stage = start("Blacksmith's Whetstone", stateOf(capped));
+    expect(stage).toMatchObject({ type: "number", min: 21, max: 40 });
+    const at40 = quality("Blacksmith's Whetstone", stateOf(capped), 40);
+    expect(at40.item.quality).toBe(40);
+    expect(methodStatus(whetstone, craftContext(at40.item, data))).toMatchObject({ state: "no", reason: expect.stringMatching(/40%/) });
+    expect(methodStatus(infuser, craftContext(at40.item, data))).toMatchObject({ state: "yes", preview: { qualityRange: [41, 50] } });
+    // Unrecognised wording about Maximum Quality refuses rather than falling back to 20%.
+    const unknownCap: ParsedItem = { ...sword, quality: 10, runes: ["Unknown Maximum Quality rule"] };
+    expect(methodStatus(whetstone, craftContext(unknownCap, data))).toMatchObject({ state: "no", reason: "The maximum quality isn't known for this copy." });
+  });
   it("catalyst quality and items without these values keep the note", () => {
     expect(atQuality({ ...gloves, qualityType: "Life Modifiers" }, 20)).toBeUndefined();
     const { item, notes } = quality("Armourer's Scrap", stateOf({ ...gloves, defences: undefined }), 20);

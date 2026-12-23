@@ -1,6 +1,7 @@
 import { modData } from "../mod-data";
 import { canBeRare, craftedCount, craftedLimit, hiddenSide, isDesecrated, isFractured, isUnrevealed, maxAffixes, type ParsedItem } from "./parser";
 import type { AffixKind, EssenceDef, ModFamily, ModTier, PossibleMods } from "./possible-mods";
+import { maximumQuality } from "./utility-crafting";
 
 /** Currency icons from the official CDN (as listed by the trade site's static data). */
 export const CDN = "https://web.poecdn.com/gen/image/";
@@ -525,8 +526,10 @@ export function applyCurrency(
         bauble: ["LifeFlask", "ManaFlask"],
       };
       if (!ctx.itemClass || !targets[id].includes(ctx.itemClass)) return fail("This currency can't be used on this item.");
-      if ((item.quality ?? 0) >= 20) return fail("Quality currency cannot raise this item above 20% quality.");
-      return only("Improves quality up to 20%. The amount per use depends on the item level; it does not add or remove affixes.");
+      const cap = maximumQuality(item);
+      if (cap === undefined) return fail("The maximum quality isn't known for this copy.");
+      if ((item.quality ?? 0) >= cap) return fail(`Quality currency cannot raise this item above ${cap}% quality.`);
+      return only(`Improves quality up to ${cap}%. The amount per use depends on the item level; it does not add or remove affixes.`);
     }
     case "divine":
       if (item.rarity === "Normal" || item.mods.length === 0) return fail("No modifier to reroll.");

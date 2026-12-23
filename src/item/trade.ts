@@ -585,7 +585,8 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
     totals.set("pseudo.pseudo_total_elemental_resistance", { label: "total Elemental Resistance", parts, value });
   }
   for (const [id, t] of totals) {
-    const row: TradeRow = { key: `t-${id}`, group: "total", label: t.label, target: { kind: "stat", id }, value: round(t.value) };
+    const value = round(t.value);
+    const row: TradeRow = { key: `t-${id}`, group: "total", label: t.label, target: { kind: "stat", id }, value, negative: value < 0 || undefined };
     linkTo(row, t.parts);
     rows.push(row);
   }

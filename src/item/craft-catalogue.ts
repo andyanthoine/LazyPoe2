@@ -29,6 +29,7 @@ import {
   desecratedMods,
   findBaseName,
   isRelic,
+  matchingModDef,
   possibleMods,
   type EssenceDef,
   type ModData,
@@ -272,7 +273,8 @@ export function familiesClash(a: string, b: string, data: ModData): boolean {
 export function modFamilies(item: ParsedItem, data: ModData): (string | undefined)[] {
   const base = data.bases[findBaseName(item, data) ?? ""];
   const pool = base ? [...data.mods, ...data.desecrated, ...(data.bloodforged ?? [])].filter((d) => canSpawn(d, base)) : [];
-  return (item.mods as SimulatedMod[]).map((m) => (m.kind !== "prefix" && m.kind !== "suffix" ? undefined : (m.family ?? pool.find((d) => d.kind === m.kind && d.name === m.name)?.type)));
+  const local = item.language === "fr" ? data.fr : item.language === "es" ? data.es : undefined;
+  return (item.mods as SimulatedMod[]).map((m) => (m.kind !== "prefix" && m.kind !== "suffix" ? undefined : (m.family ?? matchingModDef(m, pool, local)?.type)));
 }
 /** The item's modifiers (indexes) that can't stay beside a modifier of a family: read when first asked. */
 export function clashingMods(item: ParsedItem, data: ModData): (type: string) => number[] {

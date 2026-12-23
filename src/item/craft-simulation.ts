@@ -310,8 +310,11 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
     case "whetstone":
     case "scrap":
     case "etcher":
-    case "bauble":
-      return qualityStage((start.quality ?? 0) + 1, 20);
+    case "bauble": {
+      const cap = maximumQuality(start);
+      if (cap === undefined) return blocked(say("The maximum quality isn't known for this copy."));
+      return qualityStage(Math.min(cap, (start.quality ?? 0) + 1), cap);
+    }
     case "desecrate": {
       if (activeOmens(method, ctx).includes("Omen of Putrefaction")) return blocked(say("Omen of Putrefaction: how many Unrevealed modifiers it leaves isn't known, so the simulated item can't continue from it."));
       const REVEALED = say("Which modifier did you pick at the Well of Souls?");

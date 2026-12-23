@@ -1,4 +1,4 @@
-import type { FrenchData } from "./french";
+import { frenchModText, statKey, type FrenchData } from "./french";
 // Works out which modifiers can still roll in an item's free affix slots,
 // using the crafting rules: base tags, item level and mod groups.
 
@@ -216,12 +216,46 @@ function familyTiers(sortedByLevelDesc: ModDef[], weight: WeightOf = noWeight): 
   return sortedByLevelDesc.map((d, i) => ({ tier: i + 1, name: d.name, level: d.level, text: d.text, weight: weight(d) }));
 }
 
+const stripModTag = (line: string) =>
+  line.replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|augmented)\)$/i, "");
+const statKeys = (lines: string[]) => lines.map((l) => statKey(stripModTag(l))).join("\n");
+const localData = (item: ParsedItem, data: ModData): FrenchData | undefined =>
+  item.language === "fr" ? data.fr : item.language === "es" ? data.es : undefined;
+
+/**
+ * Definitions in `pool` matching a modifier's `kind` and `name`. When multiple definitions share
+ * `kind`+`name` (e.g. colliding regular mods, Desecrated `of Ulaman`, Bloodforged `of Blood`),
+ * disambiguates using normalized stat keys, falling back to `kind`+`name` matches only if lines
+ * cannot disambiguate.
+ */
+export function matchingModDefs(mod: ParsedItem["mods"][number], pool: ModDef[], local?: FrenchData): ModDef[] {
+  if ((mod.kind !== "prefix" && mod.kind !== "suffix") || !mod.name) return [];
+  const byName = pool.filter((d) => d.kind === mod.kind && d.name === mod.name);
+  if (byName.length <= 1 || !mod.lines.length) return byName;
+  const mine = statKeys(mod.lines);
+  if (!mine) return byName;
+  const mineEn = local
+    ? mod.lines.map((l) => { const k = statKey(stripModTag(l)); return local.toEnglish[k] ?? k; }).join("\n")
+    : mine;
+  const exact = byName.filter((d) => {
+    const defKey = d.text.split("\n").map(statKey).join("\n");
+    return defKey === mine || (local && (defKey === mineEn || d.text.split("\n").map((l) => statKey(frenchModText(l, local))).join("\n") === mine));
+  });
+  return exact.length ? exact : byName;
+}
+
+/** First definition in `pool` matching a modifier's `kind`, `name`, and disambiguated stat keys. */
+export function matchingModDef(mod: ParsedItem["mods"][number], pool: ModDef[], local?: FrenchData): ModDef | undefined {
+  return matchingModDefs(mod, pool, local)[0];
+}
+
 /** Every tier of the family of each of the item's affixes (same order as item.mods). */
 export function currentModTiers(item: ParsedItem, data: ModData): (ModTier[] | undefined)[] {
   const baseName = findBaseName(item, data);
   const pool = baseName ? modPool(baseName, data) : [];
+  const local = localData(item, data);
   return item.mods.map((mod) => {
-    const def = pool.find((d) => d.kind === mod.kind && d.name === mod.name);
+    const def = matchingModDef(mod, pool, local);
     if (!def) return undefined;
     const family = pool.filter((d) => d.kind === def.kind && d.type === def.type).sort((a, b) => b.level - a.level);
     return familyTiers(family, weightOf(baseName!, data));
@@ -243,10 +277,35 @@ export function baseTiers(baseName: string, data: ModData): { name: string; base
     .sort((a, b) => b.base.level - a.base.level);
 }
 
+function desecratedPool(baseName: string, data: ModData): ModDef[] {
+  let pool = desecratedCache.get(baseName);
+  if (!pool) {
+    const base = data.bases[baseName];
+    pool = base ? [...modPool(baseName, data), ...data.desecrated.filter((m) => canSpawn(m, base))] : [];
+    desecratedCache.set(baseName, pool);
+  }
+  return pool;
+}
+
+function bloodforgedPool(baseName: string, data: ModData): ModDef[] {
+  let pool = bloodforgedCache.get(baseName);
+  if (!pool) {
+    const base = data.bases[baseName];
+    pool = base ? (data.bloodforged ?? []).filter((m) => canSpawn(m, base)) : [];
+    bloodforgedCache.set(baseName, pool);
+  }
+  return pool;
+}
+
+/** Regular, desecrated and bloodforged mods that can spawn on `baseName`, for checking taken groups. */
+function takenPool(baseName: string, data: ModData): ModDef[] {
+  return [...desecratedPool(baseName, data), ...bloodforgedPool(baseName, data)];
+}
+
 export function possibleMods(item: ParsedItem, data: ModData): PossibleMods | undefined {
   const baseName = findBaseName(item, data);
   if (!baseName) return undefined;
-  return familiesFrom(item, baseName, modPool(baseName, data), takenGroups(item, modPool(baseName, data)), data);
+  return familiesFrom(item, baseName, modPool(baseName, data), takenGroups(item, takenPool(baseName, data), localData(item, data)), data);
 }
 
 const desecratedCache = new Map<string, ModDef[]>();
@@ -256,37 +315,24 @@ const desecratedCache = new Map<string, ModDef[]>();
  */
 export function desecratedMods(item: ParsedItem, data: ModData): PossibleMods | undefined {
   const baseName = findBaseName(item, data);
-  const base = baseName ? data.bases[baseName] : undefined;
-  if (!baseName || !base) return undefined;
-  let pool = desecratedCache.get(baseName);
-  if (!pool) {
-    pool = [...modPool(baseName, data), ...data.desecrated.filter((m) => canSpawn(m, base))];
-    desecratedCache.set(baseName, pool);
-  }
-  return familiesFrom(item, baseName, pool, takenGroups(item, modPool(baseName, data)), data);
+  if (!baseName || !data.bases[baseName]) return undefined;
+  return familiesFrom(item, baseName, desecratedPool(baseName, data), takenGroups(item, takenPool(baseName, data), localData(item, data)), data);
 }
 
 const bloodforgedCache = new Map<string, ModDef[]>();
 /** Bloodforged mods a Bloodmark can turn into on this item (reforging). */
 export function bloodforgedMods(item: ParsedItem, data: ModData): PossibleMods | undefined {
   const baseName = findBaseName(item, data);
-  const base = baseName ? data.bases[baseName] : undefined;
-  if (!baseName || !base) return undefined;
-  let pool = bloodforgedCache.get(baseName);
-  if (!pool) {
-    pool = (data.bloodforged ?? []).filter((m) => canSpawn(m, base));
-    bloodforgedCache.set(baseName, pool);
-  }
-  return familiesFrom(item, baseName, pool, takenGroups(item, modPool(baseName, data)), data);
+  if (!baseName || !data.bases[baseName]) return undefined;
+  return familiesFrom(item, baseName, bloodforgedPool(baseName, data), takenGroups(item, takenPool(baseName, data), localData(item, data)), data);
 }
 
 /** Groups already taken by the item's existing affixes. */
-function takenGroups(item: ParsedItem, pool: ModDef[]): Set<string> {
+function takenGroups(item: ParsedItem, pool: ModDef[], local?: FrenchData): Set<string> {
   const taken = new Set<string>();
   for (const mod of item.mods) {
-    if (mod.kind !== "prefix" && mod.kind !== "suffix") continue;
-    for (const def of pool) {
-      if (def.kind === mod.kind && def.name === mod.name) def.groups.forEach((g) => taken.add(g));
+    for (const def of matchingModDefs(mod, pool, local)) {
+      def.groups.forEach((g) => taken.add(g));
     }
   }
   return taken;
