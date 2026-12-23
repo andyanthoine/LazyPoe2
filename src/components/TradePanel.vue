@@ -271,8 +271,16 @@ async function fetchMore() {
 
 /** Counts the searches: a newer one (another item) makes the replies of older ones obsolete. */
 const runSearch = latestSearch();
+const searchVersion = ref(0);
+const stillCurrent = computed(() => {
+  const version = searchVersion.value;
+  return () => searchVersion.value === version;
+});
+/** The search the shown listings were found with: unsent later edits do not affect seller links. */
+const resultsQuery = () => (results.value ? JSON.parse(results.value.query) : currentQuery());
 async function searchPrices() {
   if (refused()) return;
+  searchVersion.value++;
   const query = currentQuery();
   const currency = priceCurrency.value;
   const exclusions=[...excludedCurrencies.value];
@@ -293,8 +301,9 @@ async function searchPrices() {
   nextTick(() => emit("layout"));
 }
 // Each new item: its prices searched once, right away (two requests).
-onUnmounted(() => { runSearch.invalidate(); results.value = null; });
+onUnmounted(() => { searchVersion.value++; runSearch.invalidate(); results.value = null; });
 watch([found, () => props.league], () => {
+  searchVersion.value++;
   runSearch.invalidate();
   loading.value = false;
   results.value = null;
@@ -481,7 +490,8 @@ watch([found, () => props.league], () => {
           v-if="results.listings.length"
           :listings="results.listings"
           :league="league"
-          :query="currentQuery"
+          :query="resultsQuery"
+          :still-current="stillCurrent"
           :rules="rules"
           :item-class="item.itemClass"
           :score-levels="scoreLevels"

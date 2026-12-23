@@ -13,6 +13,8 @@ defineProps<{
   offers: Offer[];
   /** The name of what is sold, when the search is for several items. */
   itemName?: (id: string) => string;
+  /** False once the list moved on to another search or closed. */
+  stillCurrent?: () => boolean;
 }>();
 const emit = defineEmits<{ layout: []; error: [text: string] }>();
 watchTravel();
@@ -29,7 +31,7 @@ watchTravel();
       <td class="stock" :title="t('In stock')">×{{ o.stock.toLocaleString() }}</td>
       <td class="age">{{ age(o.indexed) }}</td>
       <td class="seller" :title="o.seller">{{ o.seller }}</td>
-      <td v-if="travelState.on" class="go"><TravelButton :ticket="o.hideoutToken" @layout="emit('layout')" @error="(text) => emit('error', text)" /></td>
+      <td v-if="travelState.on" class="go"><TravelButton :ticket="o.hideoutToken" :still-current="stillCurrent" @layout="emit('layout')" @error="(text) => emit('error', text)" /></td>
     </tr>
   </table>
   <!-- Its risk and its explanation, wherever the button is. -->

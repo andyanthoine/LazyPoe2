@@ -17,8 +17,10 @@ import { travelState, watchTravel } from "../travel";
 const props = defineProps<{
   listings: Listing[];
   league: string;
-  /** The search as it is now, to open one seller's listings on the trade site. */
+  /** The search the listings were found with, to open one seller's listings on the trade site. */
   query: () => object;
+  /** False once the list moved on to another search or closed. */
+  stillCurrent?: () => boolean;
   /** Item check rules with points: each listing gets its gear score. */
   rules?: ItemRules;
   itemClass?: string;
@@ -86,7 +88,7 @@ const openListing = (l: Listing) => openUrl(tradeUrl(sellerQuery(props.query(), 
         >
           <AppIcon name="eye" style="width:13px;height:13px" />
         </button>
-        <TravelButton v-if="l.instant" :ticket="l.hideoutToken" @layout="emit('layout')" @error="(text) => emit('error', text)" />
+        <TravelButton v-if="l.instant" :ticket="l.hideoutToken" :still-current="stillCurrent" @layout="emit('layout')" @error="(text) => emit('error', text)" />
         <button
           :title="t('Open on the trade site, to see the item or travel to the seller\'s hideout')"
           @click="openListing(l)"
