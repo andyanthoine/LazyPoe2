@@ -3,16 +3,20 @@ use crate::settings;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, SW_SHOWNOACTIVATE, SetWindowLongPtrW, ShowWindow, WS_EX_NOACTIVATE,
 };
 
+/// How long a finished drag or resize waits for saved settings to catch up before expiring.
+const MOVING_TTL: Duration = Duration::from_secs(2);
+
 /// Where a note window is being dragged or resized (or was just dropped), by window label. While an
 /// entry is there, the periodic refresh keeps the window at that place (and size, for a resize)
 /// instead of the saved one, so it is never snapped back; the entry goes once the saved values have
-/// caught up.
+/// caught up or the short drop TTL expires.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Moving {
     x: i32,
@@ -20,6 +24,7 @@ struct Moving {
     /// Physical width and height, for a resize; a move keeps the saved size.
     size: Option<(i32, i32)>,
     active: bool,
+    at: Instant,
 }
 static MOVING: Mutex<Option<HashMap<String, Moving>>> = Mutex::new(None);
 fn moving(label: &str) -> Option<Moving> {
@@ -34,11 +39,28 @@ fn set_moving(label: &str, value: Option<Moving>) {
         };
     }
 }
+fn clear_moving() {
+    if let Ok(mut guard) = MOVING.lock()
+        && let Some(map) = guard.as_mut()
+    {
+        map.clear();
+    }
+}
 /// The place and size a note window should have: a drag or resize in progress (or one not yet
-/// saved) wins over the saved values; a finished one is forgotten once the saved values match it.
-fn target_rect(m: Option<Moving>, saved: (i32, i32), saved_size: (i32, i32)) -> ((i32, i32), (i32, i32), bool) {
+/// saved) wins over the saved values; a finished one is forgotten once the saved values match it
+/// or after `MOVING_TTL`.
+fn target_rect(
+    m: Option<Moving>,
+    saved: (i32, i32),
+    saved_size: (i32, i32),
+    now: Instant,
+) -> ((i32, i32), (i32, i32), bool) {
     match m {
-        Some(m) if m.active || (m.x, m.y) != saved || m.size.is_some_and(|z| z != saved_size) => {
+        Some(m)
+            if m.active
+                || (now.saturating_duration_since(m.at) < MOVING_TTL
+                    && ((m.x, m.y) != saved || m.size.is_some_and(|z| z != saved_size))) =>
+        {
             ((m.x, m.y), m.size.unwrap_or(saved_size), false)
         }
         Some(_) => (saved, saved_size, true),
@@ -206,10 +228,10 @@ pub fn move_note(app: AppHandle, window: WebviewWindow, x: f64, y: f64, done: bo
         return Ok(());
     }
     if !done {
-        set_moving(&label, Some(Moving { x: px, y: py, size: None, active: true }));
+        set_moving(&label, Some(Moving { x: px, y: py, size: None, active: true, at: Instant::now() }));
         return window.set_position(PhysicalPosition::new(px, py)).map_err(|e| e.to_string());
     }
-    set_moving(&label, Some(Moving { x: px, y: py, size: None, active: false }));
+    set_moving(&label, Some(Moving { x: px, y: py, size: None, active: false, at: Instant::now() }));
     let (x, y) = (px as f64, py as f64);
     let saved = settings::update(&app, |s| {
         index(&window)?;
@@ -266,11 +288,11 @@ pub fn resize_note(
             return Ok(());
         }
     } else {
-        set_moving(&label, Some(Moving { x: px, y: py, size: Some((w, h)), active: true }));
+        set_moving(&label, Some(Moving { x: px, y: py, size: Some((w, h)), active: true, at: Instant::now() }));
         window.set_position(PhysicalPosition::new(px, py)).map_err(|e| e.to_string())?;
         return window.set_size(PhysicalSize::new(w as u32, h as u32)).map_err(|e| e.to_string());
     }
-    set_moving(&label, Some(Moving { x: px, y: py, size: Some((w, h)), active: false }));
+    set_moving(&label, Some(Moving { x: px, y: py, size: Some((w, h)), active: false, at: Instant::now() }));
     let saved = settings::update(&app, |s| {
         if !unlocked(&app) {
             return Err("locked".into());
@@ -382,11 +404,13 @@ fn monitor_for(monitors: &[Area], note: Area) -> Option<usize> {
     best.map(|(i, ..)| i)
 }
 fn fit(w: &WebviewWindow, a: &Appearance) -> Result<(), String> {
-    let monitors = w.available_monitors().map_err(|e| e.to_string())?;
+    let m = moving(w.label());
+    let active = m.is_some_and(|m| m.active);
     let ((tx, ty), (tw, th), caught_up) = target_rect(
-        moving(w.label()),
+        m,
         (a.x.round() as i32, a.y.round() as i32),
         (a.width.round() as i32, a.height.round() as i32),
+        Instant::now(),
     );
     if caught_up {
         set_moving(w.label(), None);
@@ -395,20 +419,23 @@ fn fit(w: &WebviewWindow, a: &Appearance) -> Result<(), String> {
     let mut y = ty as f64;
     let mut width = tw as f64;
     let mut height = th as f64;
-    let areas: Vec<Area> = monitors
-        .iter()
-        .map(|m| {
-            let (p, z) = (m.position(), m.size());
-            (p.x as f64, p.y as f64, z.width as f64, z.height as f64)
-        })
-        .collect();
-    if let Some(m) = monitor_for(&areas, (x, y, width, height)).and_then(|i| monitors.get(i)) {
-        let p = m.position();
-        let z = m.size();
-        width = width.min(z.width as f64);
-        height = height.min(z.height as f64);
-        x = x.clamp(p.x as f64, p.x as f64 + z.width as f64 - width);
-        y = y.clamp(p.y as f64, p.y as f64 + z.height as f64 - height);
+    if !active {
+        let monitors = w.available_monitors().map_err(|e| e.to_string())?;
+        let areas: Vec<Area> = monitors
+            .iter()
+            .map(|m| {
+                let (p, z) = (m.position(), m.size());
+                (p.x as f64, p.y as f64, z.width as f64, z.height as f64)
+            })
+            .collect();
+        if let Some(m) = monitor_for(&areas, (x, y, width, height)).and_then(|i| monitors.get(i)) {
+            let p = m.position();
+            let z = m.size();
+            width = width.min(z.width as f64);
+            height = height.min(z.height as f64);
+            x = x.clamp(p.x as f64, p.x as f64 + z.width as f64 - width);
+            y = y.clamp(p.y as f64, p.y as f64 + z.height as f64 - height);
+        }
     }
     let position = PhysicalPosition::new(x as i32, y as i32);
     let size = PhysicalSize::new(width as u32, height as u32);
@@ -421,6 +448,7 @@ fn fit(w: &WebviewWindow, a: &Appearance) -> Result<(), String> {
     Ok(())
 }
 pub fn lock_all(app: &AppHandle) {
+    clear_moving();
     for (label, w) in app.webview_windows() {
         if label.starts_with("note-") && lock(&w, false).is_err() {
             let _ = w.hide();
@@ -432,6 +460,9 @@ pub fn start(app: AppHandle) {
         loop {
             let s = settings::current(&app);
             let editable = unlocked(&app);
+            if !editable {
+                clear_moving();
+            }
             {
                 // Only a note taken off the screen (hidden or deleted) loses its window.
                 for (label, w) in app.webview_windows() {
@@ -454,6 +485,7 @@ pub fn start(app: AppHandle) {
                     let w = if let Some(w) = app.get_webview_window(&label) {
                         w
                     } else {
+                        forget_lock(&label);
                         let Ok(w) =
                             WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html?view=note".into()))
                                 .title("LazyPoe2 Note")
@@ -559,9 +591,10 @@ mod tests {
     }
     #[test]
     fn click_without_movement_does_nothing() {
+        let now = Instant::now();
         // Released where the window already is, no drag: nothing is saved.
         assert!(!needs_save(Some((80, 90)), None, (80, 90)));
-        let dropped = Moving { x: 80, y: 90, size: None, active: false };
+        let dropped = Moving { x: 80, y: 90, size: None, active: false, at: now };
         assert!(!needs_save(Some((80, 90)), Some(dropped), (80, 90)));
         // A real drag is saved, even when dropped back where it started.
         assert!(needs_save(Some((80, 90)), Some(Moving { active: true, ..dropped }), (80, 90)));
@@ -571,33 +604,56 @@ mod tests {
     }
     #[test]
     fn a_drag_is_never_snapped_back_to_the_saved_place() {
+        let now = Instant::now();
         let saved = (80, 80);
         let size = (320, 180);
         // No drag: the saved place.
-        assert_eq!(target_rect(None, saved, size), (saved, size, false));
+        assert_eq!(target_rect(None, saved, size, now), (saved, size, false));
         // Dragging: the pointer's place, whatever is saved; the size stays.
-        let dragging = Moving { x: 500, y: 300, size: None, active: true };
-        assert_eq!(target_rect(Some(dragging), saved, size), ((500, 300), size, false));
-        assert_eq!(target_rect(Some(dragging), (500, 300), size), ((500, 300), size, false));
+        let dragging = Moving { x: 500, y: 300, size: None, active: true, at: now };
+        assert_eq!(target_rect(Some(dragging), saved, size, now), ((500, 300), size, false));
+        assert_eq!(target_rect(Some(dragging), (500, 300), size, now), ((500, 300), size, false));
         // Dropped but not saved yet: still the dropped place.
         let dropped = Moving { active: false, ..dragging };
-        assert_eq!(target_rect(Some(dropped), saved, size), ((500, 300), size, false));
+        assert_eq!(target_rect(Some(dropped), saved, size, now), ((500, 300), size, false));
         // Saved: the saved place, and the drag is forgotten.
-        assert_eq!(target_rect(Some(dropped), (500, 300), size), ((500, 300), size, true));
+        assert_eq!(target_rect(Some(dropped), (500, 300), size, now), ((500, 300), size, true));
     }
     #[test]
     fn a_resize_is_never_snapped_back_and_is_forgotten_once_saved() {
+        let now = Instant::now();
         let (saved, size) = ((80, 80), (320, 180));
         // Resizing from the left edge: the window moves and grows, whatever is saved.
-        let resizing = Moving { x: 40, y: 80, size: Some((360, 180)), active: true };
-        assert_eq!(target_rect(Some(resizing), saved, size), ((40, 80), (360, 180), false));
+        let resizing = Moving { x: 40, y: 80, size: Some((360, 180)), active: true, at: now };
+        assert_eq!(target_rect(Some(resizing), saved, size, now), ((40, 80), (360, 180), false));
         // Released, the save not read back yet: still the new rectangle.
         let released = Moving { active: false, ..resizing };
-        assert_eq!(target_rect(Some(released), saved, size), ((40, 80), (360, 180), false));
+        assert_eq!(target_rect(Some(released), saved, size, now), ((40, 80), (360, 180), false));
         // Place saved but not the size yet: still not caught up.
-        assert_eq!(target_rect(Some(released), (40, 80), size), ((40, 80), (360, 180), false));
+        assert_eq!(target_rect(Some(released), (40, 80), size, now), ((40, 80), (360, 180), false));
         // Both saved: forgotten.
-        assert_eq!(target_rect(Some(released), (40, 80), (360, 180)), ((40, 80), (360, 180), true));
+        assert_eq!(target_rect(Some(released), (40, 80), (360, 180), now), ((40, 80), (360, 180), true));
+    }
+    #[test]
+    fn finished_move_expires_after_ttl_while_active_drag_stays() {
+        let now = Instant::now();
+        let (saved, size) = ((80, 80), (320, 180));
+        let active = Moving { x: 500, y: 300, size: None, active: true, at: now };
+        assert_eq!(target_rect(Some(active), saved, size, now + MOVING_TTL + Duration::from_secs(5)), ((500, 300), size, false));
+        let dropped = Moving { active: false, ..active };
+        assert_eq!(target_rect(Some(dropped), saved, size, now + Duration::from_secs(1)), ((500, 300), size, false));
+        assert_eq!(target_rect(Some(dropped), saved, size, now + MOVING_TTL), (saved, size, true));
+    }
+    #[test]
+    fn clear_moving_drops_entries_so_locking_mid_drag_cannot_freeze_state() {
+        let now = Instant::now();
+        set_moving("note-0", Some(Moving { x: 400, y: 200, size: None, active: true, at: now }));
+        set_moving("note-1", Some(Moving { x: 100, y: 100, size: Some((300, 200)), active: false, at: now }));
+        assert!(moving("note-0").is_some());
+        assert!(moving("note-1").is_some());
+        clear_moving();
+        assert_eq!(moving("note-0"), None);
+        assert_eq!(moving("note-1"), None);
     }
     #[test]
     fn a_note_goes_to_the_monitor_it_covers_most_or_the_nearest() {

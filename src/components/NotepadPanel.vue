@@ -2,6 +2,7 @@
 import AppIcon from "./AppIcon.vue";
 import { nextTick, onMounted, ref, watch } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { normalizeNoteAppearance } from "../note-appearance";
 import { newNoteDetails, withNoteDefaults, changeNoteMode, copyNote, priorityIcons, cleanTitle, noteLabel, TITLE_MAX, type NoteDetails, type NoteMode } from "../note-details";
 import { copyNotepadText } from "../notepad";
 import { t } from "../i18n";
@@ -20,10 +21,10 @@ const rowButtons = ref<HTMLButtonElement[]>([]);
 const items = ref<HTMLLIElement[]>([]);
 const opened = ref<number | null>(null);
 onMounted(() => input.value?.focus());
-function setDraftDetails(value: NoteDetails) { draftDetails.value = value; }
+function setDraftDetails(value: NoteDetails) { draftDetails.value = { ...value, appearance: normalizeNoteAppearance(value.appearance) }; }
 function details(index:number):NoteDetails { return withNoteDefaults(props.settings.noteDetails?.[index]); }
 function label(index:number) { const l=noteLabel(details(index),index); return l.placeholder ? t("Note {n}",{n:index+1}) : l.text; }
-async function updateDetails(index:number, value:NoteDetails) { const all=props.settings.notepad.map((_,i)=>details(i)); all[index]=value; await persist([...props.settings.notepad],all); }
+async function updateDetails(index:number, value:NoteDetails) { const all=props.settings.notepad.map((_,i)=>details(i)); all[index]={...value,appearance:normalizeNoteAppearance(value.appearance)}; await persist([...props.settings.notepad],all); }
 async function persist(texts: string[], all = texts.map((_,i)=>details(i))) {
   busy.value = true;
   status.value = "";
@@ -38,8 +39,9 @@ async function save() {
   if (editing.value === null) texts.push(draft.value);
   else texts[editing.value] = draft.value;
   const all = props.settings.notepad.map((_,i)=>details(i));
-  if (editing.value === null) all.push(draftDetails.value);
-  else all[editing.value] = { ...draftDetails.value, appearance: { ...draftDetails.value.appearance, x: details(editing.value).appearance.x, y: details(editing.value).appearance.y } };
+  const clean = { ...draftDetails.value, appearance: normalizeNoteAppearance(draftDetails.value.appearance) };
+  if (editing.value === null) all.push(clean);
+  else all[editing.value] = { ...clean, appearance: normalizeNoteAppearance({ ...clean.appearance, x: details(editing.value).appearance.x, y: details(editing.value).appearance.y }) };
   if (await persist(texts, all)) { draftDetails.value = newNoteDetails(); draft.value = ""; editing.value = null; await nextTick(); input.value?.focus(); }
 }
 function edit(index: number) {

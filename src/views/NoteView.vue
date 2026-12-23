@@ -11,8 +11,8 @@ import type { NoteDetails } from "../note-details";
 import { priorityIcons, screenTitle } from "../note-details";
 const note = ref<{text:string;details:NoteDetails;unlocked:boolean}>();
 let stop:(()=>void)|undefined;
-onMounted(()=>{document.documentElement.style.background='transparent';stop=noteRefresh(()=>invoke<typeof note.value>("read_note"),value=>{note.value=value;});});
-onUnmounted(()=>stop?.());
+onMounted(()=>{document.documentElement.style.background='transparent';stop=noteRefresh(()=>invoke<typeof note.value>("read_note"),value=>{if(!value?.unlocked)cancelMotion();note.value=value;});});
+onUnmounted(()=>{stop?.();cancelMotion();});
 // The window follows the pointer while dragging (one native move per frame, nothing saved), then
 // the dropped place is saved once. The window is never rebuilt for a move, and a click without
 // movement sends nothing at all.
@@ -33,7 +33,7 @@ function move(e:PointerEvent){if(!drag)return;latest=e;if(frame)return;frame=req
 let dragged=false;
 function openInNotepad(){if(note.value?.unlocked && !dragged)void invoke("edit_note").catch(()=>{});}
 function close(){if(note.value?.unlocked)void invoke("hide_note").catch(()=>{});}
-async function up(e:PointerEvent){cancelAnimationFrame(frame);frame=0;const done=moveTo(e,true);dragged=drag?.moved===true;drag=undefined;await done;}
+async function up(e:PointerEvent){cancelAnimationFrame(frame);frame=0;const done=moveTo(e,true);dragged=drag?.moved===true;drag=undefined;latest=undefined;await done;}
 // Resizing from an edge or corner (unlocked only): the window follows the pointer, one native
 // resize per frame and nothing saved, then the new place and size are saved once. The handles keep
 // their pointer events to themselves, so a resize is never a drag nor a double-click to edit.
@@ -54,7 +54,13 @@ function startResize(edge:NoteEdge,e:PointerEvent){
  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 }
 function resizing(e:PointerEvent){if(!resize)return;latestResize=e;if(resizeFrame)return;resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;if(latestResize)void resizeTo(latestResize,false);});}
-async function endResize(e:PointerEvent){cancelAnimationFrame(resizeFrame);resizeFrame=0;const done=resizeTo(e,true);resize=undefined;await done;}
+async function endResize(e:PointerEvent){cancelAnimationFrame(resizeFrame);resizeFrame=0;const done=resizeTo(e,true);resize=undefined;latestResize=undefined;await done;}
+function cancelMotion(){
+ if(frame){cancelAnimationFrame(frame);frame=0;}
+ drag=undefined;latest=undefined;dragged=false;
+ if(resizeFrame){cancelAnimationFrame(resizeFrame);resizeFrame=0;}
+ resize=undefined;latestResize=undefined;
+}
 </script>
 <template>
  <section v-if="note" :class="{editable:note.unlocked}" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @dblclick="openInNotepad" :style="{fontFamily:note.details.appearance.font,fontSize:note.details.appearance.size+'px',color:note.details.appearance.color,background:`rgba(20,17,14,${note.details.appearance.background})`}">
