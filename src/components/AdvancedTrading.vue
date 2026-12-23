@@ -488,7 +488,7 @@ watch(
           </div>
           <section v-for="(g, gi) in search.stats" :key="gi" class="group" :class="{ switched: g.disabled }">
             <div class="group-head">
-              <input type="checkbox" :checked="!g.disabled" :title="t('Untick to keep the group without applying it')" :aria-label="t('Untick to keep the group without applying it')" @change="g.disabled = !g.disabled" />
+              <input type="checkbox" :checked="!g.disabled" :title="t('Untick to keep the group without applying it')" :aria-label="t('Untick to keep the group without applying it')" @change="g.disabled = !g.disabled; checkSort(search)" />
               <select class="group-type" :value="g.type" :aria-label="t('Kind of group')" @change="setGroupType(g, typed($event) as StatGroupType)"><option v-for="k in GROUP_TYPES" :key="k.id" :value="k.id">{{ t(k.name) }}</option></select>
               <template v-if="g.type === 'count' || isWeighted(g.type)">
                 <input type="number" step="any" class="min" :value="g.min" :placeholder="t('min')" :aria-label="t('min')" @change="g.min = numberOf($event)" />
@@ -498,7 +498,7 @@ watch(
             </div>
             <p class="hint">{{ t(helpOf(g.type)) }}<template v-if="isWeighted(g.type)"> {{ t("The trade site only answers weighted sums when you are logged in: set it here, then press Trade site.") }}</template></p>
             <div v-for="(r, ri) in g.rows" :key="ri" class="stat-row" :class="{ on: !r.disabled }">
-              <label class="stat-label"><input type="checkbox" :checked="!r.disabled" @change="r.disabled = !r.disabled" /><span class="kind">{{ t(statGroupName(r.id)) }}</span><span class="stat-text">{{ statText(r.id) }}</span></label>
+              <label class="stat-label"><input type="checkbox" :checked="!r.disabled" @change="r.disabled = !r.disabled; checkSort(search)" /><span class="kind">{{ t(statGroupName(r.id)) }}</span><span class="stat-text">{{ statText(r.id) }}</span></label>
               <span class="inputs">
                 <input v-if="isWeighted(g.type)" type="number" step="any" class="weight" :value="r.weight ?? 1" :title="t('Weight')" :aria-label="t('Weight')" @change="r.weight = numberOf($event) ?? 1" />
                 <template v-else>
