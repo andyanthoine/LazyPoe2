@@ -107,6 +107,12 @@ const score = computed(() => {
 });
 const scoreVerdict = computed(() => (score.value && props.scoreLevels ? verdict(score.value.total, props.scoreLevels) : undefined));
 
+// Before the watches below: an immediate one runs at once, and reads these through gearSlots (issue 32).
+const data = modData;
+/** Relics (Trial of the Sekhemas): no crafting, possible mods or gear comparison here. */
+const relic = computed(() => isRelic(props.item, data));
+const possible = computed(() => (relic.value ? undefined : possibleMods(props.item, data)));
+
 // My gear: saved by hand from a copy in game (never read from the game: GGG's rules), one per
 // slot (three rings: the Ritualist's third ring), and compared with the item shown.
 // Weapons: two weapon sets (swapped in game), a main hand and an off hand each.
@@ -225,7 +231,6 @@ const ruleTitle = (index: number) => {
     ? t("Your rule: {rule}. Click to change it.", { rule: parts.join(" · ") })
     : t("Click to mark which tiers of this modifier are wanted, fair or too low for your build.");
 };
-const data = modData;
 
 /** poe.ninja name of a picked currency at its grade ("Greater Chaos Orb", a bone's own name). */
 function priceName(p: { currency: { name: string }; grade: Grade; outcome: CurrencyOutcome }): string {
@@ -250,9 +255,6 @@ function totalCost(p: { currency: { id: CurrencyId; name: string }; grade: Grade
 const slots = computed(() => affixSlots(props.item));
 /** Possible mods in the item's own language (French game, French lines), whatever the interface. */
 const modText = (english: string) => itemModText(english, props.item.language);
-/** Relics (Trial of the Sekhemas): no crafting, possible mods or gear comparison here. */
-const relic = computed(() => isRelic(props.item, data));
-const possible = computed(() => (relic.value ? undefined : possibleMods(props.item, data)));
 
 const corruptions = computed(() => (possible.value ? corruptionFamilies(possible.value.baseName, data) : []));
 const desecrated = computed(() => desecratedMods(props.item, data));
