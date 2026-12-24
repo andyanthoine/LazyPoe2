@@ -1,5 +1,6 @@
 // src/data/local/ru.json against the app's own data: every text goes to Russian and back.
 import { expect, it } from "vitest";
+import instilling from "../data/instilling.json";
 import ru from "../data/local/ru.json";
 import { modData } from "../mod-data";
 import { englishLine, frenchModText, otherStats, statKey } from "./french";
@@ -44,3 +45,11 @@ it("finds every base alone, Superior, Exceptional and inside a magic name", () =
   }
   expect(wrong).toEqual([]);
 }, 30_000);
+
+it("says what an instilled passive gives in Russian", () => {
+  const lines = [...new Set((instilling.passives as unknown as [number, string, string][]).flatMap(([, , effect]) => effect.split("\n")).filter(Boolean))];
+  const missing = lines.filter((line) => frenchModText(line, modData.ru) === line);
+  // Texts the game cuts at another place in Russian.
+  expect(missing.length).toBeLessThan(25);
+  expect(lines.filter((line) => /#/.test(frenchModText(line, modData.ru)))).toEqual([]);
+});

@@ -146,6 +146,16 @@ for (const file of STAT_FILES) {
   for (const [text, english, order] of pluralPairs(en, local, language.folder)) if (wantedKeys.has(statKey(english))) pairs.add(text, english, false, order ?? null);
 }
 const { toEnglish, others, order, toLocal } = pairs.result();
+// What an instilled passive gives: only ever shown, so kept out of the texts an item is read with.
+const effects = new Set(JSON.parse(await readFile(new URL("../src/data/instilling.json", import.meta.url), "utf8")).passives.flatMap(([, , effect]) => effect.split("\n")).map(statKey).filter((key) => !toLocal[key]));
+const shown = pairKeys();
+for (const file of ["passive_skill_stat_descriptions", ...STAT_FILES]) {
+  const [en, local] = await repoe(`stat_translations/${file}`);
+  for (const [text, english, places] of pluralPairs(en, local, language.folder)) if (effects.has(statKey(english))) shown.add(text, english, false, places ?? null);
+}
+const passiveTexts = shown.result();
+Object.assign(toLocal, passiveTexts.toLocal);
+for (const [key, places] of Object.entries(passiveTexts.order)) order[key] ??= places;
 
 const result = {
   language: code,
@@ -175,7 +185,7 @@ console.log(JSON.stringify({
   names: count(names), exchange: `${Object.keys(data.exchange).filter((n) => names[n]).length}/${count(data.exchange)}`, exchangeMissing: Object.keys(data.exchange).filter((n) => !names[n]),
   uniques: `${uniques.size}/${new Set(enTrade.flatMap((g) => g.entries.filter((e) => e.name).map((e) => e.name))).size}`,
   uniquesMissing: [...new Set(enTrade.flatMap((g) => g.entries.filter((e) => e.name).map((e) => e.name)))].filter((n) => !uniques.has(n)),
-  passives: count(passives), stats: count(toEnglish), ambiguous: count(others), reordered: count(order), localTexts: count(toLocal),
+  passives: count(passives), passiveLinesMissing: [...effects].filter((key) => !toLocal[key]), stats: count(toEnglish), ambiguous: count(others), reordered: count(order), localTexts: count(toLocal),
   mods: `${usedMods.filter((m) => known(m.text)).length}/${usedMods.length}`, modLinesMissing: lines,
   checks: { ...checks, siteMissing: checks.siteMissing.slice(0, 30), siteMissingCount: checks.siteMissing.length, ee2Different: checks.ee2Different.slice(0, 30), ee2DifferentCount: checks.ee2Different.length },
   untranslated: [...new Set(untranslated.map(statKey))],
