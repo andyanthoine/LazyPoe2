@@ -210,6 +210,6 @@ Builds made from the public source use a placeholder key for donor codes, so cod
 
 Interface action and navigation icons use [Lucide](https://lucide.dev), licensed under ISC, with inherited Feather icons under MIT. Both notices are included in [public/lucide-LICENSE.txt](public/lucide-LICENSE.txt) and distributed with the frontend.
 
-The text of every window uses [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) by the Braille Institute, bundled under the SIL Open Font License 1.1: [public/atkinson-hyperlegible-next-LICENSE.txt](public/atkinson-hyperlegible-next-LICENSE.txt).
+The text of every window uses [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) by the Braille Institute, bundled under the SIL Open Font License 1.1: [public/atkinson-hyperlegible-next-LICENSE.txt](public/atkinson-hyperlegible-next-LICENSE.txt). Its Cyrillic letters are those of [Golos Text](https://github.com/googlefonts/golos-text), under the same licence: [public/golos-text-LICENSE.txt](public/golos-text-LICENSE.txt).
 
 The stone of the Slate and gold theme is made from [rock_face_04](https://polyhaven.com/a/rock_face_04) and [worn_concrete_floor](https://polyhaven.com/a/worn_concrete_floor) by [Poly Haven](https://polyhaven.com), dedicated to the public domain (CC0 1.0): [public/slate-stone-LICENSE.txt](public/slate-stone-LICENSE.txt).

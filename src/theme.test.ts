@@ -113,6 +113,17 @@ describe("one shared style", () => {
   });
 });
 
+describe("fonts", () => {
+  const fonts = read("./fonts.css");
+  it("has the Russian letters in the three weights, with their licence", () => {
+    const golos = [...fonts.matchAll(/@font-face \{ font-family: "Golos Text"; font-weight: ([\d ]+);[^}]*U\+0400-045F[^}]*url\("([^"]+)"\)/g)];
+    expect(golos.map((m) => m[1])).toEqual(["400", "600", "700 800"]);
+    for (const [, , file] of golos) expect((readFileSync(new URL(file!, import.meta.url)) as { length: number }).length).toBeGreaterThan(5000);
+    expect(themeCss).toMatch(/--font: "Atkinson Hyperlegible Next", "Golos Text",/);
+    expect(read("../public/golos-text-LICENSE.txt")).toContain("SIL Open Font License, Version 1.1");
+  });
+});
+
 describe("contrast", () => {
   it.each(THEMES)("reaches 4.5:1 for every text on every pane (%s)", (theme) => {
     const c = colours(theme);
