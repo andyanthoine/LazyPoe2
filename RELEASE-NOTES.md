@@ -1,31 +1,45 @@
-# Ready for patch 1.0.1
+# LazyPoe2 in Russian
 
-## LazyPoe2 0.3.41 — English
+## LazyPoe2 0.3.42 — English
 
-- Patch 1.0.1 data: new values and chances on rings and amulets, new bases, essences and Runeforging recipes, reforging modifiers, instilling recipes, and new items in price searches.
-- An item found before the patch keeps its tier. A chance marked “≈” is approximate: GGG only gives rounded figures. What has no known rule yet is said so.
-- Wealth reads the game's Currency tab again: the patch had changed its look.
-- New: the screen read (Alt + B by default) on the Currency tab shows the price of each stack in its cell, and the total. The free slots at the bottom aren't read.
-- This reading was checked in the game at 1440p only. At other sizes (1080p, 4K…), it hasn't been checked yet on real captures of the new tab: compare the counts with the game.
+- New language: Russian. Choose it yourself in Options → Language and window → Language: it is never picked automatically.
+- Items copied from a game in Russian are read: price check, Advanced Trading, crafting, map check and comparison, with the game's own names.
+- Russian hasn't been reviewed by a native speaker, nor tried with the game running in Russian: corrections are welcome. With the game in Russian, the screen read (Alt + B by default) can't read modifiers or rune names yet, nor can LazyPoe2 read the time given by /played.
+- Screen read (Alt + B) with the game in French or Spanish: the tiers at the Well of Souls and the prices of the Runeshape tome, as in English. A doubtful line gets no tier or price.
+- This hasn't been tried yet at a real Well of Souls or Runeshape tome in French or Spanish: tell us if a line is wrong or missing.
+- Skills granted by items: 217 Spanish names are now recognised in searches, and two recent ones in French (Kinetic Overload, Stormhunt).
 
 Windows Defender may flag unsigned installers. No blanket false-positive guarantee is made; verify the downloaded file and detection before deciding to run it. Updater signing is separate from Windows Authenticode.
 
-## LazyPoe2 0.3.41 — 🇫🇷 Français
+## LazyPoe2 0.3.42 — 🇫🇷 Français
 
-**Prêt pour le patch 1.0.1**
+**LazyPoe2 en russe**
 
-- Données du patch 1.0.1 : nouvelles valeurs et chances sur les anneaux et amulettes, nouvelles bases, essences et recettes de Runeforging, modificateurs de reforgeage, recettes d'instillation, et nouveaux objets dans les recherches de prix.
-- Un objet trouvé avant le patch garde son tier. Une chance marquée « ≈ » est approximative : GGG ne donne que des chiffres arrondis. Ce dont les règles ne sont pas encore connues est signalé.
-- Richesse lit de nouveau l'onglet de devises du jeu : le patch avait changé son apparence.
-- Nouveau : la lecture d'écran (Alt + B par défaut) sur l'onglet de devises affiche le prix de chaque pile dans sa case, et le total. Les emplacements libres du bas ne sont pas lus.
-- Cette lecture a été vérifiée en jeu en 1440p seulement. Aux autres tailles (1080p, 4K…), elle ne l'a pas encore été sur de vraies captures du nouvel onglet : comparez les quantités avec le jeu.
+- Nouvelle langue : le russe. Choisissez-le vous-même dans Options → Langue et fenêtre → Langue : il n'est jamais sélectionné automatiquement.
+- Les objets copiés depuis un jeu en russe sont lus : prix, Échange avancé, artisanat, vérification des cartes et comparaison, avec les noms du jeu.
+- Le russe n'a pas été relu par une personne russophone, ni essayé avec le jeu lancé en russe : les corrections sont bienvenues. Avec le jeu en russe, la lecture d'écran (Alt + B par défaut) ne lit pas encore les modificateurs ni les noms de runes, et LazyPoe2 ne lit pas le temps donné par /played.
+- Lecture d'écran (Alt + B) avec le jeu en français ou en espagnol : les tiers au Puits des âmes et les prix du tome Runeshape, comme en anglais. Une ligne douteuse n'a ni tier ni prix.
+- Cela n'a pas encore été essayé devant un vrai Puits des âmes ou un vrai tome Runeshape en français ou en espagnol : signalez une ligne fausse ou manquante.
+- Compétences accordées par les objets : 217 noms espagnols sont maintenant reconnus dans les recherches, et deux récents en français (Kinetic Overload, Stormhunt).
 
-## LazyPoe2 0.3.41 — Español
+## LazyPoe2 0.3.42 — Español
 
-**Listo para el parche 1.0.1**
+**LazyPoe2 en ruso**
 
-- Datos del parche 1.0.1: nuevos valores y probabilidades en anillos y amuletos, nuevas bases, esencias y recetas de Runeforging, modificadores de reforja, recetas de instilación y nuevos objetos en las búsquedas de precios.
-- Un objeto encontrado antes del parche conserva su grado. Una probabilidad marcada con «≈» es aproximada: GGG solo da cifras redondeadas. Se indica lo que aún no tiene reglas conocidas.
-- Riqueza vuelve a leer la pestaña de objetos monetarios del juego: el parche había cambiado su aspecto.
-- Nuevo: la lectura de pantalla (Alt + B por defecto) en la pestaña de objetos monetarios muestra el precio de cada pila en su casilla, y el total. Los huecos libres de abajo no se leen.
-- Esta lectura solo se ha comprobado en el juego a 1440p. En otros tamaños (1080p, 4K…), aún no se ha comprobado con capturas reales de la nueva pestaña: compare las cantidades con el juego.
+- Nuevo idioma: el ruso. Elíjalo usted mismo en Opciones → Idioma y ventana → Idioma: nunca se selecciona automáticamente.
+- Se leen los objetos copiados de un juego en ruso: precios, Comercio avanzado, fabricación, revisión de mapas y comparación, con los nombres del juego.
+- El ruso no ha sido revisado por una persona nativa ni probado con el juego en ruso: se agradecen las correcciones. Con el juego en ruso, la lectura de pantalla (Alt + B por defecto) aún no lee los modificadores ni los nombres de runas, y LazyPoe2 no lee el tiempo que da /played.
+- Lectura de pantalla (Alt + B) con el juego en francés o en español: los grados en el Pozo de las almas y los precios del tomo Runeshape, como en inglés. Una línea dudosa no recibe grado ni precio.
+- Aún no se ha probado ante un Pozo de las almas ni un tomo Runeshape reales en francés o en español: avise si una línea es incorrecta o falta.
+- Habilidades otorgadas por objetos: las búsquedas reconocen ahora 217 nombres en español y dos recientes en francés (Kinetic Overload, Stormhunt).
+
+## LazyPoe2 0.3.42 — Русский
+
+**LazyPoe2 на русском**
+
+- Новый язык: русский. Выберите его сами: Настройки → Язык и окно → Язык. Автоматически он не включается.
+- Предметы, скопированные из игры на русском, распознаются: проверка цены, расширенная торговля, крафт, проверка карт и сравнение, с названиями из самой игры.
+- Русский перевод не проверен носителем языка и не испытан с запущенной русской версией игры: исправления приветствуются. Если игра на русском, чтение экрана (по умолчанию Alt + B) пока не распознаёт свойства и названия рун, а LazyPoe2 не читает время из /played.
+- Чтение экрана (Alt + B), если игра на французском или испанском: тиры у Колодца душ и цены в томе рунотворческих узоров, как на английском. Сомнительная строка остаётся без тира и цены.
+- Это ещё не проверялось у настоящего Колодца душ или тома рунотворческих узоров на французском или испанском: сообщите, если строка неверна или отсутствует.
+- Умения, которые дают предметы: в поиске теперь распознаются 217 испанских названий и два недавних французских (Kinetic Overload, Stormhunt).

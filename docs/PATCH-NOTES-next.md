@@ -1,4 +1,4 @@
-# Russian (not published yet)
+# 0.3.42: Russian, and the screen read in French and Spanish
 
 - The whole interface in Russian: Options → Language and window → Language. It is chosen by hand, never by itself: a native speaker hasn't checked it yet, corrections are welcome.
 - Items copied from a game in Russian are read: price check, search, Advanced Trading, crafting, map check, comparison, instilling. Names and modifiers are the game's own, patch 1.0.1 included. An item reads the same whatever the interface language.

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.42
+
+**LazyPoe2 in Russian**
+
+- New language: Russian. Choose it yourself in Options → Language and window → Language: it is never picked automatically.
+- Items copied from a game in Russian are read: price check, Advanced Trading, crafting, map check and comparison, with the game's own names.
+- Russian hasn't been reviewed by a native speaker, nor tried with the game running in Russian: corrections are welcome. With the game in Russian, the screen read (Alt + B by default) can't read modifiers or rune names yet, nor can LazyPoe2 read the time given by /played.
+- Screen read (Alt + B) with the game in French or Spanish: the tiers at the Well of Souls and the prices of the Runeshape tome, as in English. A doubtful line gets no tier or price.
+- This hasn't been tried yet at a real Well of Souls or Runeshape tome in French or Spanish: tell us if a line is wrong or missing.
+- Skills granted by items: 217 Spanish names are now recognised in searches, and two recent ones in French (Kinetic Overload, Stormhunt).
+
 ## 0.3.41
 
 **Ready for patch 1.0.1**
