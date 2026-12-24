@@ -41,7 +41,7 @@ import TradeListings from "./TradeListings.vue";
 import ExchangeOffers from "./ExchangeOffers.vue";
 import SavedList from "./SavedList.vue";
 import { modData } from "../mod-data";
-import { t } from "../i18n";
+import { t, tradeTexts } from "../i18n";
 import { debugLog } from "../debug";
 import { LEAGUE_UNKNOWN } from "../league";
 import { loadLeagues, prices } from "../prices";
@@ -129,6 +129,9 @@ const session = ref<Session>(openSession());
 const search = computed(() => session.value.search);
 const exchange = computed(() => session.value.exchange);
 
+/** The site's names and modifiers as shown, in the languages that have them. */
+const shown = computed(tradeTexts);
+const local = (english: string) => shown.value?.text(english) ?? english;
 const active = computed(() => activeFilters(search.value));
 const countIn = (section: string) => Object.keys(search.value.filters[section] ?? {}).length;
 /** What is unfolded: the first section, and those the item fills. */
@@ -201,7 +204,7 @@ const sections = computed(() =>
     return { ...s, filters: finding ? s.filters.filter((f) => filterMatches(s, f, finder.value, t)) : s.filters, unfolded: finding || opened.value.includes(s.id) };
   }).filter((s) => s.filters.length),
 );
-const foundStats = computed(() => findStats(finder.value, "", 8));
+const foundStats = computed(() => findStats(finder.value, "", 8, shown.value));
 
 // --- Filters -----------------------------------------------------------------------------------
 const valueOf = (section: string, id: string): FilterValue => search.value.filters[section]?.[id] ?? {};
@@ -223,7 +226,7 @@ function toggleOff(section: TradeFilterGroup) {
 const NAMES_SHOWN = 12;
 const nameLimit = ref(NAMES_SHOWN);
 const nameListed = ref(false);
-const names = computed(() => (nameListed.value ? findNames(search.value.term, nameLimit.value) : { found: [], total: 0 }));
+const names = computed(() => (nameListed.value ? findNames(search.value.term, nameLimit.value, shown.value) : { found: [], total: 0 }));
 function typeName(text: string) {
   search.value.term = text;
   nameLimit.value = NAMES_SHOWN;
@@ -416,7 +419,7 @@ watch(
       <div class="pane active-list">
         <strong>{{ active.length ? t("Active filters ({n})", { n: active.length }) : t("No filter yet: every item on sale matches.") }}</strong>
         <button v-for="a in active" :key="a.key" type="button" class="chip" :class="{ off: a.off }" :title="t(a.off ? 'Switched off, not applied. Click to remove it' : 'Click to remove this filter')" @click="a.clear(search)">
-          {{ t(a.label) }}<b v-if="a.value">{{ t(a.value) }}</b> <span aria-hidden="true">✕</span>
+          {{ a.stat ? local(a.stat).split("\n")[0] : t(a.label) }}<b v-if="a.value">{{ a.names ? a.names.map(local).join(" ") : t(a.value) }}</b> <span aria-hidden="true">✕</span>
         </button>
       </div>
 
@@ -425,14 +428,14 @@ watch(
           <div class="field name">
             <label for="trade-name">{{ t("Name, base or text") }}</label>
             <div v-if="search.name || search.type" class="chosen-name">
-              <span>{{ [search.name, search.type].filter(Boolean).join(" · ") }}<template v-if="search.disc"> ({{ search.disc }})</template></span>
+              <span>{{ [search.name, search.type].filter(Boolean).map(local).join(" · ") }}<template v-if="search.disc"> ({{ search.disc }})</template></span>
               <button type="button" class="unname" :title="t('Search any item instead')" :aria-label="t('Search any item instead')" @click="search.name = search.type = search.disc = ''">✕</button>
             </div>
             <input v-else id="trade-name" type="search" :value="search.term" :placeholder="t('Unique, base type, gem…')" @input="typeName(typed($event))" />
             <template v-if="names.total">
               <ul class="names">
                 <li v-for="n in names.found" :key="n.name + n.type + n.disc">
-                  <button type="button" class="name-choice" @click="pickName(n)"><b v-if="n.name">{{ n.name }}</b> {{ n.type }}<template v-if="n.disc"> ({{ n.disc }})</template><span class="kind">{{ t(n.group) }}</span></button>
+                  <button type="button" class="name-choice" @click="pickName(n)"><b v-if="n.name">{{ local(n.name) }}</b> {{ local(n.type) }}<template v-if="n.disc"> ({{ n.disc }})</template><span class="kind">{{ t(n.group) }}</span></button>
                 </li>
                 <li v-if="names.total > names.found.length"><button type="button" class="more" @click="nameLimit += 60">{{ t("Show more ({shown} of {total})", { shown: names.found.length, total: names.total }) }}</button></li>
               </ul>
@@ -446,7 +449,7 @@ watch(
             <label>{{ t("Sort by") }}
               <span class="sort">
                 <select class="order" :value="search.sort.key" @change="setSort(typed($event))">
-                  <option v-for="s in sorts" :key="s.key" :value="s.key">{{ s.stat ? t(s.name, { stat: s.stat }) : s.group ? t(s.name, { n: s.group }) : t(s.name) }}</option>
+                  <option v-for="s in sorts" :key="s.key" :value="s.key">{{ s.stat ? t(s.name, { stat: local(s.stat) }) : s.group ? t(s.name, { n: s.group }) : t(s.name) }}</option>
                 </select>
                 <button type="button" class="dir" :title="sortDirection" :aria-label="sortDirection" @click="search.sort.dir = search.sort.dir === 'asc' ? 'desc' : 'asc'"><AppIcon :name="search.sort.dir === 'asc' ? 'chevron-up' : 'chevron-down'" /></button>
               </span>
@@ -455,7 +458,7 @@ watch(
 
           <input class="finder" type="search" :value="finder" :placeholder="t('Find a filter or a modifier')" :aria-label="t('Find a filter or a modifier')" @input="finder = typed($event)" />
           <ul v-if="foundStats.total" class="found-stats">
-            <li v-for="s in foundStats.found" :key="s.id + s.text"><button type="button" class="found-stat" :title="t('Add this modifier')" @click="addToFirst(s.id)">+ <span class="kind">{{ t(s.group) }}</span> {{ s.text }}</button></li>
+            <li v-for="s in foundStats.found" :key="s.id + s.text"><button type="button" class="found-stat" :title="t('Add this modifier')" @click="addToFirst(s.id)">+ <span class="kind">{{ t(s.group) }}</span> {{ local(s.text) }}</button></li>
             <li v-if="foundStats.total > foundStats.found.length" class="hint">{{ t("{n} modifiers in all: type more words, or add one from a group, under Modifiers.", { n: foundStats.total }) }}</li>
           </ul>
           <p v-if="finder.trim() && !sections.length && !foundStats.total" class="hint">{{ t("No filter or modifier has these words.") }}</p>
@@ -500,7 +503,7 @@ watch(
             </div>
             <p class="hint">{{ t(helpOf(g.type)) }}<template v-if="isWeighted(g.type)"> {{ t("The trade site only answers weighted sums when you are logged in: set it here, then press Trade site.") }}</template></p>
             <div v-for="(r, ri) in g.rows" :key="ri" class="stat-row" :data-role="KINDS[statGroupName(r.id)] ?? 'prefix'" :class="{ on: !r.disabled }">
-              <label class="stat-label"><input type="checkbox" :checked="!r.disabled" @change="r.disabled = !r.disabled" /><span class="kind">{{ t(statGroupName(r.id)) }}</span><span class="stat-text">{{ statText(r.id) }}</span></label>
+              <label class="stat-label"><input type="checkbox" :checked="!r.disabled" @change="r.disabled = !r.disabled" /><span class="kind">{{ t(statGroupName(r.id)) }}</span><span class="stat-text">{{ local(statText(r.id)) }}</span></label>
               <span class="inputs">
                 <input v-if="isWeighted(g.type)" type="number" step="any" class="weight" :value="r.weight ?? 1" :title="t('Weight')" :aria-label="t('Weight')" @change="r.weight = numberOf($event) ?? 1" />
                 <template v-else>
@@ -553,7 +556,7 @@ watch(
           <ExchangePicker class="want" :title="t('What I want')" :chosen="exchange.want" @change="(ids) => (exchange.want = ids)" @layout="layout" />
           <ExchangePicker class="have" :title="t('What I have')" :chosen="exchange.have" @change="(ids) => (exchange.have = ids)" @layout="layout" />
           <p v-if="!exchange.have.length" class="hint">{{ t("With nothing here, sellers asking for any currency are shown.") }}</p>
-          <p v-else-if="leftOut" class="hint">{{ t("{name} is what you want: it is left out of what you pay with.", { name: exchangeName(exchange.want[0]!) }) }}</p>
+          <p v-else-if="leftOut" class="hint">{{ t("{name} is what you want: it is left out of what you pay with.", { name: local(exchangeName(exchange.want[0]!)) }) }}</p>
         </div>
         <div class="right">
           <h3>{{ t("Exchange options") }}</h3>
@@ -567,7 +570,7 @@ watch(
           <section v-if="session.offers" ref="shownResults" class="results">
             <h3>{{ t("Offers") }}</h3>
             <p class="total">{{ t("{n} sellers on the exchange", { n: session.offers.total.toLocaleString() }) }}<span v-if="staleOffers" class="stale"> · {{ t("the search changed: press Search again") }}</span></p>
-            <ExchangeOffers v-if="session.offers.list.length" :offers="sortedOffers.slice(0, session.offers.shown)" :item-name="exchangeName" @layout="layout" @error="(text) => (error = text)" />
+            <ExchangeOffers v-if="session.offers.list.length" :offers="sortedOffers.slice(0, session.offers.shown)" :item-name="(id) => local(exchangeName(id))" @layout="layout" @error="(text) => (error = text)" />
             <p v-else class="hint">{{ t("No seller matches: ask for less stock, or accept other currencies.") }}</p>
             <button v-if="session.offers.shown < session.offers.list.length" type="button" class="load-more" @click="session.offers.shown += OFFERS_SHOWN">{{ t("Show more ({shown} of {total})", { shown: session.offers.shown, total: session.offers.list.length }) }}</button>
           </section>

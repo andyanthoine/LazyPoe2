@@ -48,6 +48,8 @@ describe("recorded shortcuts", () => {
     ["AZERTY !", press("Slash", 0xdf, "!"), "Oem8", "Alt + !"],
     ["QWERTZ Z", press("KeyY", 0x5a, "z"), "KeyZ", "Alt + Z"],
     ["QWERTZ ß", press("Minus", 0xdb, "ß"), "BracketLeft", "Alt + ß"],
+    ["Russian М", press("KeyV", 0x56, "м"), "KeyV", "Alt + V"],
+    ["Russian Х", press("BracketLeft", 0xdb, "х"), "BracketLeft", "Alt + Х"],
     ["numpad", press("Numpad1", 0x61, "1"), "Numpad1", "Alt + Num 1"],
     ["function key", press("F5", 0x74, "F5", {}), "F5", "F5"],
     ["input method", press("KeyA", 229, "Process"), "KeyA", "Alt + A"],

@@ -110,10 +110,13 @@ const pairs = pairKeys();
 // The trade site's texts first: its English keys are the ones the search uses.
 const enText = new Map(enStats.flatMap((g) => g.entries.map((e) => [e.id, e.text])));
 const passives = {};
+/** The site's own totals ("+# total to Strength"): never on an item, only shown in a search. */
+const pseudo = {};
 for (const group of localStats)
   for (const e of group.entries) {
     const en = enText.get(e.id);
     if (e.id.startsWith(ALLOCATES)) passives[e.id.slice(ALLOCATES.length)] = e.text.replace(language.allocates, "");
+    if (en && group.id === "pseudo") pseudo[en] = e.text;
     if (!en || group.id === "pseudo" || e.id.startsWith(ALLOCATES)) continue;
     const [from, to] = [e.text.replace(language.local, ""), en.replace(/ \(Local\)$/i, "")];
     // The site adds remarks of its own ("(Tablet)", "(Jewel)") the copied text doesn't have; a few are the game's.
@@ -155,7 +158,7 @@ const result = {
   },
   bases, sameName, names,
   uniques: Object.fromEntries([...uniques].filter(([en, name]) => en !== name).map(([en, name]) => [name, en])),
-  classes, passives, toEnglish, others, order, toFrench: toLocal,
+  classes, passives, pseudo, toEnglish, others, order, toFrench: toLocal,
 };
 if (Object.keys(bases).length < 1500 || Object.keys(toEnglish).length < 2500 || Object.keys(passives).length < 500) throw new Error("The data looks incomplete");
 const output = new URL(`../src/data/local/${code}.json`, import.meta.url);

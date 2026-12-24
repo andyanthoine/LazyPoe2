@@ -6,7 +6,7 @@
 
 import { ref } from "vue";
 import { modData } from "./mod-data";
-import { frenchModText, localData } from "./item/french";
+import { frenchModText, localData, type LocalData } from "./item/french";
 import { ES } from "./i18n-es";
 import { RU } from "./i18n-ru";
 
@@ -1200,6 +1200,7 @@ const FR: Record<string, string> = {
   // ---- Wealth's tables
   "Sort by this column": "Trier selon cette colonne",
   // ---- Language menu
+  "Copies the hovered item and opens every filter of the trade site, filled from it; with no item under the cursor, an empty search. Nothing is searched until you press Search. Not set by default: the button in the price check does the same.": "Copie l'objet survolé et ouvre tous les filtres du site de commerce, remplis d'après lui ; sans objet sous le curseur, une recherche vide. Rien n'est cherché avant d'appuyer sur Rechercher. Aucune touche par défaut : le bouton de la recherche de prix fait la même chose.",
   "A native speaker hasn't checked this translation yet.": "Cette traduction n'a pas encore été relue par une personne dont c'est la langue maternelle.",
   "With the game in Russian, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.": "Avec le jeu en russe, LazyPoe2 ne sait pas encore lire les textes à l'écran (Puits des âmes, tome de Runeshape) ni le temps donné par /played. Les compteurs de l'onglet de devises ne dépendent pas de la langue.",
   // ---- Simulated crafting, screen reading and filtered results
@@ -2187,10 +2188,61 @@ export function t(english: string, vars?: Record<string, string | number>): stri
 }
 
 /** Game name (currency, omen, essence, bone) in the current interface language. */
-export const gameName = (english: string) => localData(modData, language.value)?.names[english] ?? english;
+export function gameName(english: string): string {
+  const local = localData(modData, language.value);
+  return local?.names[english] ?? uniqueNames(local).get(english) ?? english;
+}
+const UNIQUES = new WeakMap<object, Map<string, string>>();
+/** The unique items' names, English to local. */
+function uniqueNames(local: LocalData | undefined): Map<string, string> {
+  if (!local?.uniques) return NO_NAMES;
+  let names = UNIQUES.get(local);
+  if (!names) UNIQUES.set(local, (names = new Map(Object.entries(local.uniques).map(([name, english]) => [english, name]))));
+  return names;
+}
+const NO_NAMES = new Map<string, string>();
 
-/** Mod text in the current interface language. */
-export const modText = (english: string) => frenchModText(english, localData(modData, language.value));
+/**
+ * Units and short names written beside a number, where a language has its own; as in English elsewhere.
+ * Apart from the dictionaries: texts this short would also match parts of the sentences built in code.
+ */
+const SHORT: Partial<Record<Language, Record<string, string>>> = {
+  ru: {
+    s: "с", min: "мин", h: "ч", d: "д", div: "бож.", Phys: "физ.", APS: "атак/с", Crit: "крит.", Armour: "броня", Evasion: "уклонение", ES: "энергощит",
+    Divine: "бож.", Exalted: "возв.", Chaos: "хаос", Annul: "отмены", Regal: "царей", Alch: "алх.", Aug: "усил.", Transmute: "превр.", Vaal: "ваал",
+    Mirror: "зеркало", Chance: "удачи", "Greater Exalted": "больш. возв.", "Perfect Exalted": "сов. возв.", "Greater Chaos": "больш. хаос", "Perfect Chaos": "сов. хаос",
+  },
+};
+export const short = (text: string) => SHORT[language.value]?.[text] ?? text;
+
+/** Item class ("Body Armours") in the current interface language, in English where the data has no name for it. */
+export const className = (english: string) => {
+  const classes = localData(modData, language.value)?.classes;
+  if (!classes) return english;
+  return Object.keys(classes).find((local) => classes[local] === english) ?? t(english);
+};
+
+/** Mod text in the current interface language; the parts of a hybrid ("… / …") one by one. */
+export const modText = (english: string) => {
+  const local = localData(modData, language.value);
+  const whole = frenchModText(english, local);
+  return whole === english ? english.split(" / ").map((part) => frenchModText(part, local)).join(" / ") : whole;
+};
+/**
+ * The trade site's own names and modifiers in the interface language, for the languages whose data has them
+ * all (a file in data/local); undefined for the others, which keep the site's English texts.
+ */
+export function tradeTexts(): { language: string; text: (english: string) => string } | undefined {
+  const local = localData(modData, language.value);
+  if (!local?.uniques) return undefined;
+  return {
+    language: language.value,
+    text: (english) => {
+      const name = local.pseudo?.[english] ?? gameName(english);
+      return name === english ? modText(english) : name;
+    },
+  };
+}
 /** Mod text in the copied item's language when it isn't English, else in the interface language. */
 export const itemModText = (english: string, itemLanguage?: string) =>
   frenchModText(english, localData(modData, itemLanguage) ?? localData(modData, language.value));

@@ -1,5 +1,5 @@
 // How Wealth writes numbers and times: never more than two decimals.
-import { language } from "../i18n";
+import { language, short } from "../i18n";
 
 const two = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
@@ -11,9 +11,9 @@ export const signed = (n: number) => (n >= 0.005 ? `+${num(n)}` : num(n));
 
 /** "1 h 02 min", "12 min", "45 s". */
 export function duration(seconds: number): string {
-  if (seconds < 60) return `${Math.round(seconds)} s`;
+  if (seconds < 60) return `${Math.round(seconds)} ${short("s")}`;
   const minutes = Math.round(seconds / 60);
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
+  return minutes < 60 ? `${minutes} ${short("min")}` : `${Math.floor(minutes / 60)} ${short("h")} ${String(minutes % 60).padStart(2, "0")} ${short("min")}`;
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");

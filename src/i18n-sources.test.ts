@@ -113,3 +113,12 @@ it("feature descriptions and literal help steps are translated in each language"
   expect(texts.length).toBeGreaterThan(10);
   expect(missing(texts)).toEqual([]);
 });
+
+// The options' lists of shortcuts, modes, sections and choices: their texts reach t() through data too.
+it("every name, label and help written in the data of a component is translated", () => {
+  const files = import.meta.glob(["./components/*.vue", "./views/*.vue"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const texts: string[] = [];
+  for (const source of Object.values(files)) for (const m of source.matchAll(/(?<![\w-])(?:name|label|help|title|text):\s*"((?:\\.|[^"\\])+)"/g)) if (!m[1]!.startsWith("#")) texts.push(unescape(m[1]!));
+  expect(texts.length).toBeGreaterThan(80);
+  expect(missing(texts)).toEqual([]);
+});

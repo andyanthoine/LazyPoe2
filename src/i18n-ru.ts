@@ -176,7 +176,7 @@ export const RU: Record<string, string> = {
   "Rows ticked at first": "Какие строки отмечены сначала",
   "Tick all": "Отметить всё",
   "Untick all": "Снять все отметки",
-  "New": "Новое",
+  "New": "Новый",
   "Prices shown in the overlay": "Сколько цен показывать в оверлее",
   "The trade site limits searches: try again in {secs} s.":
     "Торговый сайт ограничивает поиск: повторите через {secs} с.",
@@ -206,7 +206,7 @@ export const RU: Record<string, string> = {
   "Totals": "Суммы",
   "Implicit": "Собственное свойство",
   "Modifiers": "Свойства",
-  "Counted in {totals}": "Учтено в {totals}",
+  "Counted in {totals}": "Учтено в сумме: {totals}",
   "Highest value searched": "Наибольшее значение в поиске",
   "Lowest value searched": "Наименьшее значение в поиске",
   "Not on the trade site:": "Нет на торговом сайте:",
@@ -782,8 +782,8 @@ export const RU: Record<string, string> = {
   "Remove all": "Удалить всё",
   "Verdicts (score from … to …; an empty box has no limit):":
     "Вердикты (оценка от … до …; пустое поле — без предела):",
-  "no min": "без мин.",
-  "no max": "без макс.",
+  "no min": "мин.",
+  "no max": "макс.",
   "Colour of this verdict": "Цвет этого вердикта",
   "Overlay colours:": "Цвета оверлея:",
   "Most frequent tier mark (★ ⚠ ⛔)": "Самая частая отметка тиров (★ ⚠ ⛔)",
@@ -1481,7 +1481,7 @@ export const RU: Record<string, string> = {
   "Clipboard is busy": "Буфер обмена занят",
   "Could not write the chat command to the clipboard":
     "Не удалось записать команду чата в буфер обмена",
-  "Turn on the Send /played button in Wealth": "Включите кнопку «Отправить /played» в «Богатстве»",
+  "Turn on the Send /played button in Wealth": "Включить кнопку «Отправить /played» в «Богатстве»",
   "Item level minimum": "Минимальный уровень предмета",
   "For crafting bases, enable Item level minimum to exclude lower-level items.":
     "Для основ под крафт включите «Минимальный уровень предмета», чтобы исключить предметы более низкого уровня.",
@@ -1491,7 +1491,7 @@ export const RU: Record<string, string> = {
   "Any currency": "Любая валюта",
   "Exalted or Divine": "Возвышения или божественные",
   "Show only listings sold for the currency you choose. Press Search prices to apply a change.":
-    "Показывать только предложения за выбранную валюту. Чтобы применить изменение, нажмите «Искать цены».",
+    "Показывать только предложения за выбранную валюту. Чтобы применить изменение, нажмите «Найти цены».",
   "Tick the currencies to hide from the prices shown here:":
     "Отметьте валюты, которые нужно скрыть из показанных здесь цен:",
   "Hidden currencies are left out of the first 30 listings at most, so fewer prices may show. The Trade site button only applies the payment currency.":
@@ -1499,6 +1499,8 @@ export const RU: Record<string, string> = {
   "Small counter templates require a 1080p image.":
     "Для чтения мелких счётчиков нужно изображение 1080p.",
   "Sort by this column": "Сортировать по этому столбцу",
+  "Copies the hovered item and opens every filter of the trade site, filled from it; with no item under the cursor, an empty search. Nothing is searched until you press Search. Not set by default: the button in the price check does the same.":
+    "Копирует предмет под курсором и открывает все фильтры торгового сайта, заполненные по нему; без предмета под курсором — пустой поиск. Ничего не ищется, пока вы не нажмёте «Искать». По умолчанию клавиша не назначена: то же делает кнопка в проверке цены.",
   "A native speaker hasn't checked this translation yet.":
     "Этот перевод ещё не проверен носителем языка.",
   "With the game in Russian, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.":

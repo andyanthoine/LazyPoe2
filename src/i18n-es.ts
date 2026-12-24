@@ -1128,6 +1128,7 @@ export const ES: Record<string, string> = {
   // ---- Wealth's tables
   "Sort by this column": "Ordenar por esta columna",
   // ---- Language menu
+  "Copies the hovered item and opens every filter of the trade site, filled from it; with no item under the cursor, an empty search. Nothing is searched until you press Search. Not set by default: the button in the price check does the same.": "Copia el objeto bajo el cursor y abre todos los filtros del sitio de comercio, rellenados con él; sin objeto bajo el cursor, una búsqueda vacía. No se busca nada hasta que pulse Buscar. Sin tecla por defecto: el botón de la consulta de precio hace lo mismo.",
   "A native speaker hasn't checked this translation yet.": "Un hablante nativo aún no ha revisado esta traducción.",
   "With the game in Russian, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.": "Con el juego en ruso, LazyPoe2 aún no puede leer los textos en pantalla (Pozo de las almas, tomo de Runeshape) ni el tiempo que da /played. Los contadores de la pestaña de objetos monetarios no dependen del idioma.",
   // ---- Simulated crafting, screen reading and filtered results

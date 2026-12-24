@@ -1,5 +1,5 @@
 // Renders a LazyPoe2 view for a screenshot, with a fake Tauri backend.
-// URL: /scripts/screenshots/index.html?view=overlay|main&item=<fixture>&lang=en|fr|es&pick=exalted,chaos&options=1
+// URL: /scripts/screenshots/index.html?view=overlay|main&item=<fixture>&lang=en|fr|es|ru&pick=exalted,chaos&options=1
 // Captured by scripts/screenshots.ps1.
 
 import { createApp, nextTick } from "vue";
@@ -13,7 +13,7 @@ import currencyLayout from "../../src/wealth/currency-layout.json";
 
 const params = new URLSearchParams(location.search);
 const view = params.get("view") ?? "overlay";
-const fixtures = import.meta.glob("../../src/item/fixtures/*.txt", { query: "?raw", import: "default", eager: true });
+const fixtures = import.meta.glob("../../src/item/fixtures/**/*.txt", { query: "?raw", import: "default", eager: true });
 const EMOTIONS = ["Diluted Liquid Greed", "Diluted Liquid Guilt", "Diluted Liquid Ire", "Liquid Despair", "Liquid Disgust", "Liquid Envy", "Liquid Paranoia", "Concentrated Liquid Fear", "Concentrated Liquid Isolation", "Concentrated Liquid Suffering"];
 /** With &stash=: a price for most of the Currency tab, the Perfect Jeweller's Orb without one. */
 const stashNames = new URLSearchParams(location.search).has("stash") ? Object.values(currencyLayout.slots).filter((name) => !/^(Divine|Exalted|Chaos|Greater Chaos|Regal|Perfect Jeweller's) Orb$|Annulment|Alchemy/.test(name)) : [];
@@ -352,6 +352,7 @@ mockIPC(
           text: params.get("note") ?? "poison nodes",
           details: { mode: "text", lines: [], title: "", showTitle: false, appearance: { pinned: true, font: "sans-serif", size: 20, color: "#e8e2d0", background: 0.8, x: 100, y: 200, width: 320, height: 180 } },
           unlocked: params.get("locked") !== "1",
+          language: settings.language,
         };
       case "move_note":
       case "resize_note":

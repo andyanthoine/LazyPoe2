@@ -4,7 +4,7 @@ import { onMounted, onUnmounted, ref } from "vue";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type Settings } from "../settings";
-import { language, t } from "../i18n";
+import { language, short, t } from "../i18n";
 import RussianGameNote from "./RussianGameNote.vue";
 import { normalizeTheme } from "../theme";
 import LanguagePicker from "./LanguagePicker.vue";
@@ -94,7 +94,7 @@ onUnmounted(() => unlisten?.());
       <label class="delay">
         {{ t("After") }}
         <input type="number" min="0.3" max="10" step="0.1" :value="settings.hotCorner.delayMs / 1000" @change="setDelay" />
-        s
+        {{ short("s") }}
       </label>
       <label class="check">
         <input type="checkbox" :checked="settings.hotCorner.inGame" @change="update({ inGame: !settings.hotCorner.inGame })" />

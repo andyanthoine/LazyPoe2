@@ -24,6 +24,8 @@ export interface LocalData extends FrenchData {
   sameName?: Record<string, string[]>;
   /** Localized unique name -> English one. */
   uniques?: Record<string, string>;
+  /** The trade site's own totals, English to local: only shown in a search. */
+  pseudo?: Record<string, string>;
   /** Item class as copied -> the English one. */
   classes?: Record<string, string>;
   /** Passive skill number -> localized name. */

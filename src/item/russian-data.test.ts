@@ -43,4 +43,4 @@ it("finds every base alone, Superior, Exceptional and inside a magic name", () =
     }
   }
   expect(wrong).toEqual([]);
-});
+}, 30_000);

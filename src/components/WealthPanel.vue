@@ -6,7 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { loadLeagues, prices, refreshPrices } from "../prices";
 import RussianGameNote from "./RussianGameNote.vue";
-import { gameName, language, t } from "../i18n";
+import { gameName, language, short, t } from "../i18n";
 import { shownColor, type Settings } from "../settings";
 import { DISCORD_URL } from "../links";
 import icons from "../wealth/icons.json";
@@ -331,7 +331,7 @@ const defaultColor = computed(() => shownColor("priceBars", props.settings?.text
           </g>
           <g :style="{ color: view.color ?? 'var(--price-bars)' }">
             <polyline :points="chart.line" class="line" />
-            <circle v-for="d in chart.dots" :key="d.id" :cx="d.x" :cy="d.y" :r="chart.dots.length > 60 ? 2 : 3.5"><title>{{ when(d.at) }} · {{ num(d.value) }} div</title></circle>
+            <circle v-for="d in chart.dots" :key="d.id" :cx="d.x" :cy="d.y" :r="chart.dots.length > 60 ? 2 : 3.5"><title>{{ when(d.at) }} · {{ num(d.value) }} {{ short("div") }}</title></circle>
           </g>
           <text v-for="d in chart.dates" :key="d.x" class="date" :x="d.x" :y="HEIGHT - 12" :text-anchor="d.anchor">{{ d.text }}</text>
         </svg>
@@ -341,7 +341,7 @@ const defaultColor = computed(() => shownColor("priceBars", props.settings?.text
     <template v-if="last">
       <details v-for="tab in read" :key="tab.id">
         <summary>
-          {{ tabName(tab.id) }} · {{ when(last.readings[tab.id]!.at) }}<template v-if="totalOf(last, tab.id).divine !== null"> · {{ num(totalOf(last, tab.id).divine!) }} div</template>
+          {{ tabName(tab.id) }} · {{ when(last.readings[tab.id]!.at) }}<template v-if="totalOf(last, tab.id).divine !== null"> · {{ num(totalOf(last, tab.id).divine!) }} {{ short("div") }}</template>
         </summary>
         <div class="scroll">
           <table>

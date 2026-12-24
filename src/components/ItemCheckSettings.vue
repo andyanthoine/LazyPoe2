@@ -13,7 +13,7 @@ import TierMarks from "./TierMarks.vue";
 import { readable } from "../readable-color";
 import { WEAPON_SLOTS, inactiveSlot, slotTitle } from "../item/gear-slots";
 import { remembered } from "../options-place";
-import { modText, t } from "../i18n";
+import { className, modText, t } from "../i18n";
 
 const settings = ref<Settings | null>(null);
 const search = remembered("items.search", "");
@@ -181,7 +181,7 @@ const pick = async (index: number) => {
   await save({ mapCheck: { active: index } });
 };
 /** "Gloves, Helmets, Quivers…": where a modifier rolls, to tell same-text families apart. */
-const classesShort = (list: string[]) => (list.length > 3 ? `${list.slice(0, 3).join(", ")}… (${list.length})` : list.join(", "));
+const classesShort = (types: string[], list = types.map(className)) => (list.length > 3 ? `${list.slice(0, 3).join(", ")}… (${list.length})` : list.join(", "));
 
 let unlisten: UnlistenFn | undefined;
 onMounted(async () => {
@@ -298,7 +298,7 @@ onUnmounted(() => unlisten?.());
             </thead>
             <tbody>
               <tr v-for="type in skipTypes" :key="type" :class="{ unique: type === UNIQUE_TYPE }">
-                <td>{{ type === UNIQUE_TYPE ? t("Uniques (every type)") : type === "Coins" ? t("Coins (Prospero's Coin)") : type }}</td>
+                <td>{{ type === UNIQUE_TYPE ? t("Uniques (every type)") : type === "Coins" ? t("Coins (Prospero's Coin)") : className(type) }}</td>
                 <td><input type="checkbox" :checked="!skipList('scoreSkip').includes(type)" :title="t('Counted in the gear score')" @change="toggleSkip('scoreSkip', type)" /></td>
                 <td><input type="checkbox" :checked="!skipList('tradeSkip').includes(type)" :title="t('Scored and coloured in the price check')" @change="toggleSkip('tradeSkip', type)" /></td>
               </tr>
@@ -353,7 +353,7 @@ onUnmounted(() => unlisten?.());
           <span class="label">{{ t("Rules for") }}</span>
           <select v-model="scope">
             <option v-if="rules.mode === 'exceptions'" value="">{{ t("Every item (global rules)") }}</option>
-            <option v-for="c in classes" :key="c" :value="c">{{ c }}</option>
+            <option v-for="c in classes" :key="c" :value="c">{{ className(c) }}</option>
           </select>
         </template>
         <input v-model="search" class="search" type="search" :placeholder="t('Search a modifier…')" />
@@ -384,7 +384,7 @@ onUnmounted(() => unlisten?.());
       </div>
       <div class="list" data-keep-scroll="items">
         <div v-for="r in rows" :key="r.type" class="mod" :class="{ ruled: r.own }">
-          <span class="text" :title="`${t('{n} tiers at most', { n: r.tiers })}\n${r.classes.join(', ')}`"
+          <span class="text" :title="`${t('{n} tiers at most', { n: r.tiers })}\n${r.classes.map(className).join(', ')}`"
             >{{ r.label }} <span class="kind">{{ t(r.kind === "prefix" ? "prefix" : "suffix") }}<template v-if="!scope"> · {{ classesShort(r.classes) }}</template></span></span
           >
           <span v-if="r.inherited" class="inherited" :title="t('The global rule applies here, until you set one for this item type.')">{{ t("global: {rule}", { rule: rulesLabel(r.inherited) }) }}</span>

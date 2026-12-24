@@ -255,7 +255,9 @@ export interface StatChoice {
   /** The site's group ("Explicit", "Pseudo"…). */
   group: string;
 }
-const words = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean);
+/** In small letters, "ё" as "е": players write either. */
+const fold = (text: string) => text.toLowerCase().replace(/ё/g, "е");
+const words = (text: string) => fold(text).split(/\s+/).filter(Boolean);
 const hasAll = (text: string, wanted: string[]) => wanted.every((w) => text.includes(w));
 
 /** Every stat of the site, in its order of groups. */
@@ -265,8 +267,20 @@ export const STATS: readonly StatChoice[] = TRADE_DATA.statGroups.flatMap((g, i)
 const STAT_TEXT = new Map<string, string>();
 const STAT_GROUP = new Map(TRADE_DATA.statGroups.map((g) => [g.id, g.label]));
 for (const s of STATS) if (!STAT_TEXT.has(s.id)) STAT_TEXT.set(s.id, s.text);
-/** Prepared once: thousands of texts, searched on each key typed. */
-const STAT_SEARCH = STATS.map((s) => s.text.toLowerCase());
+/** How the site's texts and names read in the interface language: both are searched, English and shown. */
+export interface Shown {
+  language: string;
+  text: (english: string) => string;
+}
+/** Prepared once for each language: thousands of texts, searched on each key typed. */
+const prepared = new Map<string, string[]>();
+function searched(list: string, english: readonly { search: string; parts: string[] }[], shown?: Shown): string[] {
+  const key = `${list} ${shown?.language ?? "en"}`;
+  let texts = prepared.get(key);
+  if (!texts) prepared.set(key, (texts = english.map((e) => (shown ? `${e.search} ${fold(e.parts.map(shown.text).join(" "))}` : e.search))));
+  return texts;
+}
+const STAT_SEARCH = STATS.map((s) => ({ search: s.text.toLowerCase(), parts: [s.text] }));
 
 export function statText(id: string): string {
   return STAT_TEXT.get(id) ?? id;
@@ -274,13 +288,15 @@ export function statText(id: string): string {
 export const statGroupName = (id: string) => STAT_GROUP.get(id.slice(0, id.indexOf("."))) ?? "";
 
 /** The stats whose text has every word typed ("fire res"); a number typed counts as the "#" of the text. */
-export function findStats(text: string, group = "", limit = 40): { found: StatChoice[]; total: number } {
+export function findStats(text: string, group = "", limit = 40, shown?: Shown): { found: StatChoice[]; total: number } {
   const wanted = words(text.replace(/[+-]?\d+(?:[.,]\d+)?/g, "#"));
   if (!wanted.length && !group) return { found: [], total: 0 };
   const start = wanted.join(" ");
-  const found = STATS.filter((s, i) => (!group || s.group === group) && hasAll(STAT_SEARCH[i]!, wanted));
+  const texts = searched("stats", STAT_SEARCH, shown);
+  const found = STATS.filter((s, i) => (!group || s.group === group) && hasAll(texts[i]!, wanted));
   // What starts as typed first, then the shortest texts: the plain stat before its variants.
-  const rank = (s: StatChoice) => (s.text.toLowerCase().replace(/^[+#% ]+/, "").startsWith(start) ? 0 : 1000) + s.text.length;
+  const begins = (text: string) => fold(text).replace(/^[+#% ]+/, "").startsWith(start);
+  const rank = (s: StatChoice) => (begins(s.text) || (shown && begins(shown.text(s.text))) ? 0 : 1000) + s.text.length;
   found.sort((a, b) => rank(a) - rank(b));
   return { found: found.slice(0, limit), total: found.length };
 }
@@ -292,14 +308,15 @@ export interface NameChoice {
   /** The site's list it is in ("Armour"…). */
   group: string;
 }
-const NAMES: readonly (NameChoice & { search: string })[] = TRADE_DATA.items.flatMap((g) =>
-  g.entries.map(([type, name = "", disc = ""]) => ({ type, name, disc, group: g.label, search: `${name} ${type} ${disc}`.toLowerCase() })),
+const NAMES: readonly (NameChoice & { search: string; parts: string[] })[] = TRADE_DATA.items.flatMap((g) =>
+  g.entries.map(([type, name = "", disc = ""]) => ({ type, name, disc, group: g.label, search: `${name} ${type} ${disc}`.toLowerCase(), parts: [name, type] })),
 );
 /** Item names of the site (bases, uniques, gems…) having every word typed; the shortest first. */
-export function findNames(text: string, limit = 30): { found: NameChoice[]; total: number } {
+export function findNames(text: string, limit = 30, shown?: Shown): { found: NameChoice[]; total: number } {
   const wanted = words(text);
   if (!wanted.length) return { found: [], total: 0 };
-  const found = NAMES.filter((n) => hasAll(n.search, wanted));
+  const texts = searched("names", NAMES, shown);
+  const found = NAMES.filter((_, i) => hasAll(texts[i]!, wanted));
   const rank = (n: (typeof NAMES)[number]) => (n.search.trim().startsWith(wanted.join(" ")) ? 0 : 1000) + n.search.length;
   return { found: [...found].sort((a, b) => rank(a) - rank(b)).slice(0, limit), total: found.length };
 }
@@ -320,6 +337,9 @@ export interface ActiveFilter {
   /** Site texts, for t(). */
   label: string;
   value: string;
+  /** The whole modifier of the site the label comes from; the item names the value is made of. */
+  stat?: string;
+  names?: string[];
   /** Kept but not applied (its section, group or row is switched off). */
   off?: boolean;
   clear: (search: AdvancedSearch) => void;
@@ -331,7 +351,7 @@ const rangeText = (v: { min?: number; max?: number }) =>
 export function activeFilters(search: AdvancedSearch): ActiveFilter[] {
   const out: ActiveFilter[] = [];
   if (search.term.trim()) out.push({ key: "term", label: say("Text"), value: search.term.trim(), clear: (s) => { s.term = ""; } });
-  if (search.name || search.type) out.push({ key: "name", label: say("Item"), value: [search.name, search.type, search.disc && `(${search.disc})`].filter(Boolean).join(" "), clear: (s) => { s.name = s.type = s.disc = ""; } });
+  if (search.name || search.type) out.push({ key: "name", label: say("Item"), value: [search.name, search.type, search.disc && `(${search.disc})`].filter(Boolean).join(" "), names: [search.name, search.type, search.disc && `(${search.disc})`].filter(Boolean), clear: (s) => { s.name = s.type = s.disc = ""; } });
   for (const section of SECTIONS)
     for (const f of section.filters) {
       const v = search.filters[section.id]?.[f.id];
@@ -345,7 +365,7 @@ export function activeFilters(search: AdvancedSearch): ActiveFilter[] {
   search.stats.forEach((g, gi) => g.rows.forEach((r, ri) => {
     if (r.disabled) return;
     out.push({
-      key: `stat.${gi}.${ri}`, label: statText(r.id).split("\n")[0]!, value: isWeighted(g.type) ? `× ${r.weight ?? 1}` : rangeText(r), off: g.disabled,
+      key: `stat.${gi}.${ri}`, label: statText(r.id).split("\n")[0]!, stat: statText(r.id), value: isWeighted(g.type) ? `× ${r.weight ?? 1}` : rangeText(r), off: g.disabled,
       clear: (s) => { s.stats[gi]!.rows = s.stats[gi]!.rows.filter((_, i) => i !== ri); checkSort(s); },
     });
   }));

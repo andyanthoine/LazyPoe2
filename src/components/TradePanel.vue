@@ -337,7 +337,7 @@ watch([found, () => props.league], () => {
     <div class="pane filters">
     <label v-if="!found.unique && found.category && found.resolved" class="check base">
       <input v-model="sameBase" type="checkbox" />
-      {{ t("Only {base}", { base: found.base }) }}
+      {{ t("Only {base}", { base: item.baseLabel ?? found.base }) }}
     </label>
     <label v-if="!found.unique" class="check base" :title="t('Only items of this rarity, as on the trade site')">
       {{ t("Rarity") }}

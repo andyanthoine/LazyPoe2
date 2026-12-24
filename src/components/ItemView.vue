@@ -6,7 +6,7 @@ import UtilityCrafts from "./UtilityCrafts.vue";
 import { computed, onUnmounted, ref, watch } from "vue";
 import { modData, readItem } from "../mod-data";
 import { compareEffects, compareTotals, groupEffects } from "../item/compare-effects";
-import { gameName, itemModText, t } from "../i18n";
+import { short, gameName, itemModText, t } from "../i18n";
 import { instilledOn } from "../item/instilling";
 import type { ItemSection } from "../settings";
 import { chanceText, chaosChances, familyChances, familyKey, formatChance, mergeChances, tierShares, type Chances } from "../item/chances";
@@ -636,7 +636,7 @@ const defenceType = computed(() => {
   const tags = data.bases[baseName.value]?.tags ?? [];
   const tag = tags.find((t) => /^(str|dex|int)(_(str|dex|int))*_(armour|shield)$/.test(t));
   if (!tag) return undefined;
-  return tag.split("_").slice(0, -1).map((a) => DEFENCES[a]).join(" / ");
+  return tag.split("_").slice(0, -1).map((a) => t(DEFENCES[a]!)).join(" / ");
 });
 
 /** Hover text listing every tier of a mod family. */
@@ -644,12 +644,12 @@ const tiersTooltip = (tiers: ModTier[] | undefined, currentTier?: number) => sha
 
 function formatBaseProps(p: BaseProps): string {
   const parts: string[] = [];
-  if (p.armour) parts.push(`${p.armour} Armour`);
-  if (p.evasion) parts.push(`${p.evasion} Evasion`);
-  if (p.energyShield) parts.push(`${p.energyShield} ES`);
-  if (p.physical) parts.push(`${p.physical[0]}-${p.physical[1]} Phys`);
-  if (p.attacksPerSecond) parts.push(`${p.attacksPerSecond} APS`);
-  if (p.critChance) parts.push(`${p.critChance}% Crit`);
+  if (p.armour) parts.push(`${p.armour} ${short("Armour")}`);
+  if (p.evasion) parts.push(`${p.evasion} ${short("Evasion")}`);
+  if (p.energyShield) parts.push(`${p.energyShield} ${short("ES")}`);
+  if (p.physical) parts.push(`${p.physical[0]}-${p.physical[1]} ${short("Phys")}`);
+  if (p.attacksPerSecond) parts.push(`${p.attacksPerSecond} ${short("APS")}`);
+  if (p.critChance) parts.push(`${p.critChance}% ${short("Crit")}`);
   return parts.join(", ");
 }
 
@@ -1017,7 +1017,7 @@ onUnmounted(() => headObserver.disconnect());
       :title="`${t(gameName(c.name))}\n${t(c.effect)}${currencyErrors[c.id] ? `\n\n${t(currencyErrors[c.id]!)}` : ''}`"
       @click="toggle(c.id)"
     >
-      <img :src="iconOf(c.id)" :alt="gameName(c.name)" />
+      <img :src="iconOf(c.id)" :alt="t(gameName(c.name))" />
     </button>
     </div>
   </aside>
