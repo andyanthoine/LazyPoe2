@@ -10,6 +10,7 @@
 - Screen read (Alt + B) with the game in French or Spanish: the tiers at the Well of Souls and the prices of the Runeshape tome, as in English. A doubtful line gets no tier or price.
 - This hasn't been tried yet at a real Well of Souls or Runeshape tome in French or Spanish: tell us if a line is wrong or missing.
 - Skills granted by items: 217 Spanish names are now recognised in searches, and two recent ones in French (Kinetic Overload, Stormhunt).
+- Patch 1.0.1 data now comes from the game files themselves: seven more Runemastered bases, six more Prospero's Coins, and corrected values on two Coins.
 
 ## 0.3.41
 

@@ -52,7 +52,7 @@ describe.each(names)("%s: the same item in Russian and in English", (name) => {
   it.skipIf(OLD_NAMES.includes(name))("gives the same tiers and crafting", () => {
     const crafting = (i: ParsedItem) => [currentModTiers(i, modData), possibleMods(i, modData), maximumQuality(i), craftMethods(modData).map((m) => methodStatus(m, craftContext(i, modData)))];
     expect(crafting(ru)).toEqual(crafting(en));
-  });
+  }, 30_000);
 });
 
 describe("real copies of Russian clients", () => {

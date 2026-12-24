@@ -8,7 +8,7 @@ Read on 2026-12-24, one request per file, no account, no refusal met.
 
 | Source | Used for | Licence |
 | --- | --- | --- |
-| [RePoE PoE2](https://repoe-fork.github.io/poe2/) 1.0.0.5.3, `Russian/`: base items, item classes, mods, six stat text files | names of bases, currency and gems by id, affix names, modifier texts and their plural forms | game data, already used for English |
+| [RePoE PoE2](https://repoe-fork.github.io/poe2/) 1.0.1.1.2, `Russian/`: base items, item classes, mods, six stat text files | names of bases, currency and gems by id, affix names, modifier texts and their plural forms | game data, already used for English |
 | Official Russian trade site, `ru.pathofexile.com/api/trade2/data/{items,stats,static}` (HTTP 200) and the English lists of the same day | stat texts by stat id, uniques, passives, names patch 1.0.1 added | public lists, GGG |
 | [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2), commit `153d8ecf23a97d9e053d5af62962456b66f603e9` | cross-check, names the two others don't pair | MIT, `docs/EE2-LICENSE.txt` |
 | [Golos Text](https://github.com/googlefonts/golos-text) 5.3.1 (`@fontsource/golos-text`), Cyrillic, weights 400, 600, 800 | Atkinson Hyperlegible Next has no Cyrillic letter | SIL OFL 1.1, `public/golos-text-LICENSE.txt` |
@@ -18,6 +18,8 @@ Real copied texts used by the tests, with their sources and licences: `src/item/
 ## What the data covers
 
 `src/data/local/ru.json`, a file of its own: `mod-data.json` and the English, French and Spanish data are unchanged, byte for byte (`git diff 5bcb32e --stat -- src/data ':!src/data/local'` prints nothing).
+
+Built again on 2026-12-24 with RePoE 1.0.1.1.2, after its export of the patch: every new base has its name. The figures below are those of the first build, on 1.0.0.5.3.
 
 Distinct English texts that have a translation:
 

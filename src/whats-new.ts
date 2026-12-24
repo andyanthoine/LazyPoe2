@@ -70,6 +70,12 @@ export const RELEASE_NOTES: ReleaseNotes[] = [
           "fr": "Compétences accordées par les objets : 217 noms espagnols sont maintenant reconnus dans les recherches, et deux récents en français (Kinetic Overload, Stormhunt).",
           "es": "Habilidades otorgadas por objetos: las búsquedas reconocen ahora 217 nombres en español y dos recientes en francés (Kinetic Overload, Stormhunt).",
           "ru": "Умения, которые дают предметы: в поиске теперь распознаются 217 испанских названий и два недавних французских (Kinetic Overload, Stormhunt)."
+        },
+        {
+          "en": "Patch 1.0.1 data now comes from the game files themselves: seven more Runemastered bases, six more Prospero's Coins, and corrected values on two Coins.",
+          "fr": "Les données du patch 1.0.1 viennent maintenant des fichiers du jeu eux-mêmes : sept bases runomaîtrisées et six Prospero's Coins en plus, et des valeurs corrigées sur deux autres Coins.",
+          "es": "Los datos del parche 1.0.1 vienen ahora de los propios archivos del juego: siete bases perfeccionadas con runas y seis Monedas de Prospero más, y valores corregidos en dos Monedas.",
+          "ru": "Данные обновления 1.0.1 теперь взяты из самих файлов игры: ещё семь рунномастерских основ и шесть Монет Просперо, исправлены значения двух Монет."
         }
       ]
     }
