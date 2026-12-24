@@ -1319,6 +1319,8 @@ export const RU: Record<string, string> = {
     "Колодец душ: наведите курсор на предмет, чтобы было видно его название, и нажмите {key}: появится тир каждого варианта. Если предмет не распознан, наведите на него курсор и нажмите {mod}, затем снова {key}.",
   "It reads the screen with Windows OCR, only when you press the key: a line may now and then be missed or misread.":
     "Экран читается через Windows OCR, только когда вы нажимаете клавишу: иногда строка может быть пропущена или прочитана неверно.",
+  "The game can be in English, French or Spanish. A line that could be two modifiers, or a name that isn't certain, gets no tier or price.":
+    "Игра может быть на английском, французском или испанском. Если строка подходит к двум модификаторам или название неточно, тир и цена не показываются.",
   "Press {key}: /hideout is typed in the game chat.":
     "Нажмите {key}: в чате игры набирается /hideout.",
   "It closes when you click next to it, move the mouse away (hold {keep} to keep it), press {close} or leave the game.":

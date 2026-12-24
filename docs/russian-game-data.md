@@ -55,7 +55,9 @@ The app says both where they matter (`RussianGameNote.vue`). The Currency tab's 
 
 Fixed: "Twice Corrupted" and "You cannot use this item", Spanish map check, Spanish option lists, currency names, comparison of changed values, screen notes in the chosen language.
 
-Left as they are: granted skills have no Spanish data; modifier lines of the screen read (Alt + B) are only known in English; "Corruption Enhancement" headers are read in no language; in French and Spanish, uniques are searched by their local name, and the catalyst type, Raven-Touched and the instilled count aren't read.
+Closed since: granted skills in Spanish, and the screen read (Alt + B) of a French or Spanish game: `docs/screen-read-languages.md`.
+
+Left as they are: "Corruption Enhancement" headers are read in no language; in French and Spanish, uniques are searched by their local name, and the catalyst type, Raven-Touched and the instilled count aren't read.
 
 ## Updating, and adding a language
 

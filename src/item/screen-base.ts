@@ -93,7 +93,7 @@ function lookUp(flat: string, names: Map<number, Name[]>, data: ModData): { base
 }
 
 /** A line that can hold an item's name: no modifier, property or requirement (they have numbers). */
-const nameLike = (text: string) => /\((tier|palier|grado)\s*\d+/i.test(text) || !/[%+:]|(?:^|[\s(])\d+(?:[.,]\d+)?(?=$|[\s)])/.test(text);
+export const nameLike = (text: string) => /\((tier|palier|grado)\s*\d+/i.test(text) || !/[%+:]|(?:^|[\s(])\d+(?:[.,]\d+)?(?=$|[\s)])/.test(text);
 
 interface Found { bases: string[]; /** The line is the name, nothing around it. */ whole: boolean; words: number; line: ScreenLine }
 

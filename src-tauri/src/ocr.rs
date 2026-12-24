@@ -200,6 +200,7 @@ pub fn load(bytes: &[u8]) -> windows::core::Result<Image> {
 #[cfg(test)]
 mod tests {
     /// Reads a saved screenshot: `OCR_IMAGE=path cargo test ocr -- --ignored --nocapture`.
+    /// `OCR_LANGUAGE`: "en" (default), "fr" or "es". `OCR_OUT`: a JSON file for the lines.
     #[test]
     #[ignore]
     fn reads_a_screenshot() {
@@ -207,7 +208,11 @@ mod tests {
         let scale: u32 = std::env::var("OCR_SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(2);
         let image = super::load(&std::fs::read(path).unwrap()).unwrap();
         let start = std::time::Instant::now();
-        let lines = super::read_both(&image, "en", scale, (0, 0)).unwrap();
+        let language = std::env::var("OCR_LANGUAGE").unwrap_or_else(|_| "en".into());
+        let lines = super::read_both(&image, &language, scale, (0, 0)).unwrap();
+        if let Ok(out) = std::env::var("OCR_OUT") {
+            std::fs::write(out, serde_json::to_string(&lines).unwrap()).unwrap();
+        }
         println!("{}x{}, scale {scale}, {} ms", image.width, image.height, start.elapsed().as_millis());
         for l in lines {
             println!("{:>5},{:<5} {}", l.x, l.y, l.text);

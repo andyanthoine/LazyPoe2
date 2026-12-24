@@ -5,6 +5,8 @@
 - Advanced Trading in Russian: modifiers, totals, names and currency are shown and found in Russian, and still found by their English words.
 - A font with the Russian letters, Golos Text, comes with the application (SIL Open Font License). Nothing changes for the other languages.
 - Not read yet with the game in Russian: the texts on screen (Well of Souls, Runeshape tome) and the time given by /played. The application says so where it matters.
+- Screen read (Alt + B) with the game in French or Spanish: the tiers at the Well of Souls and the prices of the Runeshape tome, as in English. It needs nothing to install. A line that could be two modifiers, whose numbers don't fit, or only half read gets no tier; a name that isn't certain gets no price. Checked on one real French capture and on texts drawn in the game's font: not yet at a real Well of Souls or tome in these languages.
+- Granted skills in Spanish: the 217 names of the official trade site, each confirmed by the game files, are searched like the English ones, also when the line shows no level. Two recent skills are added in French (Kinetic Overload, Stormhunt).
 - French and Spanish: screen notes follow the chosen language, "Twice Corrupted" is read, the map check reads Spanish maps, Spanish names show in more lists.
 
 # 0.3.41: Path of Exile 2 patch 1.0.1
