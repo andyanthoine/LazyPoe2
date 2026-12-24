@@ -2,6 +2,7 @@
 // its defences or weapon DPS), pre-ticked by tier, and the official trade site search they make.
 // Here only the search is built: TradePanel.vue sends it (trade_search), or opens it in the browser.
 
+import skillsEs from "../data/granted-skills-es.json";
 import skillsFr from "../data/granted-skills-fr.json";
 import tradeData from "../data/trade-data.json";
 import { classLabel, englishOrder, knownStat, otherStats, statKey } from "./french";
@@ -424,6 +425,19 @@ export function lineResistances(line: string, data: ModData): { resistance: Resi
   return RESISTANCES.filter((r) => ids.includes(`pseudo.pseudo_total_${r}_resistance`)).map((resistance) => ({ resistance, value }));
 }
 
+/** Local name of a granted skill, in small letters, to its English one: from the official site's lists. */
+const SKILL_NAMES: Partial<Record<string, Record<string, string>>> = { fr: skillsFr.skills, es: skillsEs.skills };
+/** The English stat key of a granted skill's line, for the languages with a list of names; undefined for an unknown name. */
+function skillStat(line: string, item: ParsedItem, data: ModData): string | undefined {
+  const skill = grantedSkill(line);
+  const name = skill?.name.toLowerCase().replace(/’/g, "'").replace(/ \((?:augmented|augmenté|aumentado)\)$/, "");
+  const english = name && SKILL_NAMES[item.language ?? "en"]?.[name]?.toLowerCase();
+  if (!english) return undefined;
+  // A few skills have a stat without a level too.
+  const bare = `grants skill: ${english}`;
+  return item.language === "es" && skill!.level === undefined && data.trade?.[bare] ? bare : `grants skill: level # ${english}`;
+}
+
 /** The item as rows to tick, nothing ticked yet (see `preTick`). */
 export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
   // A magic item's name line wraps its base ("Swift Urn Relic of Saturating"): never searched as a
@@ -483,8 +497,7 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
   // Keys: the line's place in its own list (compare-effects.ts finds the lines again with them).
   const extra = (prefix: string, group: "skill" | "rune" | "enchant", list: string[] | undefined, kind: "explicit" | "rune" | "enchant") =>
     (list ?? []).forEach((line, l) => {
-      const skill = group === "skill" && item.language === "fr" ? skillsFr.skills[grantedSkill(line)?.name.toLowerCase().replace(/’/g, "'") as keyof typeof skillsFr.skills] : undefined;
-      const english = skill ? `grants skill: level # ${skill.toLowerCase()}` : knownStat(line, data, item) ?? statKey(line).replace(/’/g, "'");
+      const english = (group === "skill" && skillStat(line, item, data)) || (knownStat(line, data, item) ?? statKey(line).replace(/’/g, "'"));
       const { id, sign, alts } = kind === "enchant" ? enchantId(line, english, localStat(english)) : relic ? relicStatId(english, data) : statId(english, kind, localStat(english), data);
       const { value, range } = lineValue(line, data);
       if (!id) return unknown.push(line);
