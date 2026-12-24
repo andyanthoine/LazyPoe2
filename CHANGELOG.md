@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.43
+
+**The gear comparison opens again**
+
+- Fixed: with the “Compare with my gear” shortcut, the item opened without the comparison when it wasn't already on screen.
+- Checked by automatic tests, not yet in the game: tell us if the comparison still doesn't open.
+
 ## 0.3.42
 
 **LazyPoe2 in Russian**
