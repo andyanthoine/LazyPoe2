@@ -93,6 +93,8 @@ export const RU: Record<string, string> = {
   "Slate and gold": "Сланец и золото",
   "Choose Stained glass (default), Slate and gold (sober: dark stone, thin gold lines), Amethyst and gold, or Minimal in Options > Language and window. The theme is saved for all windows; screen note styles and the colours you chose are preserved.":
     "Выберите «Витраж» (по умолчанию), «Сланец и золото» (строгая: тёмный камень, тонкие золотые линии), «Аметист и золото» или «Минимализм» в «Настройки > Язык и окно». Тема сохраняется для всех окон; стили заметок на экране и выбранные вами цвета не меняются.",
+  "Choose English, French, Spanish or Russian in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish and Russian haven't been checked by a native speaker yet: some names can stay in English.":
+    "Выберите английский, французский, испанский или русский в «Настройки > Язык и окно». Предмет, скопированный из игры на любом из этих языков, читается при любом языке интерфейса. Испанский и русский переводы ещё не проверены носителями языка: некоторые названия могут остаться на английском.",
   "Save, edit, delete and copy texts or regex rules exactly. Stored locally on this device.":
     "Сохраняйте, изменяйте, удаляйте и копируйте тексты и регулярные выражения без искажений. Всё хранится на этом компьютере.",
   "Open Notepad from the main window or assign its shortcut in Options → Shortcuts; no key is assigned by default.":

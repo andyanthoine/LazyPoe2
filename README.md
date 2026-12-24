@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <sub>Free and open source (GPL-3.0) · English, French and Spanish · inspired by Exiled Exchange 2 · a small donation of any amount removes the donate bar (<a href="#support-the-project-">how</a>)</sub>
+  <sub>Free and open source (GPL-3.0) · English, French, Spanish and Russian · inspired by Exiled Exchange 2 · a small donation of any amount removes the donate bar (<a href="#support-the-project-">how</a>)</sub>
 </p>
 
 ## Screenshots
@@ -135,7 +135,7 @@ Two optional chat commands are **off by default**, each with its own switch: F5 
 - 💬 **Tooltips that stay out of the way** — hover a line for every tier and more, in the app's own style, never over the text you're pointing at.
 - ⬆️ **Updates in one click**, a log and a "Copy diagnostic info" button for bug reports.
 - 🎙️ **Record a problem** — something goes wrong? Start a recording in Options → About, do it again, stop, and copy the report: it shows what LazyPoe2 did (shortcuts, the game window, the item read, what the overlay showed). Questions and reports are welcome on [Discord](https://discord.gg/97XVhFRtr5).
-- 🇫🇷 **English, French and Spanish** — the interface (⚙ Options → Language, English by default), and copied-item support for French and Spanish clients. Some names or crafting explanations can remain in English; Spanish has not had a native-speaker review.
+- 🌍 **English, French, Spanish and Russian** — the interface (⚙ Options → Language, English by default), and items copied from a game in any of these languages. Some names or crafting explanations can remain in English; neither Spanish nor Russian has had a native-speaker review. With the game in Russian, texts on screen (Well of Souls, Runeshape tome) and the time given by /played can't be read yet.
 - 🪶 **Lives in the system tray**, offers opt-in Start with Windows in the installed app, opens from a hot corner or a shortcut, and only one copy runs at a time. Optional quit with Path of Exile 2 is off by default and waits 10 seconds after the game closes.
 - 🔄 **Up to date without new versions** — the mod data is refreshed every day and downloaded by the app.
 
@@ -145,7 +145,7 @@ The main window’s **What LazyPoe2 does** and **Detailed help** explain each wo
 
 Wealth’s Currency layout and recognition data derive from [greesyB/Exiled-Exchange-2-stashvalue](https://github.com/greesyB/Exiled-Exchange-2-stashvalue); see [reader details and attribution](src/wealth/README.md).
 
-Mod data comes from [RePoE PoE2](https://repoe-fork.github.io/poe2/) (extracted from the game files), essences and mod spawn weights from [poe2db](https://poe2db.tw/) (read once a day by the data build, never by the app itself), French texts from [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2)'s data (MIT licence, built from the game and the official trade site).
+Mod data comes from [RePoE PoE2](https://repoe-fork.github.io/poe2/) (extracted from the game files), essences and mod spawn weights from [poe2db](https://poe2db.tw/) (read once a day by the data build, never by the app itself), French texts from [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2)'s data (MIT licence, built from the game and the official trade site), Russian texts from RePoE and the official Russian trade site's public lists, cross-checked with Exiled Exchange 2 ([sources and counts](docs/russian-game-data.md)).
 
 ## Download
 

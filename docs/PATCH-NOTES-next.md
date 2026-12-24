@@ -1,3 +1,12 @@
+# Russian (not published yet)
+
+- The whole interface in Russian: Options → Language and window → Language. It is chosen by hand, never by itself: a native speaker hasn't checked it yet, corrections are welcome.
+- Items copied from a game in Russian are read: price check, search, Advanced Trading, crafting, map check, comparison, instilling. Names and modifiers are the game's own, patch 1.0.1 included. An item reads the same whatever the interface language.
+- Advanced Trading in Russian: modifiers, totals, names and currency are shown and found in Russian, and still found by their English words.
+- A font with the Russian letters, Golos Text, comes with the application (SIL Open Font License). Nothing changes for the other languages.
+- Not read yet with the game in Russian: the texts on screen (Well of Souls, Runeshape tome) and the time given by /played. The application says so where it matters.
+- French and Spanish: screen notes follow the chosen language, "Twice Corrupted" is read, the map check reads Spanish maps, Spanish names show in more lists.
+
 # 0.3.41: Path of Exile 2 patch 1.0.1
 
 - Rings and amulets: the new values of increased Fire, Cold, Lightning, Chaos and Spell Damage. An item found before the patch keeps its tier, and a Divine Orb is simulated with the new values, as GGG's notes state.
