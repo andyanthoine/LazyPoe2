@@ -5,6 +5,7 @@ export interface Text {
   en: string;
   fr: string;
   es?: string;
+  ru?: string;
 }
 
 export interface ReleaseNotes {

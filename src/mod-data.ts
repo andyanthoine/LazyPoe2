@@ -7,6 +7,7 @@ import bundled from "./data/mod-data.json";
 import { clearModCaches, type ModData } from "./item/possible-mods";
 import { parseItem, type ParsedItem } from "./item/parser";
 import { resolveFrench } from "./item/french";
+import { LOCAL_FILES } from "./item/local-data";
 import { logMessage } from "./updates";
 
 const REMOTE_URL = "https://raw.githubusercontent.com/andyanthoine/LazyPoe2/main/src/data/mod-data.json";
@@ -19,7 +20,7 @@ type Stamped = ModData & { schema?: number; version: string; generatedAt: string
 const BUNDLED = bundled as unknown as Stamped;
 
 /** The data in use. Always the same object: its fields are swapped when newer data arrives. */
-export const modData: Stamped = { ...BUNDLED };
+export const modData: Stamped = { ...BUNDLED, ...LOCAL_FILES };
 
 /** Shown in the main window. */
 export const modDataVersion = reactive({ version: BUNDLED.version, date: BUNDLED.generatedAt.slice(0, 10) });
@@ -75,7 +76,7 @@ export function withRelics<T extends ModData>(d: T): T {
 }
 
 function use(downloaded: Stamped) {
-  const d = { ...withRelics(downloaded), es: downloaded.es ?? BUNDLED.es };
+  const d = { ...withRelics(downloaded), es: downloaded.es ?? BUNDLED.es, ...LOCAL_FILES };
   // Data built before the trade stat ids were added keeps the ones of this version.
   Object.assign(modData, d.trade ? d : { ...d, trade: modData.trade ?? BUNDLED.trade });
   clearModCaches();
@@ -117,7 +118,7 @@ export async function refreshModData(): Promise<void> {
   }
 }
 
-/** Parses copied item text (English or French game client) against the data in use. */
+/** Parses copied item text (any language of game-words.ts) against the data in use. */
 export function readItem(text: string): ParsedItem | null {
   const item = parseItem(text);
   return item && resolveFrench(item, modData);

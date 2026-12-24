@@ -6,6 +6,7 @@ import type { CraftDraft } from "./saved-work";
 import type { CraftContext, CraftMethod, MethodStatus, ModSide, SimulatedMod } from "./craft-catalogue";
 import { anvilRecipes, craftContext, familiesClash, methodOmens, modFamilies } from "./craft-catalogue";
 import { applyCurrency, filterByLevel, isRolled, omenIdle, type CurrencyOutcome } from "./currency";
+import { englishLine } from "./french";
 import { emotionMaterials, instilledLimit, instilledLine, instilledOn, type InstilPassive } from "./instilling";
 import { craftedCount, craftedLimit, grantedSkill, hiddenSide, isDesecrated, isFractured, isUnrevealed, maxAffixes, withSkillLevel, type ParsedItem } from "./parser";
 import { currentModTiers, currentRanges, type AffixKind, type ModFamily, type ModTier } from "./possible-mods";
@@ -277,7 +278,7 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
       const { emptySockets } = state.assumptions;
       const results: { text: string; mod?: boolean; then: () => CraftStage }[] = [];
       // Some Soul Cores say so on the item itself.
-      if (!start.runes.some((line) => /Corrupting will always result in change/i.test(line)))
+      if (!start.runes.some((line) => /Corrupting will always result in change/i.test(englishLine(line, ctx.data))))
         results.push({ text: say("Corrupted, with no other change"), then: () => done(corrupted, [{ text: say("Corrupted, with no other change") }]) });
       for (const text of (outcome.enchants ?? []).flatMap((f) => f.tiers.map((t) => t.text)))
         results.push({ text, mod: true, then: () => done({ ...corrupted, enchants: [...start.enchants, text] }, [{ text: say("Corrupted, enchantment added: {mod}"), mod: text.split("\n").join(" / ") }]) });
@@ -474,7 +475,7 @@ export function startCraft(method: CraftMethod, status: MethodStatus, ctx: Craft
 
   /** The user says which socketed augment goes: the copy shows effects, not the augments behind them. */
   function replaceAugment(fresh: string[]): CraftStage {
-    const socketed = socketedEffects(start, ctx.itemClass);
+    const socketed = socketedEffects(start, ctx.itemClass, ctx.data);
     const shown = (lines: number[]) => lines.map((i) => start.runes[i]!).join("\n");
     const FIXED = say("Its own text says it can't be replaced.");
     const swap = (gone: number[], kept?: boolean): CraftStage => {

@@ -10,9 +10,15 @@ export const GAME_TERMS: Record<string, string> = {
   "Dégâts de feu": "Fire is an elemental damage type.",
   "Dégâts de froid": "Cold is an elemental damage type.",
   "Dégâts de foudre": "Lightning is an elemental damage type.",
+  // From a Russian one, in the cases its modifiers use.
+  ...Object.fromEntries(["урон", "урона", "урону", "уроном"].flatMap((word) => [
+    [`${word} от огня`, "Fire is an elemental damage type."],
+    [`${word} от холода`, "Cold is an elemental damage type."],
+    [`${word} от молнии`, "Lightning is an elemental damage type."],
+  ])),
 };
 const terms = Object.keys(GAME_TERMS).sort((a, b) => b.length - a.length);
-const pattern = new RegExp(`\\b(${terms.join("|")})\\b`, "gi");
+const pattern = new RegExp(`(?<![\\p{L}\\d_])(${terms.join("|")})(?![\\p{L}\\d_])`, "giu");
 export function gameTermParts(text: string): { text: string; definition?: string }[] {
   return text.split(pattern).filter(Boolean).map(text => ({ text, definition: GAME_TERMS[terms.find(term => term.toLowerCase() === text.toLowerCase()) ?? ""] }));
 }

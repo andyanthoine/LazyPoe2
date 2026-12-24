@@ -1,0 +1,8 @@
+// The game's own words of the languages kept in a file of their own (scripts/build-language-data.mjs).
+// French and Spanish are part of mod-data.json, which installed apps download: see mod-data.ts.
+
+import ru from "../data/local/ru.json";
+import type { LocalData } from "./french";
+import type { GameLanguage } from "./game-words";
+
+export const LOCAL_FILES: Partial<Record<GameLanguage, LocalData>> = { ru: ru as unknown as LocalData };

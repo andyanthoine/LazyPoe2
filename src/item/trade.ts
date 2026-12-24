@@ -4,7 +4,8 @@
 
 import skillsFr from "../data/granted-skills-fr.json";
 import tradeData from "../data/trade-data.json";
-import { classLabel, statKey } from "./french";
+import { classLabel, englishOrder, knownStat, otherStats, statKey } from "./french";
+import { bareLine, everyWord } from "./game-words";
 import { readInstilled } from "./instilling";
 import { grantedSkill, type Defences, type ParsedItem } from "./parser";
 import { findBaseName, isRelic, type ModData, type TradeStatIds } from "./possible-mods";
@@ -229,8 +230,9 @@ const num = (s: string) => Number(s.replace(",", "."));
  * The value the trade site compares (the average for "Adds X to Y") and the tier's roll range.
  * A minus sign counts ("-13% to Cold Resistance"), but not the dash of "1-3" after a digit.
  */
-function lineValue(line: string): { value?: number; range?: [number, number] } {
-  const found = [...line.matchAll(VALUE)].map((m) => {
+const ADDS = everyWord((w) => w.adds);
+function lineValue(line: string, data: ModData): { value?: number; range?: [number, number] } {
+  const found = englishOrder(line, [...line.matchAll(VALUE)], data).map((m) => {
     const afterDigit = /\d/.test(line[(m.index ?? 0) - 1] ?? "");
     return {
       v: afterDigit ? Math.abs(num(m[1])) : num(m[1]),
@@ -239,7 +241,7 @@ function lineValue(line: string): { value?: number; range?: [number, number] } {
     };
   });
   if (!found.length) return {};
-  const pick = found.length >= 2 && /\badds\b|ajoute|^Agrega de /i.test(line) ? found.slice(0, 2) : found.slice(0, 1);
+  const pick = found.length >= 2 && ADDS.some((re) => re.test(line)) ? found.slice(0, 2) : found.slice(0, 1);
   const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
   const value = avg(pick.map((f) => f.v));
   const ranged = pick.every((f) => f.lo !== undefined && f.hi !== undefined);
@@ -277,9 +279,11 @@ interface StatLine {
   reduced?: boolean;
 }
 
+/** A tablet's "10 uses remaining": the trade site lists the singular text only. */
+const oneUse = (key: string) => key.replace(/# uses remaining$/, "# use remaining");
 function statId(english: string, kind: "explicit" | "implicit" | "rune", local: boolean, data: ModData): { id?: string; sign: number; alts?: string[] } {
   const trade = data.trade ?? {};
-  let ids: TradeStatIds | undefined = trade[english];
+  let ids: TradeStatIds | undefined = trade[english] ?? trade[oneUse(english)];
   let sign = 1;
   if (!ids) {
     // The trade site lists "#% increased X" only: a "reduced" line is a negative "increased".
@@ -397,10 +401,8 @@ export type Resistance = (typeof RESISTANCES)[number];
 
 /** A line's stat in English, without its numbers nor what the game adds after it ("(rune)"…). */
 function englishStat(line: string, data: ModData): string {
-  const bare = line
-    .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable)$/i, "")
-    .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|augmented)\)$/i, "");
-  return data.es?.toEnglish[statKey(bare)] ?? data.fr?.toEnglish[statKey(bare)] ?? statKey(bare);
+  const bare = bareLine(line);
+  return knownStat(bare, data) ?? statKey(bare);
 }
 
 /** The elemental hits an item's lines add ("Adds 9 to 15 Fire Damage"), summed by element. */
@@ -418,7 +420,7 @@ export function addedElemental(item: ParsedItem, data: ModData): Partial<Record<
 /** The resistances a line gives ("all Elemental Resistances": the three elements), none for any other line. */
 export function lineResistances(line: string, data: ModData): { resistance: Resistance; value: number }[] {
   const ids = pseudoTargets(englishStat(line, data), false).map((p) => p.id);
-  const value = lineValue(line).value ?? 0;
+  const value = lineValue(line, data).value ?? 0;
   return RESISTANCES.filter((r) => ids.includes(`pseudo.pseudo_total_${r}_resistance`)).map((resistance) => ({ resistance, value }));
 }
 
@@ -427,7 +429,7 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
   // A magic item's name line wraps its base ("Swift Urn Relic of Saturating"): never searched as a
   // base. On the others, that line is the base itself, even one the data doesn't know yet.
   const known = findBaseName(item, data) ?? tradeBaseName(item.baseType, data);
-  const plain = item.rarity !== "Magic" && item.language === "en" ? item.baseType.replace(/^Superior /, "") : "";
+  const plain = item.rarity !== "Magic" && (item.language === "en" || item.baseLabel) ? item.baseType.replace(/^Superior /, "") : "";
   const base = known ?? (plain || item.baseType);
   const resolved = !!(known || plain);
   const relic = isRelic(item, data);
@@ -452,15 +454,17 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
       mod.kind === "implicit" ? "implicit" : mod.kind === "prefix" || mod.kind === "suffix" || mod.kind === "unique" ? mod.kind : undefined;
     if (!group) return;
     const joined = mod.lines.join(" ");
-    const modLines = data.es?.toEnglish[statKey(joined)] || data.fr?.toEnglish[statKey(joined)] ? [joined] : mod.lines;
+    const modLines = knownStat(joined, data) || data.trade?.[oneUse(statKey(joined))] ? [joined] : mod.lines;
     modLines.forEach((line, l) => {
       // "(implicit)", "(rune)"…, and " — Unscalable Value" (a unique's fixed line): added by the game.
-      const bare = line
-        .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable)$/i, "")
-        .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|augmented)\)$/i, "");
-      const english = data.es?.toEnglish[statKey(bare)] ?? data.fr?.toEnglish[statKey(bare)] ?? statKey(bare).replace(/\u2019/g, "'");
-      const { id, sign, alts } = relic ? relicStatId(english, data) : statId(english, /^allocates /.test(english) ? "explicit" : group === "implicit" ? "implicit" : "explicit", localStat(english), data);
-      const { value, range } = lineValue(line);
+      const bare = bareLine(line);
+      const english = knownStat(bare, data, item) ?? statKey(bare).replace(/\u2019/g, "'");
+      const idOf = (key: string) => (relic ? relicStatId(key, data) : statId(key, /^allocates /.test(key) ? "explicit" : group === "implicit" ? "implicit" : "explicit", localStat(key), data));
+      const { id, sign, alts: own } = idOf(english);
+      // The same text for several stats, and nothing on the item to tell them apart: any of them.
+      const others = relic ? [] : otherStats(bare, data, item).map(idOf).filter((x) => x.id && x.id !== id && x.sign === sign).map((x) => x.id!);
+      const alts = others.length ? [...new Set([...(own ?? []), ...others])] : own;
+      const { value, range } = lineValue(line, data);
       if (!id) unknown.push(line);
       const same = id ? lines.find((x) => x.id === id && x.group === group) : undefined;
       if (same && value !== undefined) {
@@ -480,9 +484,9 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
   const extra = (prefix: string, group: "skill" | "rune" | "enchant", list: string[] | undefined, kind: "explicit" | "rune" | "enchant") =>
     (list ?? []).forEach((line, l) => {
       const skill = group === "skill" && item.language === "fr" ? skillsFr.skills[grantedSkill(line)?.name.toLowerCase().replace(/’/g, "'") as keyof typeof skillsFr.skills] : undefined;
-      const english = skill ? `grants skill: level # ${skill.toLowerCase()}` : data.es?.toEnglish[statKey(line)] ?? data.fr?.toEnglish[statKey(line)] ?? statKey(line).replace(/’/g, "'");
+      const english = skill ? `grants skill: level # ${skill.toLowerCase()}` : knownStat(line, data, item) ?? statKey(line).replace(/’/g, "'");
       const { id, sign, alts } = kind === "enchant" ? enchantId(line, english, localStat(english)) : relic ? relicStatId(english, data) : statId(english, kind, localStat(english), data);
-      const { value, range } = lineValue(line);
+      const { value, range } = lineValue(line, data);
       if (!id) return unknown.push(line);
       const more = kind === "enchant" ? { range, alts, reduced: sign < 0 } : {};
       lines.push({ key: `${prefix}${l}`, line, english, group, id, value: (value ?? 0) * sign, flag: value === undefined, ...more });
@@ -718,7 +722,7 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     },
   };
   if (!byCategory && found.resolved) query.type = found.base;
-  if (found.unique && item.name) query.name = item.name;
+  if (found.unique && item.name) query.name = item.englishName ?? item.name;
   return { query, sort: { price: "asc" } };
 }
 

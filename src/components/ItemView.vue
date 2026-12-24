@@ -6,7 +6,7 @@ import UtilityCrafts from "./UtilityCrafts.vue";
 import { computed, onUnmounted, ref, watch } from "vue";
 import { modData, readItem } from "../mod-data";
 import { compareEffects, compareTotals, groupEffects } from "../item/compare-effects";
-import { gameName, itemModText, language, t } from "../i18n";
+import { gameName, itemModText, t } from "../i18n";
 import type { ItemSection } from "../settings";
 import { chanceText, chaosChances, familyChances, familyKey, formatChance, mergeChances, tierShares, type Chances } from "../item/chances";
 import { affixSlots, canBeRare, changesLimits, isFractured, isSimpleCopy, type ParsedItem } from "../item/parser";
@@ -709,8 +709,7 @@ onUnmounted(() => headObserver.disconnect());
     <p class="meta">
       <span v-if="item.rarity === 'Magic' && baseName !== item.baseType">{{ t("Base: {base} · ", { base: baseLabel(baseName) }) }}</span>
       <span v-else-if="item.baseLabel && item.rarity === 'Magic'">{{ t("Base: {base} · ", { base: baseLabel(baseName) }) }}</span>
-      {{ item.language === "fr" || language === "fr" ? (item.itemClassLabel ?? item.itemClass) : item.itemClass
-      }}<span v-if="defenceType"> ({{ defenceType }})</span> · {{ t(item.rarity) }}
+      {{ item.itemClassLabel ?? item.itemClass }}<span v-if="defenceType"> ({{ defenceType }})</span> · {{ t(item.rarity) }}
       <span v-if="item.itemLevel"> · ilvl {{ item.itemLevel }}</span>
       <span v-if="item.corrupted" class="warn"> · {{ t("Corrupted") }}</span>
       <span v-if="item.unidentified" class="warn">

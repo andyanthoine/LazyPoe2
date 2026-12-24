@@ -1,5 +1,6 @@
 // User settings, stored by the Rust backend (settings.rs) in the app config folder.
 
+import type { LanguageSetting } from "./i18n";
 import type { Theme } from "./theme";
 import { invoke } from "@tauri-apps/api/core";
 import { LIT_PANE, readable } from "./readable-color";
@@ -160,7 +161,7 @@ export interface Settings {
     strikeRemoved: boolean;
   };
   /** Interface language. */
-  language: "auto" | "en" | "fr" | "es";
+  language: LanguageSetting;
   /** Experimental: chance of each possible mod (poe2db weights). */
   showChances: boolean;
   /** Map check: waystone and tablet modifiers marked dangerous or wanted, by profile (build). */

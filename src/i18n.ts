@@ -1,20 +1,25 @@
-// Interface language: English (default), French or Spanish. Texts are written in English in the code;
-// t() gives their French (FR below) or Spanish (i18n-es.ts) version, and the English one when it is missing. Templates use {name} for values; texts built in code (currency
+// Interface language: English (default), French, Spanish or Russian. Texts are written in English in the
+// code; t() gives their version in DICTIONARIES (French: FR below; a file each for the others), and the
+// English one when it is missing. Templates use {name} for values; texts built in code (currency
 // notes…) are matched against the templates, sentence by sentence.
+// To add a language: LANGUAGES here, its dictionary, its flag (LanguageFlag.vue) and game-words.ts.
 
 import { ref } from "vue";
 import { modData } from "./mod-data";
-import { frenchModText } from "./item/french";
+import { frenchModText, localData } from "./item/french";
 import { ES } from "./i18n-es";
+import { RU } from "./i18n-ru";
 
-export type Language = "en" | "fr" | "es";
+/** Each language of the interface, by its own name, in the order of the language menu. */
+export const LANGUAGES = { en: "English", fr: "Français", es: "Español", ru: "Русский" } as const;
+export type Language = keyof typeof LANGUAGES;
 export type LanguageSetting = "auto" | Language;
 
 export const language = ref<Language>("en");
 
-/** "auto" never picks Spanish yet: a Spanish speaker has to proofread it first. */
+/** "auto" never picks Spanish nor Russian yet: a native speaker has to proofread them first. */
 export function applyLanguage(setting: LanguageSetting | undefined) {
-  language.value = setting === "en" || setting === "fr" || setting === "es" ? setting : navigator.language.startsWith("fr") ? "fr" : "en";
+  language.value = setting && setting !== "auto" && setting in LANGUAGES ? setting : navigator.language.startsWith("fr") ? "fr" : "en";
   document.documentElement.lang = language.value;
 }
 
@@ -2107,7 +2112,7 @@ const FR: Record<string, string> = {
   "{n} modifiers or groups can't be read: they are left out.": "{n} modificateur(s) ou groupe(s) illisible(s), laissé(s) de côté.",
 };
 
-const DICTIONARIES: Record<Exclude<Language, "en">, Record<string, string>> = { fr: FR, es: ES };
+const DICTIONARIES: Record<Exclude<Language, "en">, Record<string, string>> = { fr: FR, es: ES, ru: RU };
 
 /**
  * Templates with values, as regular expressions (built once): both dictionaries have the same keys.
@@ -2133,8 +2138,24 @@ const TEMPLATES = Object.keys(FR)
     return { key: k, names, re: new RegExp(`^${source}$`) };
   });
 
+const PLURAL = /\{(\w+)\|([^{}|]*)\|([^{}|]*)\|([^{}|]*)\}/g;
+/**
+ * The word agreeing with a number, for languages with three forms: "{n|день|дня|дней}" gives the one for
+ * 1, 21…, for 2 to 4, 22…, and for 5, 11, 20…. With a fraction, the second one ("1,5 дня").
+ */
+function pluralForm(value: string | number | undefined, one: string, few: string, many: string): string {
+  const text = String(value ?? "").replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
+  const n = Math.abs(Number(text));
+  if (!text || !Number.isFinite(n)) return many;
+  if (!Number.isInteger(n)) return few;
+  const [ten, hundred] = [n % 10, n % 100];
+  if (ten === 1 && hundred !== 11) return one;
+  return ten >= 2 && ten <= 4 && (hundred < 12 || hundred > 14) ? few : many;
+}
 const fill = (text: string, vars: Record<string, string | number>) =>
-  text.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? `{${name}}`));
+  text
+    .replace(PLURAL, (_, name, one, few, many) => pluralForm(vars[name], one, few, many))
+    .replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? `{${name}}`));
 
 /** Translation of one sentence built in code, found through the templates; values are translated too. */
 function matchSentence(sentence: string, texts: Record<string, string>): string | undefined {
@@ -2165,10 +2186,10 @@ export function t(english: string, vars?: Record<string, string | number>): stri
 }
 
 /** Game name (currency, omen, essence, bone) in the current interface language. */
-export const gameName = (english: string) => (language.value === "en" ? english : ((language.value === "es" ? modData.es : modData.fr)?.names[english] ?? english));
+export const gameName = (english: string) => localData(modData, language.value)?.names[english] ?? english;
 
 /** Mod text in the current interface language. */
-export const modText = (english: string) => (language.value === "en" ? english : frenchModText(english, language.value === "es" ? modData.es : modData.fr));
-/** Mod text in the copied item language (French or Spanish), else in the interface language. */
+export const modText = (english: string) => frenchModText(english, localData(modData, language.value));
+/** Mod text in the copied item's language when it isn't English, else in the interface language. */
 export const itemModText = (english: string, itemLanguage?: string) =>
-  itemLanguage === "es" ? frenchModText(english, modData.es) : itemLanguage === "fr" ? frenchModText(english, modData.fr) : modText(english);
+  frenchModText(english, localData(modData, itemLanguage) ?? localData(modData, language.value));

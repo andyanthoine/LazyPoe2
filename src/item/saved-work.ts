@@ -7,6 +7,7 @@ import { craftContext, craftMethods, type CraftMethod } from "./craft-catalogue"
 import { NOT_RECALCULATED } from "./craft-simulation";
 import { sameLines, withoutValues } from "./quality";
 import type { CraftLog, CraftSession, CraftState, CraftStep } from "./craft-simulation";
+import { GAME_LANGUAGES } from "./game-words";
 import type { ParsedItem, ParsedMod } from "./parser";
 import type { ModData } from "./possible-mods";
 import type { UtilityAssumptions } from "./utility-crafting";
@@ -136,8 +137,9 @@ function readItem(x: unknown): { item: ParsedItem; lost: number } | undefined {
   const gem = raw(i.gem);
   const skillLevels = list(i.grantedSkillLevels).map(raw).filter((s) => isText(s.name) && isNumber(s.level));
   const item = {
-    ...only(i, ["language"], (v) => v === "en" || v === "fr" || v === "es"),
-    ...only(i, ["itemClassLabel", "baseLabel", "name", "qualityType"], isText),
+    ...only(i, ["language"], (v) => GAME_LANGUAGES.some((l) => l === v)),
+    ...only(i, ["itemClassLabel", "baseLabel", "name", "englishName", "qualityType"], isText),
+    ...only(i, ["statKeys"], (v) => isRaw(v) && Object.values(v).every(isText)),
     ...only(i, ["itemLevel", "requiredLevel", "quality", "augmentSockets", "unidentifiedTier", "stackSize"], isNumber),
     ...only(i, ["sanctified", "mirrored"], isBoolean),
     ...only(i, ["grantedSkills", "allocations", "properties"], (v) => Array.isArray(v) && v.every(isText)),

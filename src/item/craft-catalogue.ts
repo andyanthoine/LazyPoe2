@@ -430,7 +430,7 @@ export function searchMethods(methods: CraftMethod[], query: string, translate: 
   if (!words.length) return methods;
   return methods.filter((m) => {
     const family = CRAFT_FAMILIES.find((f) => f.id === m.family)!.name;
-    const passives = m.engine.by === "instilling" ? INSTIL_PASSIVES.flatMap((p) => [p.name, p.fr, p.es]) : [];
+    const passives = m.engine.by === "instilling" ? INSTIL_PASSIVES.flatMap((p) => Object.values(p.names)) : [];
     const text = [m.name, translate(m.name), family, m.effect, ...methodTargets(m).map((t) => t.text), ...passives].join("\n").toLowerCase();
     return words.every((w) => text.includes(w));
   });

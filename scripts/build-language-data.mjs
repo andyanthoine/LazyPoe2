@@ -92,11 +92,11 @@ for (const en of [...wanted].sort()) {
   // A name the site doesn't list any more was changed by a patch newer than the exported files.
   const name = checks.siteMissing.includes(en) && types.has(en) ? types.get(en) : files.get(en) ?? types.get(en) ?? second.get(en);
   if (!name || name === en) continue;
-  names[en] = name;
+  names[en] = name.trim(); // a few have a space left at the end
   if (second.has(en) && files.has(en)) second.get(en) === files.get(en) ? checks.ee2Same++ : checks.ee2Different.push(en);
 }
 // Every name of a base: some have two in a language (a unique's own version), or an older one.
-const basesOf = new Map(Object.keys(data.bases).map((en) => [en, new Set([names[en], ...allNames(enItems, localItems, en)].filter((n) => n && n !== en))]));
+const basesOf = new Map(Object.keys(data.bases).map((en) => [en, new Set([names[en], ...allNames(enItems, localItems, en)].map((n) => n?.trim()).filter((n) => n && n !== en))]));
 const bases = {}, sameName = {};
 for (const [en, all] of basesOf)
   for (const name of all) {
@@ -140,9 +140,9 @@ for (const [id, mod] of Object.entries(enMods)) {
 }
 for (const file of STAT_FILES) {
   const [en, local] = await repoe(`stat_translations/${file}`);
-  for (const [text, english] of pluralPairs(en, local, language.folder)) if (wantedKeys.has(statKey(english))) pairs.add(text, english);
+  for (const [text, english, order] of pluralPairs(en, local, language.folder)) if (wantedKeys.has(statKey(english))) pairs.add(text, english, false, order ?? null);
 }
-const { toEnglish, others, toLocal } = pairs.result();
+const { toEnglish, others, order, toLocal } = pairs.result();
 
 const result = {
   language: code,
@@ -155,7 +155,7 @@ const result = {
   },
   bases, sameName, names,
   uniques: Object.fromEntries([...uniques].filter(([en, name]) => en !== name).map(([en, name]) => [name, en])),
-  classes, passives, toEnglish, others, toFrench: toLocal,
+  classes, passives, toEnglish, others, order, toFrench: toLocal,
 };
 if (Object.keys(bases).length < 1500 || Object.keys(toEnglish).length < 2500 || Object.keys(passives).length < 500) throw new Error("The data looks incomplete");
 const output = new URL(`../src/data/local/${code}.json`, import.meta.url);
@@ -172,7 +172,7 @@ console.log(JSON.stringify({
   names: count(names), exchange: `${Object.keys(data.exchange).filter((n) => names[n]).length}/${count(data.exchange)}`, exchangeMissing: Object.keys(data.exchange).filter((n) => !names[n]),
   uniques: `${uniques.size}/${new Set(enTrade.flatMap((g) => g.entries.filter((e) => e.name).map((e) => e.name))).size}`,
   uniquesMissing: [...new Set(enTrade.flatMap((g) => g.entries.filter((e) => e.name).map((e) => e.name)))].filter((n) => !uniques.has(n)),
-  passives: count(passives), stats: count(toEnglish), ambiguous: count(others), localTexts: count(toLocal),
+  passives: count(passives), stats: count(toEnglish), ambiguous: count(others), reordered: count(order), localTexts: count(toLocal),
   mods: `${usedMods.filter((m) => known(m.text)).length}/${usedMods.length}`, modLinesMissing: lines,
   checks: { ...checks, siteMissing: checks.siteMissing.slice(0, 30), siteMissingCount: checks.siteMissing.length, ee2Different: checks.ee2Different.slice(0, 30), ee2DifferentCount: checks.ee2Different.length },
   untranslated: [...new Set(untranslated.map(statKey))],

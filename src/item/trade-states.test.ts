@@ -73,7 +73,7 @@ describe("the state of the item searched", () => {
 describe("enchantments in the price check", () => {
   it("an instilled passive is a row with the site's own choice, in the three languages", () => {
     const p = INSTIL_PASSIVES.find((x) => x.name === "Succour")!;
-    for (const line of [`Allocates ${p.name}`, `Attribue ${p.fr}`, `Asigna ${p.es}`]) {
+    for (const line of [`Allocates ${p.name}`, `Attribue ${p.names.fr}`, `Asigna ${p.names.es}`]) {
       expect(rowsOf(enchanted([line]))).toMatchObject([{ key: "ench0", label: line, flag: true, target: { kind: "stat", id: `enchant.stat_2954116742|${p.skill}` } }]);
     }
     const amulet = parseItem(distorted)!;
