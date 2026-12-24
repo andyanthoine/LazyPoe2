@@ -57,6 +57,39 @@ describe("Spanish interface", () => {
   });
 });
 
+describe("Russian interface", () => {
+  it("translates the interface and game data into Russian", () => {
+    language.value = "ru";
+    expect(t("Prefixes")).toBe("Префиксы");
+    expect(t("Needs a Rare item.")).toBe("Нужен редкий предмет.");
+    expect(t("Something not in the dictionary.")).toBe("Something not in the dictionary.");
+    expect(gameName("Exalted Orb")).toBe("Сфера возвышения");
+    expect(modText("+(80-89) to maximum Mana")).toBe("+(80-89) к максимуму маны");
+    language.value = "en";
+  });
+
+  it("agrees the words with their number: 1, 2 to 4, 5 and more", () => {
+    language.value = "ru";
+    const rules = (n: number | string) => t("{n} rules", { n });
+    expect([1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 101, 111, 0].map(rules)).toEqual([
+      "1 правило", "2 правила", "4 правила", "5 правил", "11 правил", "12 правил", "14 правил", "21 правило", "22 правила", "25 правил", "101 правило", "111 правил", "0 правил",
+    ]);
+    expect(rules("1,5")).toBe("1,5 правила");
+    expect(rules("1 001")).toBe("1 001 правило");
+    // A sentence built in code, its number found again in the text.
+    expect(t("No free affix: 3 prefixes and 1 suffixes at most.")).toBe("Нет свободного аффикса: не больше 3 префиксов и 1 суффикса.");
+    language.value = "en";
+  });
+
+  it("is only used when chosen: a Russian Windows stays in English", () => {
+    vi.stubGlobal("document", { documentElement: {} });
+    vi.stubGlobal("navigator", { language: "ru-RU" });
+    const after = (setting: Parameters<typeof applyLanguage>[0]) => (applyLanguage(setting), language.value);
+    expect([after("auto"), after(undefined), after("ru"), after("en")]).toEqual(["en", "en", "ru", "en"]);
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("possible mods of an item", () => {
   it("follow a French item's language even with an English interface", () => {
     language.value = "en";

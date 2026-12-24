@@ -65,6 +65,8 @@ onMounted(() => nextTick(() => emit("layout")));
       {{ t("No modifier of this item recognised on screen ({n} lines read).", { n: lines.length }) }}
     </p>
 
+    <RussianGameNote v-if="!matches.length" class="pane" />
+
     <footer class="actions">
       <button @click="emit('back')">{{ t("Back to the item") }}</button>
       <button v-if="lines.length" class="quiet" @click="showLines = !showLines">

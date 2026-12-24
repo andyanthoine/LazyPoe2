@@ -7,6 +7,7 @@ import { computed, onUnmounted, ref, watch } from "vue";
 import { modData, readItem } from "../mod-data";
 import { compareEffects, compareTotals, groupEffects } from "../item/compare-effects";
 import { gameName, itemModText, t } from "../i18n";
+import { instilledOn } from "../item/instilling";
 import type { ItemSection } from "../settings";
 import { chanceText, chaosChances, familyChances, familyKey, formatChance, mergeChances, tierShares, type Chances } from "../item/chances";
 import { affixSlots, canBeRare, changesLimits, isFractured, isSimpleCopy, type ParsedItem } from "../item/parser";
@@ -133,7 +134,7 @@ const mine = computed(() => {
   return text ? readItem(text) : null;
 });
 /** Passives the item allocates, its own or anointed, outside the modifiers. */
-const allocated = computed(() => [...(props.item.allocations ?? []), ...props.item.enchants.filter((l) => l.startsWith("Allocates "))]);
+const allocated = computed(() => [...(props.item.allocations ?? []), ...instilledOn(props.item).map((i) => props.item.enchants[i.index]!)]);
 const effectRows = computed(() => mine.value ? compareEffects(props.item, mine.value, modData) : []);
 const effectGroups = computed(() => groupEffects(effectRows.value));
 const mineScore = computed(() => (mine.value && score.value && props.rules ? itemScore(mine.value, modData, props.rules) : undefined));

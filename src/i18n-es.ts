@@ -1128,7 +1128,8 @@ export const ES: Record<string, string> = {
   // ---- Wealth's tables
   "Sort by this column": "Ordenar por esta columna",
   // ---- Language menu
-  "The names of items, currencies and modifiers stay in English for now.": "Los nombres de los objetos, los objetos monetarios y los modificadores siguen en inglés por ahora.",
+  "A native speaker hasn't checked this translation yet.": "Un hablante nativo aún no ha revisado esta traducción.",
+  "With the game in Russian, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.": "Con el juego en ruso, LazyPoe2 aún no puede leer los textos en pantalla (Pozo de las almas, tomo de Runeshape) ni el tiempo que da /played. Los contadores de la pestaña de objetos monetarios no dependen del idioma.",
   // ---- Simulated crafting, screen reading and filtered results
   "Named Skill/Support rewards may have no poe.ninja economy quote. Their level, quality and sockets affect trade prices. Copy the obtained gem and use Price check for a matching trade search; no trade searches are sent automatically for OCR reward rows.": "Las gemas de habilidad o de asistencia con nombre pueden no tener precio en poe.ninja. Su nivel, calidad y engarces influyen en el precio. Copie la gema obtenida y use Consulta de precio para hacer una búsqueda equivalente; no se envía ninguna búsqueda automática para las recompensas leídas por OCR.",
   "On the game's Currency tab: the price of each stack in its cell, and the total.": "En la pestaña de objetos monetarios del juego: el precio de cada pila en su casilla, y el total.",

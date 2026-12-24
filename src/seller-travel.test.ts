@@ -9,6 +9,7 @@ import type { Component } from "vue";
 import buildRs from "../src-tauri/build.rs?raw";
 import { click, createViewApp, ViewNode } from "./components/view-nodes";
 import { ES } from "./i18n-es";
+import { RU } from "./i18n-ru";
 import frenchSource from "./i18n.ts?raw";
 import { dictionaryKeys } from "./i18n-keys";
 import { exchangeOffers } from "./item/market";
@@ -110,25 +111,25 @@ describe("the code keeps the limits", () => {
 });
 
 describe("the warning and its explanation", () => {
-  it("say what was decided, in the three languages", async () => {
+  it("say what was decided, in every language", async () => {
     const info = await import("./travel-info");
     expect(info.TRAVEL_WARNING).toBe("⚠ Use at your own risk. This button uses a part of the Path of Exile website that GGG has not documented for other apps. GGG's rules forbid reverse-engineering those parts and say that breaking the rules can get the accounts of the developer and of the users closed. LazyPoe2 can't protect you from that and can't be held responsible.");
     expect(info.TRAVEL_ACCEPT).toBe("I understand that my account could be sanctioned or banned, and I turn this on at my own risk.");
     const texts = [info.TRAVEL_WARNING, info.TRAVEL_ACCEPT, info.NAMED, info.SAFEST, ...info.HOW, ...info.MEANING, ...info.LOGIN_FACTS, ...info.SOURCES.flatMap((s) => [s.title, ...s.quotes])];
     const french = new Set(dictionaryKeys(frenchSource, "FR"));
-    expect(texts.filter((text) => !french.has(text) || !ES[text])).toEqual([]);
+    expect(texts.filter((text) => !french.has(text) || !ES[text] || !RU[text])).toEqual([]);
     // Nothing that plays the risk down.
     expect(texts.filter((text) => /gr[ae]y area|tolerat|\bsafe\b|without (?:being )?ban|reddit|PoE Overlay|temporary/i.test(text))).toEqual([]);
   });
 
-  it("every error of a travel has a French and a Spanish version", () => {
+  it("every error of a travel has a version in each language", () => {
     const french = new Set(dictionaryKeys(frenchSource, "FR"));
     const errors = [
       ...[...rust["trade.rs"]!.matchAll(/const [A-Z_]+: &str = "([A-Z][^"]+\.)";/g)].map((m) => m[1]!),
       ...[...rust["trade_session.rs"]!.matchAll(/"([A-Z][^"{]+\.)"(?:;|\.into\(\)|\))/g)].map((m) => m[1]!).filter((text) => !/^Travel to hideout (?:turned|: the)|^Unused/.test(text) && !text.startsWith("Travel to hideout: ")),
     ];
     expect(errors.length).toBeGreaterThanOrEqual(8);
-    expect(errors.filter((text) => !french.has(text) || !(text in ES))).toEqual([]);
+    expect(errors.filter((text) => !french.has(text) || !(text in ES) || !(text in RU))).toEqual([]);
   });
 
   it("links only to pages every window may open", async () => {

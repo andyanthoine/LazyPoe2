@@ -4,6 +4,7 @@ import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { chosenBestColor, getSettings, saveSettings, themeColor, type Changes, type Settings } from "../settings";
 import { t } from "../i18n";
+import RussianGameNote from "./RussianGameNote.vue";
 
 const settings = ref<Settings | null>(null);
 
@@ -56,6 +57,7 @@ onUnmounted(() => unlisten?.());
         }}</span>
       </span>
     </label>
+    <RussianGameNote />
     <p class="help">{{ t("On the game's Currency tab: the price of each stack in its cell, and the total.") }}</p>
     <p class="help">{{ t("Each screen read needs its own key press. The labels hide as soon as you press a key, click or scroll, when you leave the game, and after 10 seconds at most. Press the shortcut again to read the page again.") }}</p>
     <label class="check sub" :class="{ off: !settings.screenRead }">
