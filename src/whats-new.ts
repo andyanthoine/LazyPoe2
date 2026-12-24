@@ -24,6 +24,34 @@ const sameEverywhere = (text: string): Text => ({ en: text, fr: text, es: text }
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
 {
+  "version": "0.3.43",
+  "kind": "fixes",
+  "title": {
+    "en": "The gear comparison opens again",
+    "fr": "La comparaison d'équipement s'ouvre de nouveau",
+    "es": "La comparación de equipo vuelve a abrirse",
+    "ru": "Сравнение экипировки снова открывается"
+  },
+  "sections": [
+    {
+      "items": [
+        {
+          "en": "Fixed: with the “Compare with my gear” shortcut, the item opened without the comparison when it wasn't already on screen.",
+          "fr": "Corrigé : avec le raccourci « Comparer avec mon équipement », l'objet s'ouvrait sans la comparaison quand il n'était pas déjà affiché.",
+          "es": "Corregido: con el atajo «Comparar con mi equipo», el objeto se abría sin la comparación cuando no estaba ya en pantalla.",
+          "ru": "Исправлено: по сочетанию клавиш «Сравнить с моей экипировкой» предмет открывался без сравнения, если он ещё не был показан."
+        },
+        {
+          "en": "Checked by automatic tests, not yet in the game: tell us if the comparison still doesn't open.",
+          "fr": "Vérifié par des tests automatiques, pas encore en jeu : signalez-le si la comparaison ne s'ouvre toujours pas.",
+          "es": "Comprobado con pruebas automáticas, aún no en el juego: avise si la comparación sigue sin abrirse.",
+          "ru": "Проверено автоматическими тестами, но ещё не в игре: сообщите, если сравнение по-прежнему не открывается."
+        }
+      ]
+    }
+  ]
+},
+{
   "version": "0.3.42",
   "kind": "features",
   "title": {
