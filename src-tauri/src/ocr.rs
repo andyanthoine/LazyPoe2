@@ -87,8 +87,12 @@ fn engine(language: &str) -> Result<OcrEngine, String> {
             return Ok(engine);
         }
     }
+    // The user's own language, if it writes in Latin letters: a Russian or Chinese engine reads the game's
+    // English as letters of its own alphabet, which no list can recognise.
     OcrEngine::TryCreateFromUserProfileLanguages()
-        .map_err(|_| "Windows has no text recognition for your language: add English in Windows' language settings.".to_string())
+        .ok()
+        .filter(|engine| engine.RecognizerLanguage().and_then(|l| l.Script()).is_ok_and(|script| script == "Latn"))
+        .ok_or_else(|| "Windows has no text recognition for your language: add English in Windows' language settings.".to_string())
 }
 
 /// Reads the text in the image. `scale`: the image is enlarged this many times first (small
