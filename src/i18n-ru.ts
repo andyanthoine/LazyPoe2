@@ -93,8 +93,8 @@ export const RU: Record<string, string> = {
   "Slate and gold": "Сланец и золото",
   "Choose Stained glass (default), Slate and gold (sober: dark stone, thin gold lines), Amethyst and gold, or Minimal in Options > Language and window. The theme is saved for all windows; screen note styles and the colours you chose are preserved.":
     "Выберите «Витраж» (по умолчанию), «Сланец и золото» (строгая: тёмный камень, тонкие золотые линии), «Аметист и золото» или «Минимализм» в «Настройки > Язык и окно». Тема сохраняется для всех окон; стили заметок на экране и выбранные вами цвета не меняются.",
-  "Choose English, French, Spanish, Russian, Korean or Traditional Chinese in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian, Korean and Traditional Chinese haven't been checked by a native speaker yet: some names can stay in English.":
-    "Выберите английский, французский, испанский, русский, корейский или традиционный китайский в «Настройки > Язык и окно». Предмет, скопированный из игры на любом из этих языков, читается при любом языке интерфейса. Испанский, русский, корейский и китайский переводы ещё не проверены носителями языка: некоторые названия могут остаться на английском.",
+  "Choose English, French, Spanish, Russian, Korean or Traditional Chinese in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian, Korean and Traditional Chinese are in beta: translated by AI, in languages the developer doesn't speak. Mistakes are likely and some names can stay in English: please report them on GitHub or Discord, with the buttons under the language.":
+    "Выберите английский, французский, испанский, русский, корейский или традиционный китайский в «Настройки > Язык и окно». Предмет, скопированный из игры на любом из этих языков, читается при любом языке интерфейса. Испанский, русский, корейский и китайский переводы — бета: они сделаны ИИ, а разработчик не говорит на этих языках. Ошибки вероятны, некоторые названия могут остаться на английском: пожалуйста, сообщайте о них на GitHub или в Discord кнопками под выбором языка.",
   "Save, edit, delete and copy texts or regex rules exactly. Stored locally on this device.":
     "Сохраняйте, изменяйте, удаляйте и копируйте тексты и регулярные выражения без искажений. Всё хранится на этом компьютере.",
   "Open Notepad from the main window or assign its shortcut in Options → Shortcuts; no key is assigned by default.":
@@ -1505,8 +1505,10 @@ export const RU: Record<string, string> = {
   "Sort by this column": "Сортировать по этому столбцу",
   "Copies the hovered item and opens every filter of the trade site, filled from it; with no item under the cursor, an empty search. Nothing is searched until you press Search. Not set by default: the button in the price check does the same.":
     "Копирует предмет под курсором и открывает все фильтры торгового сайта, заполненные по нему; без предмета под курсором — пустой поиск. Ничего не ищется, пока вы не нажмёте «Искать». По умолчанию клавиша не назначена: то же делает кнопка в проверке цены.",
-  "A native speaker hasn't checked this translation yet.":
-    "Этот перевод ещё не проверен носителем языка.",
+  "Beta: translated by AI. The developer doesn't speak this language, so mistakes are likely. Please report them!":
+    "Бета: переведено ИИ. Разработчик не говорит на этом языке, поэтому ошибки вероятны. Пожалуйста, сообщайте о них!",
+  "Report on GitHub": "Сообщить на GitHub",
+  "Report on Discord": "Сообщить в Discord",
   "With the game in Russian, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.":
     "Если игра на русском, LazyPoe2 пока не может прочитать тексты с экрана (Колодец душ, том рунотворческих узоров) и время из /played. Счётчики вкладки валюты от языка не зависят.",
   "With the game in Korean, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.":

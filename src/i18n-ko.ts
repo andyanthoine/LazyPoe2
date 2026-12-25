@@ -93,8 +93,8 @@ export const KO: Record<string, string> = {
   "Slate and gold": "슬레이트와 금",
   "Choose Stained glass (default), Slate and gold (sober: dark stone, thin gold lines), Amethyst and gold, or Minimal in Options > Language and window. The theme is saved for all windows; screen note styles and the colours you chose are preserved.":
     "옵션 > 언어 및 창에서 스테인드글라스(기본), 슬레이트와 금(차분함: 어두운 돌, 가는 금색 선), 자수정과 금, 미니멀 중에서 고르세요. 테마는 모든 창에 저장되며, 화면 메모 스타일과 직접 고른 색상은 유지됩니다.",
-  "Choose English, French, Spanish, Russian, Korean or Traditional Chinese in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian, Korean and Traditional Chinese haven't been checked by a native speaker yet: some names can stay in English.":
-    "옵션 > 언어 및 창에서 영어, 프랑스어, 스페인어, 러시아어, 한국어 또는 중국어 번체를 고르세요. 이 언어들 중 하나로 된 게임에서 복사한 아이템은 인터페이스 언어와 관계없이 읽습니다. 스페인어, 러시아어, 한국어, 중국어 번체는 아직 원어민이 확인하지 않았으며 일부 이름은 영어로 남을 수 있습니다.",
+  "Choose English, French, Spanish, Russian, Korean or Traditional Chinese in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian, Korean and Traditional Chinese are in beta: translated by AI, in languages the developer doesn't speak. Mistakes are likely and some names can stay in English: please report them on GitHub or Discord, with the buttons under the language.":
+    "옵션 > 언어 및 창에서 영어, 프랑스어, 스페인어, 러시아어, 한국어 또는 중국어 번체를 고르세요. 이 언어들 중 하나로 된 게임에서 복사한 아이템은 인터페이스 언어와 관계없이 읽습니다. 스페인어, 러시아어, 한국어, 중국어 번체는 베타입니다. AI가 번역했고 개발자는 이 언어들을 할 줄 모릅니다. 오류가 있을 가능성이 높고 일부 이름은 영어로 남을 수 있습니다. 언어 아래의 버튼으로 GitHub나 Discord에 알려 주세요.",
   "Save, edit, delete and copy texts or regex rules exactly. Stored locally on this device.":
     "텍스트나 정규식 규칙을 그대로 저장, 편집, 삭제, 복사합니다. 이 기기에만 저장됩니다.",
   "Open Notepad from the main window or assign its shortcut in Options → Shortcuts; no key is assigned by default.":
@@ -1399,7 +1399,10 @@ export const KO: Record<string, string> = {
   "Sort by this column": "이 열로 정렬",
   "Copies the hovered item and opens every filter of the trade site, filled from it; with no item under the cursor, an empty search. Nothing is searched until you press Search. Not set by default: the button in the price check does the same.":
     "마우스를 올린 아이템을 복사해 그 값으로 채운 거래소의 모든 필터를 엽니다. 커서 아래에 아이템이 없으면 빈 검색이 열립니다. 검색을 누르기 전에는 아무것도 검색하지 않습니다. 기본으로 지정되지 않음: 가격 확인의 버튼도 같은 일을 합니다.",
-  "A native speaker hasn't checked this translation yet.": "이 번역은 아직 원어민이 확인하지 않았습니다.",
+  "Beta: translated by AI. The developer doesn't speak this language, so mistakes are likely. Please report them!":
+    "베타: AI가 번역했습니다. 개발자는 이 언어를 할 줄 모르므로 오류가 있을 가능성이 높습니다. 오류를 발견하면 꼭 알려 주세요!",
+  "Report on GitHub": "GitHub에서 신고",
+  "Report on Discord": "Discord에서 신고",
   "With the game in Russian, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.":
     "게임이 러시아어일 때 LazyPoe2는 아직 화면의 텍스트(영혼의 우물, Runeshape 고서)와 /played가 알려 주는 시간을 읽을 수 없습니다. 화폐 탭의 숫자는 언어와 관계없습니다.",
   "With the game in Korean, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.":

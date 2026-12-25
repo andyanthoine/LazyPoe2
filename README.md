@@ -20,6 +20,14 @@
   <sub>Free and open source (GPL-3.0) · English, French, Spanish, Russian, Korean and Traditional Chinese · inspired by Exiled Exchange 2 · a small donation of any amount removes the donate bar (<a href="#support-the-project-">how</a>)</sub>
 </p>
 
+> [!WARNING]
+> **Spanish, Russian, Korean and Traditional Chinese — Beta: translated by AI. The developer doesn't speak these languages, so mistakes are likely. Please report them!** [Report a mistake on GitHub](../../issues/new/choose) or on [Discord](https://discord.gg/97XVhFRtr5).
+>
+> - **Español** — Beta: traducido por IA. El desarrollador no habla este idioma, así que es probable que haya errores. ¡Por favor, avísele de ellos!
+> - **Русский** — Бета: переведено ИИ. Разработчик не говорит на этом языке, поэтому ошибки вероятны. Пожалуйста, сообщайте о них!
+> - **한국어** — 베타: AI가 번역했습니다. 개발자는 이 언어를 할 줄 모르므로 오류가 있을 가능성이 높습니다. 오류를 발견하면 꼭 알려 주세요!
+> - **繁體中文** — 測試版：由 AI 翻譯。開發者不會說這種語言，因此很可能有錯誤。發現錯誤請回報！
+
 ## Screenshots
 
 Rendered by the actual Vue frontend of LazyPoe2 0.3.39 and 0.3.40 with a simulated backend and generic sample data. These are browser captures of the development build (the main window's title says Beta), not live game captures; items, sellers, prices and Wealth amounts are illustrative. Native window behaviour is not demonstrated here.
@@ -135,7 +143,7 @@ Two optional chat commands are **off by default**, each with its own switch: F5 
 - 💬 **Tooltips that stay out of the way** — hover a line for every tier and more, in the app's own style, never over the text you're pointing at.
 - ⬆️ **Updates in one click**, a log and a "Copy diagnostic info" button for bug reports.
 - 🎙️ **Record a problem** — something goes wrong? Start a recording in Options → About, do it again, stop, and copy the report: it shows what LazyPoe2 did (shortcuts, the game window, the item read, what the overlay showed). Questions and reports are welcome on [Discord](https://discord.gg/97XVhFRtr5).
-- 🌍 **English, French, Spanish, Russian, Korean and Traditional Chinese** — the interface (⚙ Options → Language, English by default), and items copied from a game in any of these languages. Some names or crafting explanations can remain in English; Spanish, Russian, Korean and Traditional Chinese haven't had a native-speaker review. Alt + B reads the texts of a game in English, French or Spanish. With the game in Russian, Korean or Traditional Chinese, texts on screen (Well of Souls, Runeshape tome) and the time given by /played can't be read yet.
+- 🌍 **English, French, Spanish, Russian, Korean and Traditional Chinese** — the interface (⚙ Options → Language, English by default), and items copied from a game in any of these languages. **Spanish, Russian, Korean and Traditional Chinese are in beta: translated by AI. The developer doesn't speak these languages, so mistakes are likely. Please report them!** [GitHub](../../issues/new/choose) · [Discord](https://discord.gg/97XVhFRtr5). No native speaker has reviewed them, they haven't been tried in the real game, and some names or crafting explanations can remain in English. Choose the language yourself: these four are never picked automatically. Alt + B reads the texts of a game in English, French or Spanish. With the game in Russian, Korean or Traditional Chinese, texts on screen (Well of Souls, Runeshape tome) and the time given by /played can't be read yet.
 - 🪶 **Lives in the system tray**, offers opt-in Start with Windows in the installed app, opens from a hot corner or a shortcut, and only one copy runs at a time. Optional quit with Path of Exile 2 is off by default and waits 10 seconds after the game closes.
 - 🔄 **Up to date without new versions** — the mod data is refreshed every day and downloaded by the app.
 

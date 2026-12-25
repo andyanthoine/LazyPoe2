@@ -234,7 +234,9 @@ mockIPC(
         return settings;
       case "save_settings":
         // Kept, so the next read sees it (as the app does).
-        return Object.assign(settings, applyChanges<object>(settings, (args as { changes: object }).changes));
+        Object.assign(settings, applyChanges<object>(settings, (args as { changes: object }).changes));
+        void emit("settings-changed", structuredClone(settings));
+        return structuredClone(settings);
       case "saved_list":
         return { entries: saved.filter((e) => e.kind === (args as { kind: string }).kind).map(({ data: _data, ...e }) => e), unreadable: 0, source: "saved" };
       case "saved_get":

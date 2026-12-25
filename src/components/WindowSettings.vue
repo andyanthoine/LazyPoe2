@@ -4,9 +4,10 @@ import { onMounted, onUnmounted, ref } from "vue";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type Settings } from "../settings";
-import { language, short, t } from "../i18n";
+import { short, t } from "../i18n";
 import UnreadGameNote from "./UnreadGameNote.vue";
 import { normalizeTheme } from "../theme";
+import BetaLanguageNote from "./BetaLanguageNote.vue";
 import LanguagePicker from "./LanguagePicker.vue";
 import ThemePicker from "./ThemePicker.vue";
 
@@ -59,7 +60,7 @@ onUnmounted(() => unlisten?.());
     <p class="help">{{ t("Changes all windows immediately. Screen note styles and item colors stay yours.") }}</p>
     <h2>{{ t("Language") }}</h2>
     <LanguagePicker />
-    <p v-if="language === 'es' || language === 'ru' || language === 'ko' || language === 'zh-Hant'" class="help">{{ t("A native speaker hasn't checked this translation yet.") }}</p>
+    <BetaLanguageNote class="in-options" />
     <UnreadGameNote />
     <p class="help">{{ t("Items copied from a French game client are read too, whatever this setting.") }}</p>
 
@@ -106,6 +107,7 @@ onUnmounted(() => unlisten?.());
 </template>
 
 <style scoped>
+.in-options { margin: 0.5em 0; }
 .options { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 0.9em; margin: 0.4em 0 0.4em 1.7em; }
 .options .check { margin: 0; align-items: center; }
 .corner { display: flex; gap: 0.15em; }

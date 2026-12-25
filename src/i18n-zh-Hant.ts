@@ -93,8 +93,8 @@ export const ZH_HANT: Record<string, string> = {
   "Slate and gold": "石板與金",
   "Choose Stained glass (default), Slate and gold (sober: dark stone, thin gold lines), Amethyst and gold, or Minimal in Options > Language and window. The theme is saved for all windows; screen note styles and the colours you chose are preserved.":
     "在「選項 > 語言與視窗」中選擇「彩繪玻璃」（預設）、「石板與金」（沉穩：深色石材與細金線）、「紫水晶與金」或「極簡」。主題會套用並儲存到所有視窗；畫面筆記的樣式與您選擇的顏色會保留。",
-  "Choose English, French, Spanish, Russian, Korean or Traditional Chinese in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian, Korean and Traditional Chinese haven't been checked by a native speaker yet: some names can stay in English.":
-    "在「選項 > 語言與視窗」中選擇英文、法文、西班牙文、俄文、韓文或繁體中文。從這些語言的遊戲中複製的物品，無論介面語言為何都能讀取。西班牙文、俄文、韓文與繁體中文尚未經母語人士檢查：部分名稱可能仍為英文。",
+  "Choose English, French, Spanish, Russian, Korean or Traditional Chinese in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian, Korean and Traditional Chinese are in beta: translated by AI, in languages the developer doesn't speak. Mistakes are likely and some names can stay in English: please report them on GitHub or Discord, with the buttons under the language.":
+    "在「選項 > 語言與視窗」中選擇英文、法文、西班牙文、俄文、韓文或繁體中文。從這些語言的遊戲中複製的物品，無論介面語言為何都能讀取。西班牙文、俄文、韓文與繁體中文為測試版：由 AI 翻譯，開發者不會說這些語言。很可能有錯誤，部分名稱也可能仍為英文：請使用語言下方的按鈕，在 GitHub 或 Discord 回報。",
   "Save, edit, delete and copy texts or regex rules exactly. Stored locally on this device.":
     "原封不動地儲存、編輯、刪除與複製文字或正規表示式規則。僅儲存在這台裝置上。",
   "Open Notepad from the main window or assign its shortcut in Options → Shortcuts; no key is assigned by default.":
@@ -1358,7 +1358,10 @@ export const ZH_HANT: Record<string, string> = {
   "Sort by this column": "依此欄排序",
   "Copies the hovered item and opens every filter of the trade site, filled from it; with no item under the cursor, an empty search. Nothing is searched until you press Search. Not set by default: the button in the price check does the same.":
     "複製游標所指的物品，並開啟交易網站的所有篩選，依物品填入；若游標下沒有物品，則為空白搜尋。在您按下「搜尋」之前不會搜尋。預設未設定：查價中的按鈕效果相同。",
-  "A native speaker hasn't checked this translation yet.": "此翻譯尚未經母語人士檢查。",
+  "Beta: translated by AI. The developer doesn't speak this language, so mistakes are likely. Please report them!":
+    "測試版：由 AI 翻譯。開發者不會說這種語言，因此很可能有錯誤。發現錯誤請回報！",
+  "Report on GitHub": "在 GitHub 回報",
+  "Report on Discord": "在 Discord 回報",
   "With the game in Russian, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.":
     "遊戲為俄文時，LazyPoe2 尚無法讀取畫面上的文字（靈魂之井、符文塑形典籍），也無法讀取 /played 提供的時間。通貨倉庫頁的計數不受語言影響。",
   "With the game in Korean, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.":
