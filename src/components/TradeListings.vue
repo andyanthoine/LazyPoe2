@@ -144,7 +144,7 @@ tr > td:last-child { border-radius: 0 5px 5px 0; }
 .go button + button { margin-left: 0.2em; }
 /* The verdict's colour fills the score; a dimmed listing keeps a hollow one and readable greys. */
 tr > td.score { width: 3.1em; border-radius: 9px 3px 3px 9px; background: var(--verdict, var(--muted)); color: var(--sel-ink); font-weight: 800; text-align: center; }
-tr.dim > td { background: color-mix(in srgb, var(--page) var(--glass), transparent); color: var(--muted); }
+tr.dim > td { background: var(--page); color: var(--muted); }
 tr.dim > td.amount { font-weight: 600; }
 tr.dim > td.score { background: var(--field); color: var(--verdict); box-shadow: inset 0 0 0 2px var(--verdict); }
 tr.high > td:not(.score) { box-shadow: inset 0 1px 0 var(--verdict), inset 0 -1px 0 var(--verdict); }
