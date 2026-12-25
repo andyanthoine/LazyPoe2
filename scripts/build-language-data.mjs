@@ -112,10 +112,9 @@ for (const [en, all] of basesOf) {
     else bases[name] = en;
   }
 }
-// Gems, runes… with the same name: the kind of gem tells some apart, the others are never guessed.
-const kinds = new Map(Object.values(enItems).filter((x) => x.release_state === "released").map((x) => [x.name, /^(?:Active|Meta) Skill Gem$/.test(x.item_class) ? "skill" : x.item_class === "Support Skill Gem" ? "support" : "other"]));
+// Gems and runes with the same name: src/item/french.ts tells apart those it can (GEM_KINDS), and guesses none.
 const byName = Map.groupBy(Object.keys(names).filter((en) => !data.bases[en]), (en) => names[en]);
-const sharedNames = Object.fromEntries([...byName].filter(([, all]) => all.length > 1).map(([name, all]) => [name, Object.fromEntries(all.map((en) => [en, kinds.get(en) ?? "other"]))]));
+const sharedNames = Object.fromEntries([...byName].filter(([, all]) => all.length > 1));
 const classes = Object.fromEntries(Object.keys(enClasses).filter((id) => enClasses[id].name && localClasses[id]?.name).map((id) => [localClasses[id].name, enClasses[id].name]).reverse().concat(Object.entries(language.classes ?? {})));
 
 // --- Stats ------------------------------------------------------------------------------------
@@ -180,7 +179,7 @@ const result = {
     crossCheck: `https://github.com/Kvan7/Exiled-Exchange-2/tree/${EE2_COMMIT}/renderer/public/data/${language.ee2}`,
     builtAt: new Date().toISOString().slice(0, 10),
   },
-  bases, sameName, ...(Object.keys(sharedNames).length ? { sharedNames } : {}), names,
+  bases, sameName, names,
   uniques: Object.fromEntries([...uniques].filter(([en, name]) => en !== name).map(([en, name]) => [name, en])),
   classes, passives, pseudo, toEnglish, others, order, ...(forms ? { forms, shownForms: Object.fromEntries(Object.entries(passiveTexts.forms).filter(([key]) => !forms[key])) } : {}), toFrench: toLocal,
 };

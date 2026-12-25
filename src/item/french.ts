@@ -22,8 +22,6 @@ export interface FrenchData {
 export interface LocalData extends FrenchData {
   /** A name shared by several bases -> their English names. */
   sameName?: Record<string, string[]>;
-  /** A name shared by things that aren't bases -> their English names, with the kind of gem that tells them apart. */
-  sharedNames?: Record<string, Record<string, string>>;
   /** Localized unique name -> English one. */
   uniques?: Record<string, string>;
   /** The trade site's own totals, English to local: only shown in a search. */
@@ -165,6 +163,24 @@ function lookUp(table: Record<string, string>, reverse = false): Map<string, str
   return map;
 }
 
+/** Gems that have the same name in a language, by the kind the copy's item class tells ("Слияние стихий"). */
+const GEM_KINDS: Record<string, "skill" | "support"> = {
+  Blasphemy: "skill", Profanity: "support",
+  Despair: "skill", Desperation: "support",
+  "Elemental Conflux": "skill", "Elemental Confluence": "support",
+};
+/** The English name of something that isn't a base. Undefined when several have this name and nothing tells which one
+ *  was copied: another item's price would be worse than none. */
+function englishName(item: ParsedItem, local: LocalData): string | undefined {
+  const label = foldYo(item.baseType);
+  const found = lookUp(local.names, true).get(label);
+  if (!found) return undefined;
+  const all = Object.keys(local.names).filter((name) => foldYo(local.names[name]!) === label);
+  if (all.length < 2) return found;
+  const fitting = item.gem ? all.filter((name) => GEM_KINDS[name] === item.gem!.kind) : [];
+  return fitting.length === 1 ? fitting[0] : undefined;
+}
+
 /** The base among those sharing a name: the one whose own defences the copy shows, then the best one its level allows. */
 function sameNameBase(names: string[], item: ParsedItem, data: ModData): string | undefined {
   const defences = (b: BaseDef | undefined) => (["armour", "evasion", "energyShield"] as const).filter((k) => b?.props?.[k]).join();
@@ -246,10 +262,7 @@ export function resolveFrench(item: ParsedItem, data: ModData): ParsedItem {
     if (unique) item.englishName = unique;
   }
   // Some players keep the item names in English in a game of another language.
-  const shared = local.sharedNames?.[item.baseType];
-  const fitting = shared && Object.keys(shared).filter((name) => shared[name] === item.gem?.kind);
-  // Two things with this name that nothing tells apart: neither is taken.
-  const english = fitting ? (fitting.length === 1 ? fitting[0] : undefined) : lookUp(local.names, true).get(foldYo(item.baseType));
+  const english = englishName(item, local);
   const base = englishBase(item, local, data) ?? (english ? undefined : findBaseName(item, data));
   if (!base) {
     // Not equipment: currency, gems, omens… by their exact name.

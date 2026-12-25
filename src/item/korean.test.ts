@@ -144,6 +144,11 @@ describe("made-up Korean copies", () => {
     expect(gem).toMatchObject({ baseType: "Fireball", itemClass: "Skill Gems", rarity: "Gem", quality: 20, corrupted: true, gem: { kind: "skill", level: 19, supportSockets: 3 } });
   });
 
+  it("guesses none of the gems or runes that share a name", () => {
+    expect(copy("아이템 종류: 보조 젬", "아이템 희귀도: 젬", "고정", "--------", "레벨: 1").baseType).toBe("고정"); // Pin, Pinned
+    expect(marketName(copy("아이템 종류: 증강물", "아이템 희귀도: 화폐", "분해의 수호하는 룬", "--------", "중첩 개수: 1/10"), modData)).toBeUndefined(); // two runes
+  });
+
   it("reads states, tiers of unidentified items and an item the character can't use", () => {
     const ring = (...end: string[]) => copy("아이템 종류: 반지", "아이템 희귀도: 희귀", "루비 반지", "--------", "아이템 레벨: 80", "--------", ...end);
     expect(ring("미확인")).toMatchObject({ unidentified: true, baseType: "Ruby Ring" });
