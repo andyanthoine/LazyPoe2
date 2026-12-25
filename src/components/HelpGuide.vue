@@ -122,7 +122,7 @@ const isSet = (b?: Binding) => !!b?.code;
 </template>
 
 <style scoped>
-.guide { color: var(--text2); }
+.guide { container-type: inline-size; color: var(--text2); }
 ul { list-style: none; padding: 0; margin: 0 0 0.6em; display: grid; grid-template-columns: auto auto auto 1fr; row-gap: 0.15em; }
 li { display: grid; grid-template-columns: 2em 11em 9em 1fr; grid-template-columns: subgrid; grid-column: 1 / -1; column-gap: 0.7em; align-items: center; padding: 0.35em 0.8em; background: var(--pane-solid); border-radius: 5px; }
 .icon { text-align: center; }
@@ -130,4 +130,12 @@ li { display: grid; grid-template-columns: 2em 11em 9em 1fr; grid-template-colum
 .unset { padding: 0.05em 0.5em; background: none; color: var(--warn); outline: 1px dashed var(--line2); outline-offset: -1px; font-size: 0.88em; white-space: nowrap; }
 .detailed { margin: 0 0 0.5em; }
 .closing p { margin: 0.4em 0 0 1em; }
+/* Narrow window: names and keys, which take the width they need in every language, would leave the text
+   less than a word and push it out of the window. It goes under them. */
+@container (max-width: 46em) {
+  ul { grid-template-columns: minmax(0, 1fr); }
+  li { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .name { white-space: normal; }
+  .text { grid-column: 2 / -1; }
+}
 </style>

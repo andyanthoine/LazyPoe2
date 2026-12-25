@@ -439,5 +439,5 @@ td:first-child { border-radius: 5px 0 0 5px; }
 td img { margin-right: 0.5em; }
 tr.unknown td { color: var(--muted); font-weight: 400; }
 footer { display: flex; flex-wrap: wrap; gap: 0.4em; margin-top: 1em; }
-@media (max-width: 480px) { .sort, td { padding: 0.3em 0.3em; } th, td { font-size: 0.93em; } }
+@media (max-width: 580px) { .sort, td { padding: 0.3em 0.3em; } th, td { font-size: 0.93em; } }
 </style>
