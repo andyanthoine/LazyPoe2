@@ -4,7 +4,7 @@
 import { computed, nextTick, onMounted, watch } from "vue";
 import { modData } from "../mod-data";
 import { t } from "../i18n";
-import { localData } from "../item/french";
+import { knownStat } from "../item/french";
 import type { ParsedItem } from "../item/parser";
 import type { MapCheck } from "../settings";
 import { activeProfile, mapLines, mapSummary, markCount, nextMark, withMark, withProfile, type MapLine } from "../item/map-check";
@@ -13,7 +13,7 @@ const props = defineProps<{ item: ParsedItem; check: MapCheck }>();
 const emit = defineEmits<{ change: [check: MapCheck]; layout: [] }>();
 
 const profile = computed(() => activeProfile(props.check));
-const lines = computed(() => mapLines(props.item, profile.value, { ...localData(modData, props.item.language)?.toEnglish, ...props.item.statKeys }));
+const lines = computed(() => mapLines(props.item, profile.value, (line) => knownStat(line, modData, props.item)));
 const bricks = computed(() => lines.value.filter((l) => l.mark === "brick").length);
 const dangers = computed(() => lines.value.filter((l) => l.mark === "danger").length);
 const wanted = computed(() => lines.value.filter((l) => l.mark === "wanted").length);

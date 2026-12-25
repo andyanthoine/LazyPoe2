@@ -32,7 +32,7 @@ function localNumeric(line: string, item: ParsedItem, data: ModData) {
   if (!key) return undefined;
   const range = /^adds # to # /.test(key);
   if (!range && !/^leech #% of /.test(key) && !/^#%? (?:to|increased|reduced|more|less) /.test(key)) return undefined;
-  const shown = englishOrder(line, line.replace(/,(?=\d)/g, ".").match(VALUES) ?? [], data).slice(0, range ? 2 : 1);
+  const shown = englishOrder(line, line.replace(/,(?=\d)/g, ".").match(VALUES) ?? [], data, key).slice(0, range ? 2 : 1);
   if (shown.length < (range ? 2 : 1)) return undefined;
   const unit = !range && key.startsWith("#%") || key.startsWith("leech") ? "%" : "";
   return { key, values: shown.map(roll), display: range ? shown.join(" to ") : `${shown[0]}${unit}`, unit, range };

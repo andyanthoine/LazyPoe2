@@ -146,8 +146,16 @@ export function markKalguuran(item: ParsedItem) {
   if (item.gem?.kind === "skill" && kalguuran.skills.includes(item.baseType)) item.gem.kalguuran = true;
 }
 
+const MARKS = ALL_WORDS.flatMap((w) => Object.entries(w.marks ?? {}));
+/** "(룬)" → "(rune)": most languages' copies keep the English word. */
+function englishMark(line: string): string {
+  if (!line.includes("(")) return line;
+  const mark = MARKS.find(([local]) => line.includes(` (${local})`));
+  return mark ? line.replace(` (${mark[0]})`, ` (${mark[1]})`) : line;
+}
+
 export function parseItem(text: string): ParsedItem | null {
-  const lines = text.replace(/\r/g, "").replace(/[\u00a0\u202f]/g, " ").split("\n").map((l) => l.trimEnd());
+  const lines = text.replace(/\r/g, "").replace(/[\u00a0\u202f]/g, " ").split("\n").map((l) => englishMark(l.trimEnd()));
   const sections: string[][] = [];
   let current: string[] = [];
   for (const line of lines) {
@@ -340,7 +348,7 @@ function limitChange(lines: string[], side: "prefix" | "suffix"): number {
   for (const line of lines)
     for (const re of LIMIT_LINES) {
       const m = re.exec(line);
-      if (m && isPrefixWord(m[2]) === (side === "prefix")) n += Number(m[1]);
+      if (m && isPrefixWord(m.groups?.side ?? m[2]!) === (side === "prefix")) n += Number(m.groups?.n ?? m[1]);
     }
   return n;
 }

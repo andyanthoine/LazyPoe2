@@ -173,7 +173,7 @@ const result = {
   },
   bases, sameName, names,
   uniques: Object.fromEntries([...uniques].filter(([en, name]) => en !== name).map(([en, name]) => [name, en])),
-  classes, passives, pseudo, toEnglish, others, order, ...(forms ? { forms } : {}), toFrench: toLocal,
+  classes, passives, pseudo, toEnglish, others, order, ...(forms ? { forms, shownForms: Object.fromEntries(Object.entries(passiveTexts.forms).filter(([key]) => !forms[key])) } : {}), toFrench: toLocal,
 };
 if (Object.keys(bases).length < 1500 || Object.keys(toEnglish).length < 2500 || Object.keys(passives).length < 500) throw new Error("The data looks incomplete");
 const output = new URL(`../src/data/local/${code}.json`, import.meta.url);

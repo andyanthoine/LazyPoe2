@@ -34,7 +34,38 @@ export interface LocalData extends FrenchData {
   others?: Record<string, string[]>;
   /** Localized stat key -> where each value of the English text is in this one, when the order differs. */
   order?: Record<string, number[]>;
+  /**
+   * For a language writing numbers where English has words ("Recently": "within the last 4 seconds"), the local stat keys
+   * with such numbers or another order: each English stat, where its values are, and the text's own numbers ([place, number]).
+   * They aren't in `toEnglish`: read by their key alone, a line's own number could pass for its value.
+   */
+  forms?: Record<string, LocalForm[]>;
+  /** The same for texts only ever shown (an instilled passive's effects), never read on an item. */
+  shownForms?: Record<string, LocalForm[]>;
 }
+
+type LocalForm = [english: string, places: number[], fixed?: [number, number][]];
+
+/** An English stat a copied line can stand for, and where its values are among the line's numbers when it matters. */
+interface LocalStat { english: string; places?: number[] }
+/** Every English stat a line's text can stand for in a language, the likeliest first. */
+export function localStats(line: string, local: LocalData | undefined): LocalStat[] {
+  if (!local) return [];
+  const key = statKey(line);
+  const forms = local.forms?.[key];
+  if (forms) {
+    const found = values(line).map((v) => Number.parseFloat(v.replace(/[(+]/g, "").replace(",", ".")));
+    return forms.filter(([, , fixed]) => (fixed ?? []).every(([at, n]) => found[at] === n)).map(([english, places]) => ({ english, places }));
+  }
+  const first = local.toEnglish[key];
+  if (!first) return [];
+  const all = [first, ...(local.others?.[key] ?? [])];
+  // "+5% to Maximum Quality" and "Maximum Quality is 40%" are the same words in Korean, but for the "+".
+  if (all.length > 1 && !/[+-]\(?\d/.test(line)) all.sort((a, b) => Number(/ is #%?$/.test(b)) - Number(/ is #%?$/.test(a)));
+  return all.map((english) => ({ english, places: local.order?.[key] }));
+}
+/** What a line is remembered by in `ParsedItem.statKeys`: its text, with its numbers when they tell two stats apart. */
+const memoryKey = (line: string, local: LocalData | undefined) => (local?.forms?.[statKey(line)] ? line.toLowerCase() : statKey(line));
 
 /** The languages other than English, in the order a line's text is looked up. */
 const LOCAL_LANGUAGES = GAME_LANGUAGES.filter((l): l is Exclude<GameLanguage, "en"> => l !== "en");
@@ -44,10 +75,11 @@ export const localData = (data: ModData, language: string | undefined): LocalDat
 
 /** The English stat key of a copied line, whatever its language; undefined for a text no language knows. */
 export function knownStat(line: string, data: ModData, item?: ParsedItem): string | undefined {
-  const key = statKey(line);
-  if (item?.statKeys?.[key]) return item.statKeys[key];
+  const own = item && localData(data, item.language);
+  const told = item?.statKeys?.[memoryKey(line, own)];
+  if (told) return told;
   for (const language of LOCAL_LANGUAGES) {
-    const english = data[language]?.toEnglish[key];
+    const english = localStats(line, data[language])[0]?.english;
     if (english) return english;
   }
   return undefined;
@@ -56,20 +88,26 @@ export function knownStat(line: string, data: ModData, item?: ParsedItem): strin
 export function englishLine(line: string, data: ModData): string {
   const key = knownStat(line, data);
   if (!key) return line;
-  const found = englishOrder(line, values(line), data);
+  const found = englishOrder(line, values(line), data, key);
   let i = 0;
   return key.replace(/#/g, () => found[i++] ?? "#");
 }
 /** The other English stats a line's text can stand for, unless the item itself told which one it is. */
 export const otherStats = (line: string, data: ModData, item: ParsedItem): string[] => {
-  const key = statKey(line);
-  return item.statKeys?.[key] ? [] : localData(data, item.language)?.others?.[key] ?? [];
+  const local = localData(data, item.language);
+  if (item.statKeys?.[memoryKey(line, local)]) return [];
+  // Only those whose value is the same number of the line.
+  const [first, ...others] = localStats(line, local);
+  return others.filter((o) => o.places?.join() === first!.places?.join()).map((o) => o.english);
 };
-/** The line's values in the order of the English text. */
-export function englishOrder<T>(line: string, found: T[], data: ModData): T[] {
-  const key = statKey(line);
-  const order = LOCAL_LANGUAGES.map((l) => (data[l] as LocalData | undefined)?.order?.[key]).find(Boolean);
-  return order?.length === found.length ? order.map((i) => found[i]!) : found;
+/** The line's values in the order of the English text, without the numbers this language adds; `english`: the stat it was read as. */
+export function englishOrder<T>(line: string, found: T[], data: ModData, english?: string): T[] {
+  for (const language of LOCAL_LANGUAGES) {
+    const stats = localStats(bareLine(line), data[language]);
+    const order = (stats.find((s) => s.english === english) ?? stats[0])?.places;
+    if (order) return order.every((i) => i < found.length) ? order.map((i) => found[i]!) : found;
+  }
+  return found;
 }
 
 /** Stat text with every number or range as "#", for matching across languages (same as the data script).
@@ -133,12 +171,18 @@ function sameNameBase(names: string[], item: ParsedItem, data: ModData): string 
   return sorted.find((n) => level(n) <= (item.requiredLevel ?? 0)) ?? sorted[sorted.length - 1];
 }
 
+/** Hangul before or after a name: it is part of a longer word ("창", a spear, in "창백한"). */
+const insideWord = (label: string, name: string) => {
+  for (let at = label.indexOf(name); at >= 0; at = label.indexOf(name, at + 1))
+    if (!/\p{Script=Hangul}/u.test(label[at - 1] ?? "") && !/\p{Script=Hangul}/u.test(label[at + name.length] ?? "")) return false;
+  return true;
+};
 /** English base of a localized name line (magic items wrap it with affix names). */
 function englishBase(item: ParsedItem, local: LocalData, data: ModData): string | undefined {
   const label = foldYo(item.baseType);
   const bases = lookUp(local.bases);
   let name = bases.has(label) ? label : undefined;
-  if (!name) for (const known of bases.keys()) if (label.includes(known) && (!name || known.length > name.length)) name = known;
+  if (!name) for (const known of bases.keys()) if (label.includes(known) && (!name || known.length > name.length) && !insideWord(label, known)) name = known;
   if (!name) return undefined;
   const same = Object.entries(local.sameName ?? {}).find(([n]) => foldYo(n) === name)?.[1];
   return (same && sameNameBase(same, item, data)) ?? bases.get(name);
@@ -201,12 +245,12 @@ export function resolveFrench(item: ParsedItem, data: ModData): ParsedItem {
   // The copied tier counts the tiers of this base: boots have fewer than a body armour.
   const own = pool.filter((d) => canSpawn(d, data.bases[base]));
   const chosen = (line: string, english: string) => {
-    if (local.others?.[statKey(line)]) (item.statKeys ??= {})[statKey(line)] = english;
+    if (localStats(line, local).length > 1) (item.statKeys ??= {})[memoryKey(line, local)] = english;
   };
   for (const mod of item.mods) {
     const keys = mod.lines.map((l) => {
-      const key = statKey(bareLine(l));
-      return local.toEnglish[key] ? [local.toEnglish[key], ...(local.others?.[key] ?? [])] : [key];
+      const stats = localStats(bareLine(l), local);
+      return stats.length ? stats.map((s) => s.english) : [statKey(bareLine(l))];
     });
     let def: ModDef | undefined;
     if (mod.kind === "prefix" || mod.kind === "suffix") {
@@ -234,9 +278,11 @@ export function frenchModText(text: string, local: LocalData | undefined): strin
       const template = local.toFrench[statKey(line)];
       if (!template) return line;
       const v = values(line);
-      const order = local.order?.[statKey(template)];
+      const key = statKey(template);
+      const order = (local.forms?.[key] ?? local.shownForms?.[key])?.find(([english]) => english === statKey(line))?.[1] ?? local.order?.[key];
       let i = 0;
-      return template.replace(/#/g, () => v[order ? order.indexOf(i++) : i++] ?? "#");
+      // A number the text has of its own keeps its place and is written as it is.
+      return template.replace(/#|\d+(?:\.\d+)?/g, (own) => { const at = i++; return own === "#" ? v[order ? order.indexOf(at) : at] ?? "#" : own; });
     })
     .join("\n");
 }

@@ -19,7 +19,7 @@ export function specialisedPreview(item:ParsedItem,cls:string|undefined,name:str
   const target=RESISTANCE_FLUXES[name];
   const branches=item.mods.flatMap((mod,index)=>{
    if(!["prefix","suffix"].includes(mod.kind)||mod.qualifier?.includes("Fractured")||mod.lines.length!==1)return [];
-   const text=/^\+\(?\d+(?:-\d+\))?(?:\([^)]*\))? ?% (.+)$/.exec(mod.lines[0])?.[1];
+   const text=/^\+\(?\d+(?:-\d+\))?(?:\([^)]*\))? ?% (.+)$/.exec(mod.lines[0])?.[1] ?? mod.lines[0]; // Korean writes the number last.
    const found=text && RESISTANCE_LINES.find(([,all])=>firstMatch(all,text))?.[0];
    return found && found!==target ? [`Modifier ${index+1}: ${found} Resistance → equivalent ${target} Resistance`] : [];
   });

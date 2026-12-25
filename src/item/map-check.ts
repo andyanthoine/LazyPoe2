@@ -36,7 +36,8 @@ export function markOf(profile: MapProfile, key: string): Mark | undefined {
 }
 
 /** Every modifier line of the item, with its mark (implicits included, as they change the map too). */
-export function mapLines(item: ParsedItem, profile: MapProfile, toEnglish: Record<string, string> = {}): MapLine[] {
+export function mapLines(item: ParsedItem, profile: MapProfile, toEnglish: Record<string, string> | ((line: string) => string | undefined) = {}): MapLine[] {
+  const englishKey = (line: string) => (typeof toEnglish === "function" ? toEnglish(line) : toEnglish[statKey(line)]) ?? statKey(line);
   const out: MapLine[] = [];
   for (const mod of item.mods) {
     for (const text of mod.lines) {
@@ -44,12 +45,12 @@ export function mapLines(item: ParsedItem, profile: MapProfile, toEnglish: Recor
       if (/^\(.*\p{L}{3}.*\)$/iu.test(text.trim()) && !/^\(?[+-]?\d/.test(text.trim())) continue;
       // Added by the game: "(implicit)"…, and " — Unscalable Value" on fixed values (Temporal Chains…).
       const bare = bareLine(text);
-      const key = toEnglish[statKey(bare)] ?? statKey(bare);
+      const key = englishKey(bare);
       out.push({ text: bare, key, kind: mod.kind, mark: markOf(profile, key) });
     }
   }
   for (const text of item.enchants) {
-    const key = toEnglish[statKey(text)] ?? statKey(text);
+    const key = englishKey(text);
     out.push({ text, key, kind: "other", mark: markOf(profile, key) });
   }
   return out;

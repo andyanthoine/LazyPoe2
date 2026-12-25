@@ -16,6 +16,10 @@ export const GAME_TERMS: Record<string, string> = {
     [`${word} от холода`, "Cold is an elemental damage type."],
     [`${word} от молнии`, "Lightning is an elemental damage type."],
   ])),
+  // From a Korean one.
+  "화염 피해": "Fire is an elemental damage type.",
+  "냉기 피해": "Cold is an elemental damage type.",
+  "번개 피해": "Lightning is an elemental damage type.",
 };
 const terms = Object.keys(GAME_TERMS).sort((a, b) => b.length - a.length);
 const pattern = new RegExp(`(?<![\\p{L}\\d_])(${terms.join("|")})(?![\\p{L}\\d_])`, "giu");
