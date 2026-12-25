@@ -70,8 +70,4 @@ Not tried with a real Korean client.
 
 ## For Chinese
 
-- The script takes a full host in `site`; `ownNumbers`, `forms`, `marks` and the word-edge rule of `french.ts` are there for a language written without spaces or with its own numbers.
-- Seen in Exiled Exchange 2's code, not requested nor verified: Traditional Chinese uses `pathofexile.tw`. path-of-assistant (MIT) has the client's words in Traditional Chinese.
-- Seen in the list of RePoE's folders on 2026-12-25: `Traditional Chinese/`, and no Simplified Chinese (the others are French, German, Japanese, Korean, Portuguese, Russian, Spanish, Thai). No official source in Simplified Chinese was seen.
-- Windows has Microsoft JhengHei (Traditional) and Microsoft YaHei (Simplified): not checked.
-- `src/i18n-ko.ts` is a complete list of the keys (1990).
+Traditional Chinese was added after Korean, and what is known of Simplified Chinese is written there: `docs/chinese-game-data.md`.

@@ -125,6 +125,7 @@ describe("Traditional Chinese interface", () => {
     // Two sentences built in code: no space after a full stop as wide as a character.
     expect(t("Needs a Rare item. The active omen only removes a prefix.")).toBe("需要稀有物品。啟用的預兆只會移除前綴。");
     expect(tradeTexts()!.text("# to Accuracy Rating (Local)")).toBe("#命中值 (部分)");
+    expect(tradeTexts()!.text("Allocates Paragon")).toBe("配置模範");
     language.value = "en";
   });
 

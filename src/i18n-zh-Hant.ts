@@ -1111,7 +1111,7 @@ export const ZH_HANT: Record<string, string> = {
   "Items searched": "搜尋的物品",
   "Any item of the same kind (any body armour, any ring…): more results, a better idea of the price":
     "任何同類物品（任何胸甲、任何戒指…）：結果更多，更能掌握價格",
-  "Only the same base (Adorned Coat…)": "僅相同基底（Adorned Coat…）",
+  "Only the same base (Adorned Coat…)": "僅相同基底（飾裝大衣…）",
   "Modifier values searched": "搜尋的詞綴數值",
   "At least the item's exact value": "至少為物品的確切數值",
   "Close to it: from a share of the item's value": "接近該數值：從物品數值的某個比例起",

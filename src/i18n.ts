@@ -7,6 +7,7 @@
 import { ref } from "vue";
 import { modData } from "./mod-data";
 import { frenchModText, localData, type LocalData } from "./item/french";
+import { localInstilled } from "./item/instilling";
 import { ES } from "./i18n-es";
 import { RU } from "./i18n-ru";
 import { KO } from "./i18n-ko";
@@ -2261,7 +2262,7 @@ export function tradeTexts(): { language: string; text: (english: string) => str
       const mark = LOCAL_MARK[language.value];
       const bare = mark && english.endsWith(" (Local)") ? english.slice(0, -8) : english;
       const text = modText(bare);
-      return text === bare ? english : bare === english ? text : text + mark;
+      return text === bare ? localInstilled(english, language.value) ?? english : bare === english ? text : text + mark;
     },
   };
 }

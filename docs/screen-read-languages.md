@@ -43,5 +43,5 @@ The wrong one is a modifier of two lines with text of the test's own background 
 
 ## Not supported
 
-- The game in Russian or Korean: Windows only reads these letters with a language pack the player may not have, and nothing is installed for them. The app keeps its message.
+- The game in Russian, Korean or Traditional Chinese: Windows only reads these letters with a language pack the player may not have, and nothing is installed for them. The app keeps its message.
 - Skill and Support rewards of the tome: no price, as in English.
