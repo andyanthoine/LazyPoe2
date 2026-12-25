@@ -45,7 +45,8 @@ export interface Instilled {
   name: string;
   passives: InstilPassive[];
 }
-const ALLOCATES = new RegExp(`^(?:${GAME_LANGUAGES.map((l) => GAME_WORDS[l].allocates).join("|")}) (.+)$`);
+const allocates = (language: GameLanguage) => `${GAME_WORDS[language].allocates}${GAME_WORDS[language].allocatesGlued ? "" : " "}`;
+const ALLOCATES = new RegExp(`^(?:${GAME_LANGUAGES.map(allocates).join("|")})(.+)$`);
 /** The passive an enchantment line allocates; undefined for any other line. */
 export function readInstilled(line: string): Omit<Instilled, "index"> | undefined {
   const name = ALLOCATES.exec(line)?.[1];
@@ -60,7 +61,7 @@ export const passiveName = (passive: InstilPassive, language = "en") => (isLangu
 /** The line in another language of the game, when it allocates a known passive. */
 export function localInstilled(line: string, language = "en"): string | undefined {
   const known = readInstilled(line)?.passives[0];
-  return known && isLanguage(language) ? `${GAME_WORDS[language].allocates} ${passiveName(known, language)}` : undefined;
+  return known && isLanguage(language) ? `${allocates(language)}${passiveName(known, language)}` : undefined;
 }
 
 const RAVEN = everyWord((w) => w.ravenTouched), MORE = everyWord((w) => w.instilled);

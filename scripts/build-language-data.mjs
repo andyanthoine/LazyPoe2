@@ -9,7 +9,7 @@
 // A file of its own, never src/data/mod-data.json: installed apps download that one (it must stay under the
 // browser storage's limit), and the other languages' data can't change.
 //
-//   node scripts/build-language-data.mjs ru|ko [folder keeping the downloaded files]
+//   node scripts/build-language-data.mjs ru|ko|zh-Hant [folder keeping the downloaded files]
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { alignNames, allNames, itemNames, numberedPairs, pairKeys, pluralPairs, plain, statKey, template } from "./language-pairs.mjs";
@@ -23,6 +23,9 @@ const LANGUAGES = {
   ko: { folder: "Korean", site: "poe.kakaogames.com", ee2: "ko", allocates: /^할당 /, local: /\(특정\)$/, remark: /\s*\([^()#\d]+\)$/,
     // "Recently" is "within the last 4 seconds", "an additional" is "1 additional" (see numberedPairs).
     ownNumbers: { up: /증가|증폭/, down: /감소|감폭/ } },
+  // Hotcool runs the Taiwanese site with GGG (both named on it). Simplified Chinese has no source: docs/chinese-game-data.md.
+  "zh-Hant": { folder: "Traditional Chinese", site: "pathofexile.tw", ee2: "cmn-Hant", allocates: /^配置 ?/, local: / ?[(（](?:部分|區域)[)）]$/, remark: /\s*[(（][^()（）#\d]+[)）]$/,
+    ownNumbers: { up: /增加|更多|提高/, down: /減少|更少|降低/ } },
 };
 const EE2_COMMIT = "153d8ecf23a97d9e053d5af62962456b66f603e9";
 const REPOE = "https://repoe-fork.github.io/poe2/";
@@ -49,7 +52,7 @@ async function read(name, url) {
 const json = async (name, url) => JSON.parse(await read(name, url));
 const repoe = async (file) => [
   await json(`repoe_en_${file.replace("/", "_")}.json`, `${REPOE}${file}.min.json`),
-  await json(`repoe_${code}_${file.replace("/", "_")}.json`, `${REPOE}${language.folder}/${file}.min.json`),
+  await json(`repoe_${code}_${file.replace("/", "_")}.json`, `${REPOE}${encodeURIComponent(language.folder)}/${file}.min.json`),
 ];
 const trade = async (list) => [
   (await json(`trade_www_${list}.json`, `https://www.pathofexile.com/api/trade2/data/${list}`)).result,
@@ -102,11 +105,17 @@ for (const en of [...wanted].sort()) {
 // Every name of a base: some have two in a language (a unique's own version), or an older one.
 const basesOf = new Map(Object.keys(data.bases).map((en) => [en, new Set([names[en], ...allNames(enItems, localItems, en)].map((n) => n?.trim()).filter((n) => n && n !== en))]));
 const bases = {}, sameName = {};
-for (const [en, all] of basesOf)
+for (const [en, all] of basesOf) {
+  if (/^\[(?:DNT|UNUSED)/.test(en)) continue; // developers' leftovers
   for (const name of all) {
     if (bases[name]) (sameName[name] ??= [bases[name]]).push(en);
     else bases[name] = en;
   }
+}
+// Gems, runes… with the same name: the kind of gem tells some apart, the others are never guessed.
+const kinds = new Map(Object.values(enItems).filter((x) => x.release_state === "released").map((x) => [x.name, /^(?:Active|Meta) Skill Gem$/.test(x.item_class) ? "skill" : x.item_class === "Support Skill Gem" ? "support" : "other"]));
+const byName = Map.groupBy(Object.keys(names).filter((en) => !data.bases[en]), (en) => names[en]);
+const sharedNames = Object.fromEntries([...byName].filter(([, all]) => all.length > 1).map(([name, all]) => [name, Object.fromEntries(all.map((en) => [en, kinds.get(en) ?? "other"]))]));
 const classes = Object.fromEntries(Object.keys(enClasses).filter((id) => enClasses[id].name && localClasses[id]?.name).map((id) => [localClasses[id].name, enClasses[id].name]).reverse().concat(Object.entries(language.classes ?? {})));
 
 // --- Stats ------------------------------------------------------------------------------------
@@ -166,12 +175,12 @@ const result = {
   language: code,
   sources: {
     trade: `https://${language.site}/api/trade2/data/`,
-    gameFiles: `${REPOE}${language.folder}/`,
+    gameFiles: `${REPOE}${encodeURIComponent(language.folder)}/`,
     gameVersion: version,
     crossCheck: `https://github.com/Kvan7/Exiled-Exchange-2/tree/${EE2_COMMIT}/renderer/public/data/${language.ee2}`,
     builtAt: new Date().toISOString().slice(0, 10),
   },
-  bases, sameName, names,
+  bases, sameName, ...(Object.keys(sharedNames).length ? { sharedNames } : {}), names,
   uniques: Object.fromEntries([...uniques].filter(([en, name]) => en !== name).map(([en, name]) => [name, en])),
   classes, passives, pseudo, toEnglish, others, order, ...(forms ? { forms, shownForms: Object.fromEntries(Object.entries(passiveTexts.forms).filter(([key]) => !forms[key])) } : {}), toFrench: toLocal,
 };
@@ -186,7 +195,7 @@ const known = (text) => text.split("\n").every((line) => toLocal[statKey(line)])
 const missingBases = Object.keys(data.bases).filter((n) => !names[n]);
 const lines = [...new Set(usedMods.filter((m) => !known(m.text)).flatMap((m) => m.text.split("\n").filter((l) => !toLocal[statKey(l)]).map(statKey)))];
 console.log(JSON.stringify({
-  bases: `${count(data.bases) - missingBases.length}/${count(data.bases)}`, missingBases, sameName,
+  bases: `${count(data.bases) - missingBases.length}/${count(data.bases)}`, missingBases, sameName, sharedNames,
   names: count(names), exchange: `${Object.keys(data.exchange).filter((n) => names[n]).length}/${count(data.exchange)}`, exchangeMissing: Object.keys(data.exchange).filter((n) => !names[n]),
   uniques: `${uniques.size}/${new Set(enTrade.flatMap((g) => g.entries.filter((e) => e.name).map((e) => e.name))).size}`,
   uniquesMissing: [...new Set(enTrade.flatMap((g) => g.entries.filter((e) => e.name).map((e) => e.name)))].filter((n) => !uniques.has(n)),

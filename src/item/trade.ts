@@ -468,7 +468,8 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
       mod.kind === "implicit" ? "implicit" : mod.kind === "prefix" || mod.kind === "suffix" || mod.kind === "unique" ? mod.kind : undefined;
     if (!group) return;
     const joined = mod.lines.join(" ");
-    const modLines = knownStat(joined, data) || data.trade?.[oneUse(statKey(joined))] ? [joined] : mod.lines;
+    const whole = bareLine(joined);
+    const modLines = knownStat(whole, data) || data.trade?.[oneUse(statKey(whole))] ? [joined] : mod.lines;
     modLines.forEach((line, l) => {
       // "(implicit)", "(rune)"…, and " — Unscalable Value" (a unique's fixed line): added by the game.
       const bare = bareLine(line);
@@ -497,7 +498,8 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
   // Keys: the line's place in its own list (compare-effects.ts finds the lines again with them).
   const extra = (prefix: string, group: "skill" | "rune" | "enchant", list: string[] | undefined, kind: "explicit" | "rune" | "enchant") =>
     (list ?? []).forEach((line, l) => {
-      const english = (group === "skill" && skillStat(line, item, data)) || (knownStat(line, data, item) ?? statKey(line).replace(/’/g, "'"));
+      const allocated = prefix === "alloc" ? readInstilled(line)?.passives : undefined;
+      const english = (allocated?.length === 1 && statKey(`Allocates ${allocated[0]!.name}`)) || (group === "skill" && skillStat(line, item, data)) || (knownStat(bareLine(line), data, item) ?? statKey(bareLine(line)).replace(/’/g, "'"));
       const { id, sign, alts } = kind === "enchant" ? enchantId(line, english, localStat(english)) : relic ? relicStatId(english, data) : statId(english, kind, localStat(english), data);
       const { value, range } = lineValue(line, data, english);
       if (!id) return unknown.push(line);

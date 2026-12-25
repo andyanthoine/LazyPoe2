@@ -91,6 +91,7 @@ export interface ModData {
   /** The languages with a file of their own (src/data/local), never part of mod-data.json. */
   ru?: LocalData;
   ko?: LocalData;
+  "zh-Hant"?: LocalData;
   /** Real spawn weights, from poe2db (RePoE only has 0/1). */
   weights?: ModWeights;
   /** Stat key -> the official trade site's stat ids, for "Search on the trade site" (see trade.ts). */

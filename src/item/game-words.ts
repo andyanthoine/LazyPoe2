@@ -6,7 +6,7 @@
 import type { Element } from "./weapon";
 import type { Defences } from "./parser";
 
-export type GameLanguage = "en" | "fr" | "es" | "ru" | "ko";
+export type GameLanguage = "en" | "fr" | "es" | "ru" | "ko" | "zh-Hant";
 
 /** How a modifier's header is read when its layout varies: loosely, by its words in any order. */
 export interface HeaderWords {
@@ -55,6 +55,8 @@ export interface GameWords {
   /** The level's number between what precedes and follows it. */
   skillNumber: RegExp;
   allocates: string;
+  /** No space between that word and the name. */
+  allocatesGlued?: boolean;
   hidden: RegExp;
   desecratedLine: RegExp;
   /** A hidden prefix's line, when its header doesn't say the side. */
@@ -327,6 +329,64 @@ export const GAME_WORDS: Record<GameLanguage, GameWords> = {
     cannotUse: "아이템 착용 불가. 아이템 효과 미적용",
     marks: { "고정 속성": "implicit", 룬: "rune", 인챈트: "enchant", "분열된": "fractured", "훼손된": "desecrated", "제작된": "crafted" },
   },
+  // Labels seen on real copies of a Traditional Chinese client (src/item/fixtures/zh-Hant); the others are the
+  // client's own texts, as Exiled Exchange 2 extracts them (docs/chinese-game-data.md says which).
+  // Colons and brackets can be full width: "(階層：8)".
+  "zh-Hant": {
+    itemClass: /^物品種類[:：] ?(.+)$/,
+    rarity: /^稀有度[:：] ?(.+)$/,
+    itemLevel: /^物品等級[:：] ?(\d+)/,
+    quality: /^品質[:：] ?\+(\d+)%/,
+    corrupted: ["已汙染", "雙重 Corrupted", "雙重汙染", "雙重已汙染"],
+    sanctified: "聖化的",
+    mirrored: "已複製",
+    unidentified: "未鑑定",
+    unidentifiedTier: /[(（]階級 ?[:：]? ?(\d+)[)）]$/,
+    // "中" is what the client writes for Normal.
+    rarities: { 中: "Normal", 普通: "Normal", 魔法: "Magic", 稀有: "Rare", 傳奇: "Unique", 寶石: "Gem", 通貨: "Currency", 命運卡: "Divination Card", 任務: "Quest" },
+    gems: { 技能寶石: "skill", 輔助寶石: "support" },
+    header: {
+      prefix: /前綴/, suffix: /後綴/, implicit: /固定詞綴/, unique: /傳奇詞綴|瓦爾傳奇/,
+      fractured: /已破裂/, desecrated: /已褻瀆/, crafted: /已工藝/, vaal: /瓦爾傳奇/, tier: /階[層級] ?[:：] ?(\d+)/,
+    },
+    requires: /^需求\s*[:：]?\s*等級\s*[:：]?\s*(\d+)/,
+    requirements: /^需求/,
+    level: /^等級\s*[:：]\s*(\d+)/,
+    stack: /^堆疊數量\s*[:：]\s*([\d\s.,\u00a0]+)\//,
+    sockets: /^插槽\s*[:：]\s*(.*?)\s*$/,
+    catalyst: /^品質\s*[(（]([^)）]+)[)）]\s*[:：]\s*\+(\d+)%/,
+    catalysts: [
+      [/生命/, "life"], [/魔力/, "mana"], [/防禦|護甲|閃避|護盾/, "defences"], [/物理/, "physical"], [/火焰/, "fire"], [/冰冷/, "cold"],
+      [/閃電/, "lightning"], [/混沌/, "chaos"], [/攻擊/, "attack"], [/法術|施法/, "caster"], [/速度/, "speed"], [/能力/, "attribute"], [/召喚物/, "minion"],
+    ],
+    skill: /^賦予技能\s*[:：]\s*(.+)$/,
+    skillLevel: /^等級\s*(\d+)\s+(.+?)(?:\s*[(（]最大等級 ?\d+[)）])?$/,
+    levelFirst: true,
+    skillNumber: /([:：]\s*等級\s*)\d+()/,
+    // Nothing between it and the name: "配置真實打擊".
+    allocates: "配置",
+    allocatesGlued: true,
+    hidden: /^(?:已?褻瀆|未揭露)的?(?:前綴|後綴)$/,
+    desecratedLine: /^(?:已?褻瀆|未揭露)的?(?:前綴|後綴)$/,
+    prefixLine: /前綴/,
+    limit: /^允許(?<n>[+-]?\d+)(?:\([^)]*\))?條(?<side>前綴|後綴)$/,
+    crafted: /^可以有(\d+)(?:\([^)]*\))?個額外工藝詞綴$/,
+    instilled: /^可擁有額外(\d+)(?:\([^)]*\))?個滴注詞綴$/,
+    ravenTouched: /(?:^|[:：] ?)渡鴉所觸$/,
+    cap: { is: /^最大品質為(\d+) ?%/, more: /^\+?(\d+)(?:\([^)]*\))? ?%最大品質/, words: /最大品質/ },
+    resistances: { fire: /^火焰抗性$/, cold: /^冰冷抗性$/, lightning: /^閃電抗性$/ },
+    unscalable: /\s*[—–-]\s*無法變動的值$/,
+    adds: /附加\S*\d\S*至\S*\d/,
+    defences: { armour: /^護甲值? ?[:：] ?(\d+)/, evasion: /^閃避值? ?[:：] ?(\d+)/, energyShield: /^能量護盾 ?[:：] ?(\d+)/ },
+    weapon: {
+      physical: /^物理傷害 ?[:：] ?(.+)$/,
+      elemental: /^(?:元素|火焰|冰冷|閃電)傷害 ?[:：] ?(.+)$/,
+      chaos: /^混沌傷害 ?[:：] ?(.+)$/,
+      attacksPerSecond: /^每秒攻擊次數 ?[:：] ?(\d+(?:[.,]\d+)?)/,
+      elements: { fire: /^火焰傷害 ?[:：]/, cold: /^冰冷傷害 ?[:：]/, lightning: /^閃電傷害 ?[:：]/ },
+    },
+    cannotUse: "你無法使用這項裝備，它的數值將被忽略",
+  },
 };
 
 export const GAME_LANGUAGES = Object.keys(GAME_WORDS) as GameLanguage[];
@@ -343,9 +403,11 @@ export function firstMatch(patterns: readonly RegExp[], text: string): RegExpExe
 /** One pattern of every language. */
 export const everyWord = (pick: (words: GameWords) => RegExp | undefined): RegExp[] => ALL_WORDS.map(pick).filter((re): re is RegExp => !!re);
 
+/** "賦予技能: 等級 16 錨落 (最大等級 18)". */
+const MAX_LEVEL = /\s*[(（]最大等級 ?\d+[)）]$/;
 const UNSCALABLE = everyWord((w) => w.unscalable);
 /** The line without what the game adds after it: "(implicit)", "(rune)"…, " — Unscalable Value". */
 export const bareLine = (line: string): string =>
-  UNSCALABLE.reduce((text, re) => text.replace(re, ""), line).replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|augmented)\)$/i, "");
-/** Whether a line is a prefix's, from the word the game uses for the side ("prefix", "préfixe", "префикс", "접두어"). */
-export const isPrefixWord = (word: string) => /^(?:pr|пр|접두)/i.test(word);
+  UNSCALABLE.reduce((text, re) => text.replace(re, ""), line).replace(MAX_LEVEL, "").replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|augmented)\)$/i, "");
+/** Whether a line is a prefix's, from the word the game uses for the side ("prefix", "préfixe", "префикс", "접두어", "前綴"). */
+export const isPrefixWord = (word: string) => /^(?:pr|пр|접두|前)/i.test(word);

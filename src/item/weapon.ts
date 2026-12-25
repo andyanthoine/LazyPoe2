@@ -19,7 +19,7 @@ export interface WeaponStats {
   attacksPerSecond: number;
 }
 
-const RANGE = new RegExp(String.raw`(\d+)-(\d+)`, "g");
+const RANGE = new RegExp(String.raw`(\d+)(?:-| 到 )(\d+)`, "g"); // "66 到 122" in Chinese
 const LINES = {
   physical: everyWord((w) => w.weapon.physical),
   elemental: everyWord((w) => w.weapon.elemental),

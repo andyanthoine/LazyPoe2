@@ -22,6 +22,8 @@ export interface FrenchData {
 export interface LocalData extends FrenchData {
   /** A name shared by several bases -> their English names. */
   sameName?: Record<string, string[]>;
+  /** A name shared by things that aren't bases -> their English names, with the kind of gem that tells them apart. */
+  sharedNames?: Record<string, Record<string, string>>;
   /** Localized unique name -> English one. */
   uniques?: Record<string, string>;
   /** The trade site's own totals, English to local: only shown in a search. */
@@ -111,7 +113,8 @@ export function englishOrder<T>(line: string, found: T[], data: ModData, english
 }
 
 /** Stat text with every number or range as "#", for matching across languages (same as the data script).
- *  "ё" is often written "е" in Russian. */
+ *  "ё" is often written "е" in Russian; the Chinese client puts a space around some of its numbers, or an invisible one. */
+const HAN_SPACES = /\u200b|(?<=[\p{Script=Han}，、：]) | (?=\p{Script=Han})/gu;
 export function statKey(text: string): string {
   return text
     .toLowerCase()
@@ -119,7 +122,8 @@ export function statKey(text: string): string {
     .replace(/[+-]#/g, "#")
     .replace(/\s+/g, " ")
     .trim()
-    .replace(/ё/g, "е");
+    .replace(/ё/g, "е")
+    .replace(HAN_SPACES, "");
 }
 
 /** English item class as shown in game, from the mod data's class (items of other languages only). */
@@ -177,12 +181,28 @@ const insideWord = (label: string, name: string) => {
     if (!/\p{Script=Hangul}/u.test(label[at - 1] ?? "") && !/\p{Script=Hangul}/u.test(label[at + name.length] ?? "")) return false;
   return true;
 };
+/** A Chinese base ends the name, right after the affixes ("安穩的衝突之譴責魔符"): what follows its affixes when the
+ *  copy names them, else the longest name it ends with. */
+function chineseBase(item: ParsedItem, label: string, bases: Map<string, string>): string | undefined {
+  const affixes = (["prefix", "suffix"] as const).map((kind) => item.mods.find((m) => m.kind === kind)?.name);
+  let rest = label.replace(/^(?:精良的|卓越的?) ?/, "");
+  for (const name of affixes) {
+    if (name && rest.startsWith(name)) rest = rest.slice(name.length).trimStart();
+    // A suffix alone comes last: "聖禮箭袋 串起之".
+    else if (name && rest.endsWith(` ${name}`)) rest = rest.slice(0, -name.length).trimEnd();
+  }
+  if (bases.has(rest)) return rest;
+  let found: string | undefined;
+  for (const known of bases.keys()) if ((label.endsWith(known) || label.startsWith(`${known} `)) && known.length > (found?.length ?? 0)) found = known;
+  return found;
+}
 /** English base of a localized name line (magic items wrap it with affix names). */
 function englishBase(item: ParsedItem, local: LocalData, data: ModData): string | undefined {
   const label = foldYo(item.baseType);
   const bases = lookUp(local.bases);
   let name = bases.has(label) ? label : undefined;
-  if (!name) for (const known of bases.keys()) if (label.includes(known) && (!name || known.length > name.length) && !insideWord(label, known)) name = known;
+  if (!name && item.language === "zh-Hant") name = chineseBase(item, label, bases);
+  else if (!name) for (const known of bases.keys()) if (label.includes(known) && (!name || known.length > name.length) && !insideWord(label, known)) name = known;
   if (!name) return undefined;
   const same = Object.entries(local.sameName ?? {}).find(([n]) => foldYo(n) === name)?.[1];
   return (same && sameNameBase(same, item, data)) ?? bases.get(name);
@@ -226,7 +246,10 @@ export function resolveFrench(item: ParsedItem, data: ModData): ParsedItem {
     if (unique) item.englishName = unique;
   }
   // Some players keep the item names in English in a game of another language.
-  const english = lookUp(local.names, true).get(foldYo(item.baseType));
+  const shared = local.sharedNames?.[item.baseType];
+  const fitting = shared && Object.keys(shared).filter((name) => shared[name] === item.gem?.kind);
+  // Two things with this name that nothing tells apart: neither is taken.
+  const english = fitting ? (fitting.length === 1 ? fitting[0] : undefined) : lookUp(local.names, true).get(foldYo(item.baseType));
   const base = englishBase(item, local, data) ?? (english ? undefined : findBaseName(item, data));
   if (!base) {
     // Not equipment: currency, gems, omens… by their exact name.

@@ -3,10 +3,11 @@
 /** Same as statKey in src/item/french.ts. */
 export const statKey = (text) => text.toLowerCase()
   .replace(/[+-]?\(?\d+(?:[.,]\d+)?(?:\s*[-–—]\s*[+-]?\d+(?:[.,]\d+)?)?\)?(?:\([^)]*\))?/g, "#")
-  .replace(/[+-]#/g, "#").replace(/\s+/g, " ").trim().replace(/ё/g, "е");
+  .replace(/[+-]#/g, "#").replace(/\s+/g, " ").trim().replace(/ё/g, "е")
+  .replace(/\u200b|(?<=[\p{Script=Han}，、：]) | (?=\p{Script=Han})/gu, "");
 
 /** "[Tag|shown text]" → "shown text". */
-export const plain = (text) => text.replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, "$1");
+export const plain = (text) => text.replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, "$1").replace(/\[[^\][|]*\|/g, ""); // a few are left open
 
 /** Developers' leftovers, never seen in the game. */
 const LEFTOVER = /^\[(?:DNT|UNUSED)/;
