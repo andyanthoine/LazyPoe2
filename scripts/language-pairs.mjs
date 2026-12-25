@@ -140,10 +140,101 @@ export function pluralPairs(english, local, folder) {
       seen.add(`${mine.indexOf(a)},${theirs.indexOf(b)}`);
       const texts = [a, b].map((variant) => shownAs(variant, values)?.split("\n"));
       if (!texts[0] || !texts[1]) continue;
-      const add = (mineText, theirText) => pairs.push([mineText.replace(PLACE, "#"), theirText.replace(PLACE, "#"), valueOrder(mineText, theirText)]);
+      // A value its condition leaves no choice for ("an additional Arrow": 1), which one language can write and the other not.
+      const fixed = values.map((_, i) => [a, b].map((variant) => variant.condition[i]).find((c) => c && !c.negated && c.min !== undefined && c.min === c.max)?.min);
+      const add = (mineText, theirText) => pairs.push([mineText.replace(PLACE, "#"), theirText.replace(PLACE, "#"), valueOrder(mineText, theirText), { local: mineText, english: theirText, fixed }]);
       if (texts[0].length === texts[1].length) texts[0].forEach((line, i) => add(line, texts[1][i]));
       else add(texts[0].join(" "), texts[1].join(" "));
     }
   }
   return pairs;
+}
+
+// --- Languages that write numbers where English has words -----------------------------------------
+// Korean writes "Recently" as "within the last 4 seconds" and "an additional" as "1 additional": a line then has
+// more numbers than the English one, and only some of them are the stat's values.
+
+const TOKEN = new RegExp(`${PLACE.source}|#|${NUMBER.source}`, "g");
+const tokens = (text) => [...text.matchAll(TOKEN)].map((m) => ({ at: m.index, text: m[0], look: `${/^\(?\+/.test(m[0]) ? "+" : ""}${text[m.index + m[0].length] === "%" ? "%" : ""}`, kind: m[0][0] === "{" ? "place" : m[0] === "#" ? "value" : "number", v: m[0].replace(/:[^}]*/, "").replace(/[+()]/g, "") }));
+/**
+ * Where the English text's numbers are in the local one (`places`), the local text's own numbers (`fixed`:
+ * [place, number]) and the text to show, with "#" for the English values only. Undefined when it can't be told.
+ */
+export function placeNumbers(local, english, fixedValues = []) {
+  const [mine, theirs] = [tokens(local), tokens(english)];
+  // The trade site's "#" don't say which value they are: the "%" after them must at least agree.
+  const percents = (text) => [...text.matchAll(/#(%?)/g)].map((m) => m[1]).join();
+  if (percents(local) !== percents(english) && theirs.some((t) => t.kind === "value")) return undefined;
+  const taken = new Set();
+  const take = (i) => { taken.add(i); return i; };
+  const same = (t, look) => (x) => x.kind === t.kind && x.v === t.v && (!look || x.look === t.look);
+  const places = theirs.map((t) => {
+    // The same number at several places, not as many times in both: told apart by their "+" and "%", or not at all.
+    const look = t.kind !== "place" && mine.filter(same(t)).length !== theirs.filter(same(t)).length;
+    if (look && mine.filter(same(t, true)).length !== theirs.filter(same(t, true)).length) return -1;
+    return take(mine.findIndex((x, i) => !taken.has(i) && same(t, look)(x)));
+  });
+  if (places.includes(-1)) return undefined;
+  const fixed = [];
+  for (const [i, x] of mine.entries()) {
+    if (taken.has(i)) continue;
+    const n = x.kind === "place" ? fixedValues[Number(x.v.slice(1, -1))] : x.kind === "number" && /^\d+(?:\.\d+)?$/.test(x.v) ? Number(x.v) : undefined;
+    if (n === undefined) return undefined;
+    fixed.push([i, n]);
+  }
+  const own = new Map(fixed);
+  let i = -1;
+  const text = local.replace(TOKEN, () => (own.has(++i) ? String(own.get(i)) : "#")).replace(/[+-]#/g, "#");
+  return { places, fixed, text };
+}
+
+/** Like pairKeys, for such a language: a text whose numbers can't be placed is left out, so that it is never read wrong. */
+export function numberedPairs({ up, down } = {}) {
+  const byLocal = new Map(), wanted = new Set(), refused = new Map(), conflicts = [];
+  /** "increased" written for "reduced", or the reverse: a slip of the source, which would turn a value around. */
+  const turned = (local, english) => {
+    if (!up || up.test(local) === down.test(local)) return false;
+    const [more, less] = [/\b(?:increased|more)\b/i.test(english), /\b(?:reduced|less)\b/i.test(english)];
+    return more !== less && more !== up.test(local);
+  };
+  return {
+    english: () => wanted,
+    /** `rank`: 3 for the game's stat texts (their values are named), 2 for its modifiers, 1 for the trade site's. */
+    add(local, english, fromGame = false, _order, raw) {
+      const [from, to] = [statKey(local), statKey(english)];
+      if (!from || !to || from === to || !/\p{L}/u.test(from)) return false;
+      wanted.add(to);
+      if (turned(local, english)) { refused.set(to, local); return false; }
+      const found = raw ? placeNumbers(raw.local.trim(), raw.english, raw.fixed) : placeNumbers(local.trim(), english);
+      if (!found) { refused.set(to, local); return false; }
+      const all = byLocal.get(from) ?? byLocal.set(from, new Map()).get(from);
+      (all.get(to) ?? all.set(to, []).get(to)).push({ ...found, rank: raw ? 3 : fromGame ? 2 : 1, sig: JSON.stringify([found.places, found.fixed]) });
+      return true;
+    },
+    result() {
+      const toEnglish = {}, others = {}, forms = {}, texts = new Map();
+      const plainOne = (c) => !c.fixed.length && c.places.every((at, i) => at === i);
+      for (const [from, all] of [...byLocal].sort(([a], [b]) => (a < b ? -1 : 1))) {
+        const kept = [];
+        for (const [to, claims] of all) {
+          const top = Math.max(...claims.map((c) => c.rank));
+          const best = claims.filter((c) => c.rank === top);
+          // The same text with its values at two places: which one can't be told.
+          if (new Set(best.map((c) => c.sig)).size > 1) { conflicts.push([from, to, ...new Set(best.map((c) => c.sig))]); continue; }
+          kept.push([to, best[0]]);
+          // The game's modifiers as they are written there, then its stat texts, then the site's.
+          const shown = claims.find((c) => c.rank === 2 && c.sig === best[0].sig) ?? best[0];
+          const score = shown.rank === 2 ? 4 : shown.rank;
+          if (!texts.has(to) || texts.get(to).score < score) texts.set(to, { score, text: shown.text });
+        }
+        if (!kept.length) continue;
+        if (kept.every(([, c]) => plainOne(c))) {
+          toEnglish[from] = kept[0][0];
+          if (kept.length > 1) others[from] = kept.slice(1).map(([to]) => to);
+        } else forms[from] = kept.map(([to, c]) => (c.fixed.length ? [to, c.places, c.fixed] : [to, c.places]));
+      }
+      const toLocal = Object.fromEntries([...texts].map(([to, x]) => [to, x.text]).sort(([a], [b]) => (a < b ? -1 : 1)));
+      return { toEnglish, others, order: {}, forms, toLocal, conflicts, refused: [...refused].filter(([to]) => !toLocal[to]) };
+    },
+  };
 }

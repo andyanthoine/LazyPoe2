@@ -9,16 +9,20 @@
 // A file of its own, never src/data/mod-data.json: installed apps download that one (it must stay under the
 // browser storage's limit), and the other languages' data can't change.
 //
-//   node scripts/build-language-data.mjs ru [folder keeping the downloaded files]
+//   node scripts/build-language-data.mjs ru|ko [folder keeping the downloaded files]
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { alignNames, allNames, itemNames, pairKeys, pluralPairs, plain, statKey, template } from "./language-pairs.mjs";
+import { alignNames, allNames, itemNames, numberedPairs, pairKeys, pluralPairs, plain, statKey, template } from "./language-pairs.mjs";
 import { GGG_USER_AGENT } from "./user-agent.mjs";
 
 const LANGUAGES = {
-  ru: { folder: "Russian", site: "ru", ee2: "ru", allocates: /^Активирует /, local: / \(На предмете\)$/i,
+  ru: { folder: "Russian", site: "ru.pathofexile.com", ee2: "ru", allocates: /^Активирует /, local: / \(На предмете\)$/i,
     // Class names real copies show beside today's ("Сапоги").
     classes: { Обувь: "Boots" } },
+  // Kakao Games runs the Korean site: there is no kr.pathofexile.com, and poe.game.daum.net is gone.
+  ko: { folder: "Korean", site: "poe.kakaogames.com", ee2: "ko", allocates: /^할당 /, local: /\(특정\)$/, remark: /\s*\([^()#\d]+\)$/,
+    // "Recently" is "within the last 4 seconds", "an additional" is "1 additional" (see numberedPairs).
+    ownNumbers: { up: /증가|증폭/, down: /감소|감폭/ } },
 };
 const EE2_COMMIT = "153d8ecf23a97d9e053d5af62962456b66f603e9";
 const REPOE = "https://repoe-fork.github.io/poe2/";
@@ -49,7 +53,7 @@ const repoe = async (file) => [
 ];
 const trade = async (list) => [
   (await json(`trade_www_${list}.json`, `https://www.pathofexile.com/api/trade2/data/${list}`)).result,
-  (await json(`trade_${code}_${list}.json`, `https://${language.site}.pathofexile.com/api/trade2/data/${list}`)).result,
+  (await json(`trade_${code}_${list}.json`, `https://${language.site}/api/trade2/data/${list}`)).result,
 ];
 const ee2 = async (file) =>
   (await read(`ee2_${code}_${file}`, `https://raw.githubusercontent.com/Kvan7/Exiled-Exchange-2/${EE2_COMMIT}/renderer/public/data/${language.ee2}/${file}`))
@@ -106,7 +110,8 @@ for (const [en, all] of basesOf)
 const classes = Object.fromEntries(Object.keys(enClasses).filter((id) => enClasses[id].name && localClasses[id]?.name).map((id) => [localClasses[id].name, enClasses[id].name]).reverse().concat(Object.entries(language.classes ?? {})));
 
 // --- Stats ------------------------------------------------------------------------------------
-const pairs = pairKeys();
+const newPairs = () => (language.ownNumbers ? numberedPairs(language.ownNumbers) : pairKeys());
+const pairs = newPairs();
 // The trade site's texts first: its English keys are the ones the search uses.
 const enText = new Map(enStats.flatMap((g) => g.entries.map((e) => [e.id, e.text])));
 const passives = {};
@@ -121,7 +126,7 @@ for (const group of localStats)
     const [from, to] = [e.text.replace(language.local, ""), en.replace(/ \(Local\)$/i, "")];
     // The site adds remarks of its own ("(Tablet)", "(Jewel)") the copied text doesn't have; a few are the game's.
     const remark = / \([^()#\d]+\)$/;
-    pairs.add(from.replace(remark, ""), to.replace(remark, ""));
+    pairs.add(from.replace(language.remark ?? remark, ""), to.replace(remark, ""));
     pairs.add(from, to);
   }
 const usedMods = [...data.mods, ...data.corruptions, ...data.desecrated, ...(data.bloodforged ?? [])];
@@ -143,15 +148,15 @@ for (const [id, mod] of Object.entries(enMods)) {
 }
 for (const file of STAT_FILES) {
   const [en, local] = await repoe(`stat_translations/${file}`);
-  for (const [text, english, order] of pluralPairs(en, local, language.folder)) if (wantedKeys.has(statKey(english))) pairs.add(text, english, false, order ?? null);
+  for (const [text, english, order, raw] of pluralPairs(en, local, language.folder)) if (wantedKeys.has(statKey(english))) pairs.add(text, english, false, order ?? null, raw);
 }
-const { toEnglish, others, order, toLocal } = pairs.result();
+const { toEnglish, others, order, forms, toLocal, conflicts, refused } = pairs.result();
 // What an instilled passive gives: only ever shown, so kept out of the texts an item is read with.
 const effects = new Set(JSON.parse(await readFile(new URL("../src/data/instilling.json", import.meta.url), "utf8")).passives.flatMap(([, , effect]) => effect.split("\n")).map(statKey).filter((key) => !toLocal[key]));
-const shown = pairKeys();
+const shown = newPairs();
 for (const file of ["passive_skill_stat_descriptions", ...STAT_FILES]) {
   const [en, local] = await repoe(`stat_translations/${file}`);
-  for (const [text, english, places] of pluralPairs(en, local, language.folder)) if (effects.has(statKey(english))) shown.add(text, english, false, places ?? null);
+  for (const [text, english, places, raw] of pluralPairs(en, local, language.folder)) if (effects.has(statKey(english))) shown.add(text, english, false, places ?? null, raw);
 }
 const passiveTexts = shown.result();
 Object.assign(toLocal, passiveTexts.toLocal);
@@ -160,7 +165,7 @@ for (const [key, places] of Object.entries(passiveTexts.order)) order[key] ??= p
 const result = {
   language: code,
   sources: {
-    trade: `https://${language.site}.pathofexile.com/api/trade2/data/`,
+    trade: `https://${language.site}/api/trade2/data/`,
     gameFiles: `${REPOE}${language.folder}/`,
     gameVersion: version,
     crossCheck: `https://github.com/Kvan7/Exiled-Exchange-2/tree/${EE2_COMMIT}/renderer/public/data/${language.ee2}`,
@@ -168,7 +173,7 @@ const result = {
   },
   bases, sameName, names,
   uniques: Object.fromEntries([...uniques].filter(([en, name]) => en !== name).map(([en, name]) => [name, en])),
-  classes, passives, pseudo, toEnglish, others, order, toFrench: toLocal,
+  classes, passives, pseudo, toEnglish, others, order, ...(forms ? { forms } : {}), toFrench: toLocal,
 };
 if (Object.keys(bases).length < 1500 || Object.keys(toEnglish).length < 2500 || Object.keys(passives).length < 500) throw new Error("The data looks incomplete");
 const output = new URL(`../src/data/local/${code}.json`, import.meta.url);
@@ -188,6 +193,7 @@ console.log(JSON.stringify({
   passives: count(passives), passiveLinesMissing: [...effects].filter((key) => !toLocal[key]), stats: count(toEnglish), ambiguous: count(others), reordered: count(order), localTexts: count(toLocal),
   mods: `${usedMods.filter((m) => known(m.text)).length}/${usedMods.length}`, modLinesMissing: lines,
   checks: { ...checks, siteMissing: checks.siteMissing.slice(0, 30), siteMissingCount: checks.siteMissing.length, ee2Different: checks.ee2Different.slice(0, 30), ee2DifferentCount: checks.ee2Different.length },
+  ...(forms ? { forms: count(forms), conflicts, refused } : {}),
   untranslated: [...new Set(untranslated.map(statKey))],
 }, null, 1));
 console.log(fileURLToPath(output));
