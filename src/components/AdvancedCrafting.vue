@@ -603,7 +603,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .pre { white-space: pre-line; }
 .price { color: var(--accent); font-size: calc(var(--u) * 0.93); font-weight: 600; white-space: nowrap; }
 .columns { display: flex; flex-direction: column; gap: 0.25em; }
-.side, .main { min-width: 0; box-sizing: border-box; background: color-mix(in srgb, var(--page) var(--glass), transparent); border-radius: 5px; padding: 0.6em 0.8em; }
+.side, .main { min-width: 0; box-sizing: border-box; background: var(--page); border-radius: 5px; padding: 0.6em 0.8em; }
 .main { scroll-margin-top: 4em; }
 /* Wide enough: the item stays beside the methods. */
 @container (min-width: 46em) {
@@ -623,7 +623,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .ask .hint { color: inherit; }
 .ask strong { color: var(--text); }
 .mod { display: flex; align-items: center; gap: 0.5em; width: 100%; box-sizing: border-box; padding: 0.18em 0.6em; font-size: calc(var(--u) * 0.94); line-height: 1.2; }
-.mod-pick { color: inherit; font-weight: 400; text-align: left; background: color-mix(in srgb, var(--role) var(--glass), transparent); outline: 1.5px dashed var(--role-text); outline-offset: -3px; }
+.mod-pick { color: inherit; font-weight: 400; text-align: left; background: var(--role); outline: 1.5px dashed var(--role-text); outline-offset: -3px; }
 .mod-pick:hover:not(:disabled) { background: var(--lit); color: var(--text); }
 .mod-pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .mod-pick.marked, .mod-pick.marked:hover:not(:disabled) { background: var(--field); color: var(--text2); outline: 2px solid var(--bad-line); outline-offset: -2px; }
