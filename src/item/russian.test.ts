@@ -156,3 +156,17 @@ it("shows a changed value between two Russian items, not a line lost and another
   const ring = (n: number) => read(live.krutyaschiy_obodok!.replace("+7(5-8) к силе", `${n}(16-18)% увеличение урона от огня`));
   expect(compareEffects(ring(18), ring(16), modData).filter((c) => /урона от огня/.test(c.line))).toMatchObject([{ kind: "changed", here: "18(16-18)%", mine: "16(16-18)%", diff: "+2%" }]);
 });
+
+// Two gems have this Russian name: the skill gem was taken for the support one, whose offers were then shown.
+describe("gems that share a name", () => {
+  const gem = (kind: string) => readItem([`Класс предмета: ${kind}`, "Редкость: Камень", "Слияние стихий", "--------", "Уровень: 19", "Качество: +20% (augmented)"].join("\n"))!;
+  it("tells the skill gem from the support gem by the copy's item class", () => {
+    expect(["Камни умений", "Камни поддержки"].map((kind) => gem(kind).baseType)).toEqual(["Elemental Conflux", "Elemental Confluence"]);
+    expect((tradeSearch(gem("Камни умений"), modData, {}).query as { query?: { type?: string } }).query?.type).toBe("Elemental Conflux");
+  });
+  it("names neither when nothing tells them apart", () => {
+    const item = gem("Валюта");
+    expect(item.baseType).toBe("Слияние стихий");
+    expect(item.baseLabel).toBeUndefined();
+  });
+});
