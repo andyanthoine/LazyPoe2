@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Narrow main window: the texts of the home page no longer go past the window (Russian, French, Spanish); they go under their names. The Wealth table fits in Russian.
+
 ## 0.3.45
 
 **Korean and Traditional Chinese, in beta**
