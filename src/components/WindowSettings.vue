@@ -59,7 +59,7 @@ onUnmounted(() => unlisten?.());
     <p class="help">{{ t("Changes all windows immediately. Screen note styles and item colors stay yours.") }}</p>
     <h2>{{ t("Language") }}</h2>
     <LanguagePicker />
-    <p v-if="language === 'es' || language === 'ru' || language === 'ko'" class="help">{{ t("A native speaker hasn't checked this translation yet.") }}</p>
+    <p v-if="language === 'es' || language === 'ru' || language === 'ko' || language === 'zh-Hant'" class="help">{{ t("A native speaker hasn't checked this translation yet.") }}</p>
     <UnreadGameNote />
     <p class="help">{{ t("Items copied from a French game client are read too, whatever this setting.") }}</p>
 

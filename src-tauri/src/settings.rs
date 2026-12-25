@@ -603,7 +603,7 @@ pub struct Settings {
     pub alt_shortcuts: Shortcuts,
     pub overlay: OverlaySettings,
     pub hot_corner: HotCorner,
-    /// Interface language: "auto" (Windows language, English or French), "en", "fr", "es", "ru" or "ko".
+    /// Interface language: "auto" (Windows language, English or French), "en", "fr", "es", "ru", "ko" or "zh-Hant".
     pub language: String,
     /// Experimental: chance of each possible mod, from poe2db's weights. On by default.
     pub show_chances: bool,

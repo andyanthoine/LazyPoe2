@@ -128,8 +128,12 @@ describe("fonts", () => {
     expect(themeCss).toMatch(/--font: "Atkinson Hyperlegible Next", "Golos Text",/);
     expect(read("../public/golos-text-LICENSE.txt")).toContain("SIL Open Font License, Version 1.1");
   });
+  it("writes Chinese with Windows' own traditional font, before the Korean one that has some of its characters", () => {
+    expect(glassCss).toMatch(/:root:lang\(zh-Hant\) \{ --han: "Microsoft JhengHei UI", "Microsoft JhengHei";/);
+    expect(themeCss).toMatch(/--font: [^;]*var\(--han, "Malgun Gothic"\),[^;]*sans-serif;/);
+  });
   it("names Windows' own font for the Korean letters, before the generic one", () => {
-    expect(themeCss).toMatch(/--font: [^;]*"Malgun Gothic",[^;]*sans-serif;/);
+    expect(themeCss).toMatch(/--font: [^;]*"Malgun Gothic"\),[^;]*sans-serif;/);
     expect(glassCss).toMatch(/:root:lang\(ko\) \{ word-break: keep-all;/);
   });
 });

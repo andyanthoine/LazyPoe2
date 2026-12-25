@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { ES } from "./i18n-es";
 import { KO } from "./i18n-ko";
+import { ZH_HANT } from "./i18n-zh-Hant";
 import { RU } from "./i18n-ru";
 import frenchSource from "./i18n.ts?raw";
 import { dictionaryKeys } from "./i18n-keys";
@@ -10,15 +11,15 @@ import { TRADE_DATA } from "./item/advanced-trade";
 
 const FR = new Set(dictionaryKeys(frenchSource, "FR"));
 const PENDING = new Set(PENDING_TRANSLATION);
-const missing = (texts: Iterable<string>) => [...new Set(texts)].filter((text) => !PENDING.has(text) && (!FR.has(text) || !(text in ES) || !(text in RU) || !(text in KO)));
+const missing = (texts: Iterable<string>) => [...new Set(texts)].filter((text) => !PENDING.has(text) && (!FR.has(text) || !(text in ES) || !(text in RU) || !(text in KO) || !(text in ZH_HANT)));
 
 it("beta English-only texts are listed once and have no translation yet", () => {
   expect(PENDING.size).toBe(PENDING_TRANSLATION.length);
-  expect(PENDING_TRANSLATION.filter((text) => FR.has(text) || text in ES || text in RU || text in KO)).toEqual([]);
+  expect(PENDING_TRANSLATION.filter((text) => FR.has(text) || text in ES || text in RU || text in KO || text in ZH_HANT)).toEqual([]);
 });
 const unescape = (text: string) => text.replace(/\\(.)/g, "$1");
 
-it.each([["Spanish", ES], ["Russian", RU], ["Korean", KO]] as const)("French and %s translate the same texts", (_, texts) => {
+it.each([["Spanish", ES], ["Russian", RU], ["Korean", KO], ["Chinese", ZH_HANT]] as const)("French and %s translate the same texts", (_, texts) => {
   expect([...FR].filter((k) => !(k in texts))).toEqual([]);
   expect(Object.keys(texts).filter((k) => !FR.has(k))).toEqual([]);
 });
@@ -81,7 +82,7 @@ it("every message Wealth and Send /played can show has a version in each languag
   const shown = texts.filter((text) => text !== "not a format 1 archive");
   // Whole, or sentence by sentence, as t() does; a value's name doesn't matter.
   const bare = (text: string) => text.replace(/\$?\{\w*\}/g, "{}");
-  const known = new Set([...FR].filter((k) => k in ES && k in RU && k in KO).map(bare));
+  const known = new Set([...FR].filter((k) => k in ES && k in RU && k in KO && k in ZH_HANT).map(bare));
   const inSentence = "/played wasn't sent: {}.";
   const found = (text: string) => known.has(bare(text)) || known.has(inSentence.replace("{}", bare(text))) || text.split(/(?<=[.!?])\s+/).every((s) => known.has(bare(s)));
   expect(shown.filter((text) => !found(text))).toEqual([]);
@@ -90,7 +91,7 @@ it("every message Wealth and Send /played can show has a version in each languag
 it("no text is written straight in a template, without t()", () => {
   const files = import.meta.glob(["./**/*.vue"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   // Names, formats and languages, the same everywhere; the fixed names of currencies in a list.
-  const same = /^(LazyPoe2|Reddit|English|Français|Español|Русский|한국어|· ilvl|· div|OCR ON|POESESSID|Name#1234|XXXX-XXXX-XXXX-XXXX)$/;
+  const same = /^(LazyPoe2|Reddit|English|Français|Español|Русский|한국어|繁體中文|· ilvl|· div|OCR ON|POESESSID|Name#1234|XXXX-XXXX-XXXX-XXXX)$/;
   const found: string[] = [];
   for (const [file, source] of Object.entries(files)) {
     const template = source.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->|<option>[^<]*<\/option>/g, "").replace(/\{\{[\s\S]*?\}\}/g, "");

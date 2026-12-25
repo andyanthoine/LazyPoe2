@@ -93,8 +93,8 @@ export const KO: Record<string, string> = {
   "Slate and gold": "슬레이트와 금",
   "Choose Stained glass (default), Slate and gold (sober: dark stone, thin gold lines), Amethyst and gold, or Minimal in Options > Language and window. The theme is saved for all windows; screen note styles and the colours you chose are preserved.":
     "옵션 > 언어 및 창에서 스테인드글라스(기본), 슬레이트와 금(차분함: 어두운 돌, 가는 금색 선), 자수정과 금, 미니멀 중에서 고르세요. 테마는 모든 창에 저장되며, 화면 메모 스타일과 직접 고른 색상은 유지됩니다.",
-  "Choose English, French, Spanish, Russian or Korean in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian and Korean haven't been checked by a native speaker yet: some names can stay in English.":
-    "옵션 > 언어 및 창에서 영어, 프랑스어, 스페인어, 러시아어 또는 한국어를 고르세요. 이 언어들 중 하나로 된 게임에서 복사한 아이템은 인터페이스 언어와 관계없이 읽습니다. 스페인어, 러시아어, 한국어는 아직 원어민이 확인하지 않았으며 일부 이름은 영어로 남을 수 있습니다.",
+  "Choose English, French, Spanish, Russian, Korean or Traditional Chinese in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian, Korean and Traditional Chinese haven't been checked by a native speaker yet: some names can stay in English.":
+    "옵션 > 언어 및 창에서 영어, 프랑스어, 스페인어, 러시아어, 한국어 또는 중국어 번체를 고르세요. 이 언어들 중 하나로 된 게임에서 복사한 아이템은 인터페이스 언어와 관계없이 읽습니다. 스페인어, 러시아어, 한국어, 중국어 번체는 아직 원어민이 확인하지 않았으며 일부 이름은 영어로 남을 수 있습니다.",
   "Save, edit, delete and copy texts or regex rules exactly. Stored locally on this device.":
     "텍스트나 정규식 규칙을 그대로 저장, 편집, 삭제, 복사합니다. 이 기기에만 저장됩니다.",
   "Open Notepad from the main window or assign its shortcut in Options → Shortcuts; no key is assigned by default.":
@@ -1404,6 +1404,8 @@ export const KO: Record<string, string> = {
     "게임이 러시아어일 때 LazyPoe2는 아직 화면의 텍스트(영혼의 우물, Runeshape 고서)와 /played가 알려 주는 시간을 읽을 수 없습니다. 화폐 탭의 숫자는 언어와 관계없습니다.",
   "With the game in Korean, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.":
     "게임이 한국어일 때 LazyPoe2는 아직 화면의 텍스트(영혼의 우물, Runeshape 고서)와 /played가 알려 주는 시간을 읽을 수 없습니다. 화폐 탭의 숫자는 언어와 관계없습니다.",
+  "With the game in Traditional Chinese, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.":
+    "게임이 중국어 번체일 때 LazyPoe2는 아직 화면의 텍스트(영혼의 우물, Runeshape 고서)와 /played가 알려 주는 시간을 읽을 수 없습니다. 화폐 탭의 숫자는 언어와 관계없습니다.",
   "Named Skill/Support rewards may have no poe.ninja economy quote. Their level, quality and sockets affect trade prices. Copy the obtained gem and use Price check for a matching trade search; no trade searches are sent automatically for OCR reward rows.":
     "이름이 있는 스킬/보조 보상에는 poe.ninja 시세가 없을 수 있습니다. 레벨, 퀄리티, 홈이 거래 가격에 영향을 줍니다. 얻은 젬을 복사한 다음 가격 확인으로 맞는 거래를 검색하세요. 화면에서 읽은 보상 줄에 대해서는 거래 검색을 자동으로 보내지 않습니다.",
   "On the game's Currency tab: the price of each stack in its cell, and the total.":

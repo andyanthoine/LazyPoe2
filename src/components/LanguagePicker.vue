@@ -55,7 +55,7 @@ async function change(value: Language) {
       <LanguageFlag :code="language" />
     </button>
     <div v-if="open" class="flags" :aria-label="t('Language')">
-      <button v-for="(code, index) in languages.filter(code => code !== language)" :key="code" :ref="el => { if (el) flags[index] = el as HTMLButtonElement; }" type="button" class="flag" :disabled="busy" :aria-label="LANGUAGES[code]" @click="change(code)">
+      <button v-for="(code, index) in languages.filter(code => code !== language)" :key="code" :ref="el => { if (el) flags[index] = el as HTMLButtonElement; }" type="button" class="flag" :disabled="busy" :aria-label="LANGUAGES[code]" :title="LANGUAGES[code]" @click="change(code)">
         <LanguageFlag :code="code" />
       </button>
     </div>

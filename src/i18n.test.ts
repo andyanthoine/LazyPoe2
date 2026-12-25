@@ -113,6 +113,32 @@ describe("Korean interface", () => {
   });
 });
 
+describe("Traditional Chinese interface", () => {
+  it("translates the interface and game data into Traditional Chinese", () => {
+    language.value = "zh-Hant";
+    expect(t("Prefixes")).toBe("前綴");
+    expect(t("Needs a Rare item.")).toBe("需要稀有物品。");
+    expect(t("Something not in the dictionary.")).toBe("Something not in the dictionary.");
+    expect(t("{n} rules", { n: 3 })).toBe("3 條規則");
+    expect(gameName("Exalted Orb")).toBe("崇高石");
+    expect(modText("+(80-89) to maximum Mana")).toBe("+(80-89)最大魔力");
+    // Two sentences built in code: no space after a full stop as wide as a character.
+    expect(t("Needs a Rare item. The active omen only removes a prefix.")).toBe("需要稀有物品。啟用的預兆只會移除前綴。");
+    expect(tradeTexts()!.text("# to Accuracy Rating (Local)")).toBe("#命中值 (部分)");
+    language.value = "en";
+  });
+
+  it("is only used when chosen: a Chinese Windows stays in English", () => {
+    vi.stubGlobal("document", { documentElement: {} });
+    const after = (setting: Parameters<typeof applyLanguage>[0]) => (applyLanguage(setting), language.value);
+    for (const windows of ["zh-TW", "zh-HK", "zh-CN", "zh-Hant"]) {
+      vi.stubGlobal("navigator", { language: windows });
+      expect([after("auto"), after(undefined), after("zh-Hant"), after("en")]).toEqual(["en", "en", "zh-Hant", "en"]);
+    }
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("possible mods of an item", () => {
   it("follow a French item's language even with an English interface", () => {
     language.value = "en";

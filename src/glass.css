@@ -8,6 +8,8 @@
   /* These windows are see-through around their panel. */
   :root:is(.overlay, .labels, .note) { background-color: transparent; }
   /* Korean breaks between words, not inside them, unless a word is wider than its place. */
+  /* Chinese in its traditional forms: Malgun Gothic has some of these characters, in the Korean ones. */
+  :root:lang(zh-Hant) { --han: "Microsoft JhengHei UI", "Microsoft JhengHei"; line-break: strict; }
   :root:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
   body { margin: 0; }
   .window, .panel { --u: 1em; }

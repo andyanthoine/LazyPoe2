@@ -7,6 +7,7 @@ export interface Text {
   es?: string;
   ru?: string;
   ko?: string;
+  "zh-Hant"?: string;
 }
 
 export interface ReleaseNotes {

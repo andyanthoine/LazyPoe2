@@ -93,8 +93,8 @@ export const RU: Record<string, string> = {
   "Slate and gold": "Сланец и золото",
   "Choose Stained glass (default), Slate and gold (sober: dark stone, thin gold lines), Amethyst and gold, or Minimal in Options > Language and window. The theme is saved for all windows; screen note styles and the colours you chose are preserved.":
     "Выберите «Витраж» (по умолчанию), «Сланец и золото» (строгая: тёмный камень, тонкие золотые линии), «Аметист и золото» или «Минимализм» в «Настройки > Язык и окно». Тема сохраняется для всех окон; стили заметок на экране и выбранные вами цвета не меняются.",
-  "Choose English, French, Spanish, Russian or Korean in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian and Korean haven't been checked by a native speaker yet: some names can stay in English.":
-    "Выберите английский, французский, испанский, русский или корейский в «Настройки > Язык и окно». Предмет, скопированный из игры на любом из этих языков, читается при любом языке интерфейса. Испанский, русский и корейский переводы ещё не проверены носителями языка: некоторые названия могут остаться на английском.",
+  "Choose English, French, Spanish, Russian, Korean or Traditional Chinese in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian, Korean and Traditional Chinese haven't been checked by a native speaker yet: some names can stay in English.":
+    "Выберите английский, французский, испанский, русский, корейский или традиционный китайский в «Настройки > Язык и окно». Предмет, скопированный из игры на любом из этих языков, читается при любом языке интерфейса. Испанский, русский, корейский и китайский переводы ещё не проверены носителями языка: некоторые названия могут остаться на английском.",
   "Save, edit, delete and copy texts or regex rules exactly. Stored locally on this device.":
     "Сохраняйте, изменяйте, удаляйте и копируйте тексты и регулярные выражения без искажений. Всё хранится на этом компьютере.",
   "Open Notepad from the main window or assign its shortcut in Options → Shortcuts; no key is assigned by default.":
@@ -1511,6 +1511,8 @@ export const RU: Record<string, string> = {
     "Если игра на русском, LazyPoe2 пока не может прочитать тексты с экрана (Колодец душ, том рунотворческих узоров) и время из /played. Счётчики вкладки валюты от языка не зависят.",
   "With the game in Korean, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.":
     "Если игра на корейском, LazyPoe2 пока не может прочитать тексты с экрана (Колодец душ, том рунотворческих узоров) и время из /played. Счётчики вкладки валюты от языка не зависят.",
+  "With the game in Traditional Chinese, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.":
+    "Если игра на традиционном китайском, LazyPoe2 пока не может прочитать тексты с экрана (Колодец душ, том рунотворческих узоров) и время из /played. Счётчики вкладки валюты от языка не зависят.",
   "Named Skill/Support rewards may have no poe.ninja economy quote. Their level, quality and sockets affect trade prices. Copy the obtained gem and use Price check for a matching trade search; no trade searches are sent automatically for OCR reward rows.":
     "У наград с названным умением или камнем поддержки может не быть цены на poe.ninja. Их уровень, качество и гнёзда влияют на цену. Скопируйте полученный камень и воспользуйтесь проверкой цены, чтобы найти такой же; для строк наград, прочитанных с экрана, поиск на торговом сайте сам не отправляется.",
   "On the game's Currency tab: the price of each stack in its cell, and the total.":
