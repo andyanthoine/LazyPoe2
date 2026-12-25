@@ -90,6 +90,28 @@ describe("Russian interface", () => {
   });
 });
 
+describe("Korean interface", () => {
+  it("translates the interface and game data into Korean", () => {
+    language.value = "ko";
+    expect(t("Prefixes")).toBe("접두어");
+    expect(t("Needs a Rare item.")).toBe("희귀 아이템이 필요합니다.");
+    expect(t("Something not in the dictionary.")).toBe("Something not in the dictionary.");
+    expect(t("{n} rules", { n: 3 })).toBe("규칙 3개");
+    expect(t("No free affix: 3 prefixes and 1 suffixes at most.")).toBe("빈 자리 없음: 접두어 3개, 접미어 1개까지입니다.");
+    expect(gameName("Exalted Orb")).toBe("엑잘티드 오브");
+    expect(modText("+(80-89) to maximum Mana")).toBe("마나 최대치 +(80-89)");
+    language.value = "en";
+  });
+
+  it("is only used when chosen: a Korean Windows stays in English", () => {
+    vi.stubGlobal("document", { documentElement: {} });
+    vi.stubGlobal("navigator", { language: "ko-KR" });
+    const after = (setting: Parameters<typeof applyLanguage>[0]) => (applyLanguage(setting), language.value);
+    expect([after("auto"), after(undefined), after("ko"), after("en")]).toEqual(["en", "en", "ko", "en"]);
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("possible mods of an item", () => {
   it("follow a French item's language even with an English interface", () => {
     language.value = "en";

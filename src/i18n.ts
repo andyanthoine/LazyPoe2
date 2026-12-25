@@ -1,4 +1,4 @@
-// Interface language: English (default), French, Spanish or Russian. Texts are written in English in the
+// Interface language: English (default), French, Spanish, Russian or Korean. Texts are written in English in the
 // code; t() gives their version in DICTIONARIES (French: FR below; a file each for the others), and the
 // English one when it is missing. Templates use {name} for values; texts built in code (currency
 // notes…) are matched against the templates, sentence by sentence.
@@ -9,15 +9,16 @@ import { modData } from "./mod-data";
 import { frenchModText, localData, type LocalData } from "./item/french";
 import { ES } from "./i18n-es";
 import { RU } from "./i18n-ru";
+import { KO } from "./i18n-ko";
 
 /** Each language of the interface, by its own name, in the order of the language menu. */
-export const LANGUAGES = { en: "English", fr: "Français", es: "Español", ru: "Русский" } as const;
+export const LANGUAGES = { en: "English", fr: "Français", es: "Español", ru: "Русский", ko: "한국어" } as const;
 export type Language = keyof typeof LANGUAGES;
 export type LanguageSetting = "auto" | Language;
 
 export const language = ref<Language>("en");
 
-/** "auto" never picks Spanish nor Russian yet: a native speaker has to proofread them first. */
+/** "auto" never picks Spanish, Russian nor Korean yet: a native speaker has to proofread them first. */
 export function applyLanguage(setting: LanguageSetting | undefined) {
   language.value = setting && setting !== "auto" && setting in LANGUAGES ? setting : navigator.language.startsWith("fr") ? "fr" : "en";
   document.documentElement.lang = language.value;
@@ -74,7 +75,7 @@ const FR: Record<string, string> = {
   "Stained glass": "Vitrail",
   "Slate and gold": "Ardoise et or",
   "Choose Stained glass (default), Slate and gold (sober: dark stone, thin gold lines), Amethyst and gold, or Minimal in Options > Language and window. The theme is saved for all windows; screen note styles and the colours you chose are preserved.": "Choisissez Vitrail (par défaut), Ardoise et or (sobre : pierre sombre, fins liserés or), Améthyste et or, ou Minimal dans Options > Langue et fenêtre. Le thème est gardé pour toutes les fenêtres ; le style des notes à l'écran et les couleurs que vous avez choisies sont conservés.",
-  "Choose English, French, Spanish or Russian in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish and Russian haven't been checked by a native speaker yet: some names can stay in English.": "Choisissez anglais, français, espagnol ou russe dans Options > Langue et fenêtre. Un objet copié depuis un jeu dans l'une de ces langues est lu quelle que soit la langue de l'interface. L'espagnol et le russe n'ont pas encore été relus par une personne dont c'est la langue maternelle : certains noms peuvent rester en anglais.",
+  "Choose English, French, Spanish, Russian or Korean in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian and Korean haven't been checked by a native speaker yet: some names can stay in English.": "Choisissez anglais, français, espagnol, russe ou coréen dans Options > Langue et fenêtre. Un objet copié depuis un jeu dans l'une de ces langues est lu quelle que soit la langue de l'interface. L'espagnol, le russe et le coréen n'ont pas encore été relus par une personne dont c'est la langue maternelle : certains noms peuvent rester en anglais.",
   "Save, edit, delete and copy texts or regex rules exactly. Stored locally on this device.": "Sauvegardez, modifiez, supprimez et copiez exactement vos textes ou règles regex. Stockage local sur cet appareil.",
   "Open Notepad from the main window or assign its shortcut in Options → Shortcuts; no key is assigned by default.": "Ouvrez le Bloc-notes depuis la fenêtre principale ou configurez son raccourci dans Options → Raccourcis ; aucune touche par défaut.",
   "Write text and choose Save text. Edit text updates an entry; Delete removes it. Saved entries persist locally on this device.": "Saisissez un texte puis choisissez Sauvegarder le texte. Modifier le texte met à jour une entrée ; Supprimer la retire. Les entrées restent sauvegardées localement sur cet appareil.",
@@ -1205,6 +1206,7 @@ const FR: Record<string, string> = {
   "Copies the hovered item and opens every filter of the trade site, filled from it; with no item under the cursor, an empty search. Nothing is searched until you press Search. Not set by default: the button in the price check does the same.": "Copie l'objet survolé et ouvre tous les filtres du site de commerce, remplis d'après lui ; sans objet sous le curseur, une recherche vide. Rien n'est cherché avant d'appuyer sur Rechercher. Aucune touche par défaut : le bouton de la recherche de prix fait la même chose.",
   "A native speaker hasn't checked this translation yet.": "Cette traduction n'a pas encore été relue par une personne dont c'est la langue maternelle.",
   "With the game in Russian, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.": "Avec le jeu en russe, LazyPoe2 ne sait pas encore lire les textes à l'écran (Puits des âmes, tome de Runeshape) ni le temps donné par /played. Les compteurs de l'onglet de devises ne dépendent pas de la langue.",
+  "With the game in Korean, LazyPoe2 can't read the texts on screen yet (Well of Souls, Runeshape tome), nor the time given by /played. The Currency tab's counters don't depend on the language.": "Avec le jeu en coréen, LazyPoe2 ne sait pas encore lire les textes à l'écran (Puits des âmes, tome de Runeshape) ni le temps donné par /played. Les compteurs de l'onglet de devises ne dépendent pas de la langue.",
   // ---- Simulated crafting, screen reading and filtered results
   "Named Skill/Support rewards may have no poe.ninja economy quote. Their level, quality and sockets affect trade prices. Copy the obtained gem and use Price check for a matching trade search; no trade searches are sent automatically for OCR reward rows.": "Les gemmes de compétence ou de soutien nommées peuvent ne pas avoir de prix sur poe.ninja. Leur niveau, leur qualité et leurs châsses influencent leur prix. Copiez la gemme obtenue et utilisez Prix (site d'échange) pour une recherche correspondante ; aucune recherche n'est envoyée automatiquement pour les récompenses lues par OCR.",
   "On the game's Currency tab: the price of each stack in its cell, and the total.": "Sur l'onglet de devises du jeu : le prix de chaque pile dans sa case, et le total.",
@@ -2116,7 +2118,7 @@ const FR: Record<string, string> = {
   "{n} modifiers or groups can't be read: they are left out.": "{n} modificateur(s) ou groupe(s) illisible(s), laissé(s) de côté.",
 };
 
-const DICTIONARIES: Record<Exclude<Language, "en">, Record<string, string>> = { fr: FR, es: ES, ru: RU };
+const DICTIONARIES: Record<Exclude<Language, "en">, Record<string, string>> = { fr: FR, es: ES, ru: RU, ko: KO };
 
 /**
  * Templates with values, as regular expressions (built once): both dictionaries have the same keys.
@@ -2213,6 +2215,11 @@ const SHORT: Partial<Record<Language, Record<string, string>>> = {
     s: "с", min: "мин", h: "ч", d: "д", div: "бож.", Phys: "физ.", APS: "атак/с", Crit: "крит.", Armour: "броня", Evasion: "уклонение", ES: "энергощит",
     Divine: "бож.", Exalted: "возв.", Chaos: "хаос", Annul: "отмены", Regal: "царей", Alch: "алх.", Aug: "усил.", Transmute: "превр.", Vaal: "ваал",
     Mirror: "зеркало", Chance: "удачи", "Greater Exalted": "больш. возв.", "Perfect Exalted": "сов. возв.", "Greater Chaos": "больш. хаос", "Perfect Chaos": "сов. хаос",
+  },
+  ko: {
+    s: "초", min: "분", h: "시간", d: "일", div: "신성", Phys: "물리", APS: "초당 공격", Crit: "치명타", Armour: "방어도", Evasion: "회피", ES: "보호막",
+    Divine: "신성", Exalted: "엑잘", Chaos: "카오스", Annul: "소멸", Regal: "제왕", Alch: "연금", Aug: "확장", Transmute: "진화", Vaal: "바알",
+    Mirror: "거울", Chance: "기회", "Greater Exalted": "상위 엑잘", "Perfect Exalted": "완벽 엑잘", "Greater Chaos": "상위 카오스", "Perfect Chaos": "완벽 카오스",
   },
 };
 export const short = (text: string) => SHORT[language.value]?.[text] ?? text;

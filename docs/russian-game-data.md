@@ -51,7 +51,7 @@ Also 528 uniques of 528, and 963 passives with their effects (17 effect lines, c
 - Texts on screen (Well of Souls, Runeshape tome). The reading runs with Windows' English OCR; a Russian one needs a language pack the player may not have, and its results weren't tested on a real screen.
 - Time given by /played: the log line is only known in English (same for French and Spanish).
 
-The app says both where they matter (`RussianGameNote.vue`). The Currency tab's counters are read by picture: the language changes nothing. Shortcuts are key codes and chat commands are pasted: a Russian keyboard layout changes nothing.
+The app says both where they matter (`UnreadGameNote.vue`). The Currency tab's counters are read by picture: the language changes nothing. Shortcuts are key codes and chat commands are pasted: a Russian keyboard layout changes nothing.
 
 ## Gaps of French and Spanish seen on the way
 

@@ -5,7 +5,7 @@ import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type Settings } from "../settings";
 import { language, short, t } from "../i18n";
-import RussianGameNote from "./RussianGameNote.vue";
+import UnreadGameNote from "./UnreadGameNote.vue";
 import { normalizeTheme } from "../theme";
 import LanguagePicker from "./LanguagePicker.vue";
 import ThemePicker from "./ThemePicker.vue";
@@ -59,8 +59,8 @@ onUnmounted(() => unlisten?.());
     <p class="help">{{ t("Changes all windows immediately. Screen note styles and item colors stay yours.") }}</p>
     <h2>{{ t("Language") }}</h2>
     <LanguagePicker />
-    <p v-if="language === 'es' || language === 'ru'" class="help">{{ t("A native speaker hasn't checked this translation yet.") }}</p>
-    <RussianGameNote />
+    <p v-if="language === 'es' || language === 'ru' || language === 'ko'" class="help">{{ t("A native speaker hasn't checked this translation yet.") }}</p>
+    <UnreadGameNote />
     <p class="help">{{ t("Items copied from a French game client are read too, whatever this setting.") }}</p>
 
     <h2 class="next">{{ t("Startup and window") }}</h2>

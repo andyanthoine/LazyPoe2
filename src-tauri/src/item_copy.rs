@@ -144,7 +144,7 @@ pub(crate) fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
 /// Matches only the item-class headers supported by the clipboard parser.
 fn is_item_text(text: &str) -> bool {
     ["Item Class: ", "Classe d'objet : ", "Classe d’objet : ",
-     "Classe d'objet: ", "Classe d’objet: ", "Clase de objeto: ", "Класс предмета: "]
+     "Classe d'objet: ", "Classe d’objet: ", "Clase de objeto: ", "Класс предмета: ", "아이템 종류: "]
         .iter().any(|header| text.starts_with(header))
 }
 
@@ -155,10 +155,11 @@ mod tests {
     fn accepts_supported_clipboard_headers() {
         assert!(is_item_text(include_str!("../../src/item/fixtures/rare-dagger-es.txt")));
         assert!(is_item_text(include_str!("../../src/item/fixtures/ru/pairs/rare-crossbow.ru.txt")));
+        assert!(is_item_text(include_str!("../../src/item/fixtures/ko/pairs/rare-crossbow.ko.txt")));
         for text in ["Item Class: Daggers", "Classe d'objet : Dagues", "Classe d’objet: Dagues"] {
             assert!(is_item_text(text));
         }
-        for text in ["", "Clase de objeto", "Clase de objeto inventado", "Classe de texte", "Класс предмета", "Класс предметов: Кинжалы", "hello", "Rareza: Raro"] {
+        for text in ["", "Clase de objeto", "Clase de objeto inventado", "Classe de texte", "Класс предмета", "Класс предметов: Кинжалы", "아이템 종류", "아이템 희귀도: 희귀", "hello", "Rareza: Raro"] {
             assert!(!is_item_text(text));
         }
     }

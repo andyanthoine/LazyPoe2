@@ -17,17 +17,20 @@ export function duration(seconds: number): string {
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
+/** Korean writes the month as a number (see day). */
 const MONTHS = {
   en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
   fr: ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."],
   es: ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"],
   ru: ["янв.", "февр.", "мар.", "апр.", "мая", "июн.", "июл.", "авг.", "сент.", "окт.", "нояб.", "дек."],
-};
-const day = (d: Date) => `${d.getDate()} ${MONTHS[language.value][d.getMonth()]}`;
+} as const;
+const day = (d: Date) => language.value === "ko" ? `${d.getMonth() + 1}월 ${d.getDate()}일` : `${d.getDate()} ${MONTHS[language.value][d.getMonth()]}`;
 /** "20 Dec 17:25" (with the year when it isn't this one). */
 export function when(at: number, now = Date.now()): string {
   const d = new Date(at);
-  return `${day(d)}${d.getFullYear() === new Date(now).getFullYear() ? "" : ` ${d.getFullYear()}`} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const year = d.getFullYear() === new Date(now).getFullYear() ? "" : String(d.getFullYear());
+  if (language.value === "ko") return `${year && `${year}년 `}${day(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${day(d)}${year && ` ${year}`} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export interface Label { x: number; text: string; anchor: "start" | "middle" | "end" }
@@ -38,7 +41,7 @@ export function dateLabels(points: { x: number; at: number }[], left: number, ri
   const char = 6.2, gap = 12;
   const placed: { from: number; to: number; label: Label }[] = [];
   const place = (p: { x: number; at: number }) => {
-    const text = when(p.at, last.at), width = text.length * char;
+    const text = when(p.at, last.at), width = [...text].reduce((sum, c) => sum + (c >= "가" ? 2 : 1) * char, 0);
     const anchor = p.x - width / 2 < left ? "start" : p.x + width / 2 > right ? "end" : "middle";
     const from = anchor === "start" ? p.x : anchor === "end" ? p.x - width : p.x - width / 2;
     if (placed.some((o) => from < o.to + gap && from + width + gap > o.from)) return;

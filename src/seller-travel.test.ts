@@ -9,6 +9,7 @@ import type { Component } from "vue";
 import buildRs from "../src-tauri/build.rs?raw";
 import { click, createViewApp, ViewNode } from "./components/view-nodes";
 import { ES } from "./i18n-es";
+import { KO } from "./i18n-ko";
 import { RU } from "./i18n-ru";
 import frenchSource from "./i18n.ts?raw";
 import { dictionaryKeys } from "./i18n-keys";
@@ -117,7 +118,7 @@ describe("the warning and its explanation", () => {
     expect(info.TRAVEL_ACCEPT).toBe("I understand that my account could be sanctioned or banned, and I turn this on at my own risk.");
     const texts = [info.TRAVEL_WARNING, info.TRAVEL_ACCEPT, info.NAMED, info.SAFEST, ...info.HOW, ...info.MEANING, ...info.LOGIN_FACTS, ...info.SOURCES.flatMap((s) => [s.title, ...s.quotes])];
     const french = new Set(dictionaryKeys(frenchSource, "FR"));
-    expect(texts.filter((text) => !french.has(text) || !ES[text] || !RU[text])).toEqual([]);
+    expect(texts.filter((text) => !french.has(text) || !ES[text] || !RU[text] || !KO[text])).toEqual([]);
     // Nothing that plays the risk down.
     expect(texts.filter((text) => /gr[ae]y area|tolerat|\bsafe\b|without (?:being )?ban|reddit|PoE Overlay|temporary/i.test(text))).toEqual([]);
   });
@@ -129,7 +130,7 @@ describe("the warning and its explanation", () => {
       ...[...rust["trade_session.rs"]!.matchAll(/"([A-Z][^"{]+\.)"(?:;|\.into\(\)|\))/g)].map((m) => m[1]!).filter((text) => !/^Travel to hideout (?:turned|: the)|^Unused/.test(text) && !text.startsWith("Travel to hideout: ")),
     ];
     expect(errors.length).toBeGreaterThanOrEqual(8);
-    expect(errors.filter((text) => !french.has(text) || !(text in ES) || !(text in RU))).toEqual([]);
+    expect(errors.filter((text) => !french.has(text) || !(text in ES) || !(text in RU) || !(text in KO))).toEqual([]);
   });
 
   it("links only to pages every window may open", async () => {

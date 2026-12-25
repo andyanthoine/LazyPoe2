@@ -5,7 +5,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { loadLeagues, prices, refreshPrices } from "../prices";
-import RussianGameNote from "./RussianGameNote.vue";
+import UnreadGameNote from "./UnreadGameNote.vue";
 import { gameName, language, short, t } from "../i18n";
 import { shownColor, type Settings } from "../settings";
 import { DISCORD_URL } from "../links";
@@ -294,7 +294,7 @@ const defaultColor = computed(() => shownColor("priceBars", props.settings?.text
       <span v-if="played" role="status" :class="played.failed ? 'error' : 'received'">{{ t(played.text) }}</span>
       <span v-else class="dim">{{ t("Step 1 is only for the rate per hour.") }}<template v-if="canSend && !pinned">{{ " " + t("Pin this window to keep it in view.") }}</template></span>
     </div>
-    <RussianGameNote class="dim" />
+    <UnreadGameNote class="dim" />
     <p v-if="!tabs.length && !damaged" class="dim">{{ t("Name your Currency tab once. Then open it in the game and click Refresh.") }}</p>
     <p v-else-if="!last && !damaged" class="dim">{{ t("Open the tab in the game, then click Refresh.") }}</p>
 

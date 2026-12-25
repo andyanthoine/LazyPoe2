@@ -7,6 +7,8 @@
   :root { font-family: var(--font); font-size: 15px; line-height: 1.35; color: var(--text); background-color: var(--lead-solid); font-variant-numeric: lining-nums tabular-nums; }
   /* These windows are see-through around their panel. */
   :root:is(.overlay, .labels, .note) { background-color: transparent; }
+  /* Korean breaks between words, not inside them, unless a word is wider than its place. */
+  :root:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
   body { margin: 0; }
   .window, .panel { --u: 1em; }
 

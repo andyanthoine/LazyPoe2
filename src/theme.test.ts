@@ -122,6 +122,10 @@ describe("fonts", () => {
     expect(themeCss).toMatch(/--font: "Atkinson Hyperlegible Next", "Golos Text",/);
     expect(read("../public/golos-text-LICENSE.txt")).toContain("SIL Open Font License, Version 1.1");
   });
+  it("names Windows' own font for the Korean letters, before the generic one", () => {
+    expect(themeCss).toMatch(/--font: [^;]*"Malgun Gothic",[^;]*sans-serif;/);
+    expect(glassCss).toMatch(/:root:lang\(ko\) \{ word-break: keep-all;/);
+  });
 });
 
 describe("contrast", () => {
