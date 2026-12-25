@@ -30,7 +30,7 @@
 
 ## Screenshots
 
-Rendered by the actual Vue frontend of LazyPoe2 0.3.39 and 0.3.40 with a simulated backend and generic sample data. These are browser captures of the development build (the main window's title says Beta), not live game captures; items, sellers, prices and Wealth amounts are illustrative. Native window behaviour is not demonstrated here.
+Rendered by the actual Vue frontend of LazyPoe2 0.3.45, the published version, with a simulated backend and generic sample data. These are browser captures, not live game captures; items, sellers, prices and Wealth amounts are illustrative. Native window behaviour is not demonstrated here.
 
 | Advanced Crafting | Saved crafts |
 |:---:|:---:|
@@ -63,6 +63,14 @@ Rendered by the actual Vue frontend of LazyPoe2 0.3.39 and 0.3.40 with a simulat
 | Theme and window options | Map check |
 |:---:|:---:|
 | ![Theme selector and startup options](docs/options-glass.png) | ![Waystone modifier rules](docs/map-glass.png) |
+
+| Language menu: four languages are in beta | A language in beta: the warning, and where to report a mistake |
+|:---:|:---:|
+| ![Language menu opened from the title bar: the flags of the other languages, with a Beta mark under Spanish, Russian, Korean and Traditional Chinese](docs/language-menu-glass.png) | ![Options in Traditional Chinese: the language with its Beta mark, the warning that it is translated by AI, and the buttons to report a mistake on GitHub or Discord](docs/language-chinese-glass.png) |
+
+| Item in Korean (beta) | Price check in Traditional Chinese (beta) |
+|:---:|:---:|
+| ![A sample crossbow in Korean: tiers, modifiers and what can still roll](docs/item-korean-glass.png) | ![Price check of a sample crossbow in Traditional Chinese, with sample listings](docs/price-chinese-glass.png) |
 
 | Notepad | Screen note | Wealth |
 |:---:|:---:|:---:|
@@ -106,8 +114,8 @@ Two optional chat commands are **off by default**, each with its own switch: F5 
 - 🔮 **Omens** — tick an omen (Sinistral, Dextral, Greater, the Abyssal lords'…) and the lists follow it.
 - 🔨 **Advanced Crafting** — every crafting method in one place, by family (orbs, omens, essences, desecration, reforging, emotions, alloys, fluxes, Runeforging, catalysts, sockets, runes, corruption, gems…), with a search. Each says whether it works on the item and why not. Chain steps on a simulated copy: click the modifier to remove, choose each result (what was added is in bright blue), undo, reset, and follow the total cost. Open it with the hammer on an item or in its price check, or give it a shortcut (none by default). It is a simulation: nothing is crafted in the game, you choose each result yourself, some methods or results can't be simulated, and what isn't known is said, not guessed. Save a craft under a name to open it again later, without the item.
 - 🧭 **Method 1** *(experimental)* — a guided craft inside Advanced Crafting: choose the modifiers you want and the worst tier you accept, and it tells you the next step, why, its omens, its known cost, its risk and what to do if it fails. **Open this step** prepares it in the simulation. It follows a players' chart: no result is promised, and nothing is done in the game.
-- 📿 **Amulet instilling** — in Advanced Crafting, search a passive skill by name or effect and see its three Liquid Emotions, their order and the total price, or place the emotions and see what they give. The 960 recipes come from GGG's own passive tree data. The passive skill already on the amulet is read, then replaced in the simulation; no official text confirms that rule, and LazyPoe2 says so. A Corrupted, Mirrored or Sanctified amulet is refused, from player guides.
-- 🔎 **Advanced Trading** — the official trade site's whole search in the overlay: type, equipment, requirements, endgame, miscellaneous and trade filters, any modifier of the site in And / Not / If / Count / Weighted groups, open prefixes and suffixes, sort orders, and the bulk exchange. It starts from the copied item or empty, searches only when you press Search, and opens the same search on the trade site. Open it from the price check, or give it a shortcut (none by default). Live search and weighted sums need a login: they run on the trade site itself. Item and modifier names are in English for now, in every language. Save a search under a name to fill the form with it again.
+- 📿 **Amulet instilling** — in Advanced Crafting, search a passive skill by name or effect and see its three Liquid Emotions, their order and the total price, or place the emotions and see what they give. The 963 recipes come from GGG's own passive tree data. The passive skill already on the amulet is read, then replaced in the simulation; no official text confirms that rule, and LazyPoe2 says so. A Corrupted, Mirrored or Sanctified amulet is refused, from player guides.
+- 🔎 **Advanced Trading** — the official trade site's whole search in the overlay: type, equipment, requirements, endgame, miscellaneous and trade filters, any modifier of the site in And / Not / If / Count / Weighted groups, open prefixes and suffixes, sort orders, and the bulk exchange. It starts from the copied item or empty, searches only when you press Search, and opens the same search on the trade site. Open it from the price check, or give it a shortcut (none by default). Live search and weighted sums need a login: they run on the trade site itself. Item and modifier names follow the interface in Russian, Korean and Traditional Chinese; they stay in English in French and Spanish. Save a search under a name to fill the form with it again.
 - 💰 **Currency prices** — a ticked currency shows its price from poe.ninja, in Exalted, Chaos and/or Divine Orbs, for the league you play (the current one by default). Prices are never searched in a guessed league.
 
 **Maps and builds**
@@ -115,7 +123,7 @@ Two optional chat commands are **off by default**, each with its own switch: F5 
 - 🗺️ **Map check** — copy a waystone or tablet with **Alt + V** and it opens on its map check. Click a modifier to mark it ⛔ **brick** (you can't run the map with this build), ⚠ **dangerous** or ★ **wanted**: next time, the banner tells you at a glance ("Don't run this map", "1 dangerous modifier"…). The **Crafting** and **Price** tabs are one click away. Every waystone and tablet modifier is also listed in Options → Map check, with a search.
 - 🎯 **Item check** — decide which tiers you want on each modifier: ★ green (wanted), ⚠ orange (fair), ⛔ red (too low), each with a tier range ("T1 only", "T8–T9") or every tier. The overlay colours your item's modifiers and sums them up ("★ 2 good modifiers · ⛔ 1 low tier"). Click a modifier in the overlay to set its rule on the spot.
 - 🏆 **Gear score** — every modifier's tier is worth points (100 for T1, 90 for T2, 80 for T3…, all yours to change, per modifier or per tier), added up at the top of the item with a verdict: **Bad**, **Good** or **Awesome gear**, with the names, colours and score ranges you choose. The price check scores every listing in its verdict's colour (highlighted, normal or dimmed, your choice), and the overlay's title bar or border can take the verdict's colour.
-- ⇄ **Compare with your gear** — copy your own item in game and click **This is my gear**: other items of that slot get a **Compare** button, side by side with yours (gear score, defences, damage, totals). Saved by hand only: reading what your character wears from the game would break GGG's rules.
+- ⇄ **Compare with your gear** — copy your own item in game and click **This is my gear**: other items of that slot get a **Compare** button, side by side with yours (gear score, defences, damage, totals). A shortcut can open the comparison directly (none by default). Saved by hand only: reading what your character wears from the game would break GGG's rules.
 - 🧩 **Rules your way** — pick how rules apply: **global** (one rule per modifier for every item), **global with exceptions** (other tiers for some item types, like life on helmets), or **by item type** only. Options → Item check lists every equipment modifier, with where it rolls and a search.
 - 👤 **Build profiles** — one per character: each has its own map marks and item rules, and the overlay can switch between them.
 - 💾 **Backup** — Options → Backup exports your settings to a file and imports them back (another PC, a reinstall), your saved crafts and trades included, or shares only your build profiles with a friend. Your account name and supporter code are left out unless you choose otherwise.
@@ -136,7 +144,7 @@ Two optional chat commands are **off by default**, each with its own switch: F5 
 **Everything else**
 
 - 📌 **An overlay that stays out of the way** — it never takes the focus (the game's "mute in background" keeps the sound on), closes when you click elsewhere, move away or leave the game, and can be pinned, moved and resized. Every view has a close button (×). Its ⚙ button opens the options.
-- 🎨 **Make it yours** — text size, background opacity, text colours, and which parts of the overlay are shown.
+- 🎨 **Make it yours** — text size, text colours, which parts of the overlay are shown, and the background opacity (30 to 100 %): it acts on every background of the overlay, texts and images stay sharp, and at 100 % everything is solid.
 - ⌨️ **Every shortcut is configurable**, keyboard keys or mouse buttons, with modifiers, and each one can have an alternate key. They follow the letter you really type, on AZERTY, QWERTZ and other layouts.
 - 📍 **A pin** keeps the main window above the game, and a **What's new** page shows once after each update.
 - 🧭 Equipment, jewels, flasks, charms, waystones and tablets.
@@ -154,6 +162,8 @@ The main window’s **What LazyPoe2 does** and **Detailed help** explain each wo
 Wealth’s Currency layout and recognition data derive from [greesyB/Exiled-Exchange-2-stashvalue](https://github.com/greesyB/Exiled-Exchange-2-stashvalue); see [reader details and attribution](src/wealth/README.md).
 
 Mod data comes from [RePoE PoE2](https://repoe-fork.github.io/poe2/) (extracted from the game files), essences and mod spawn weights from [poe2db](https://poe2db.tw/) (read once a day by the data build, never by the app itself), French texts from [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2)'s data (MIT licence, built from the game and the official trade site), Russian texts from RePoE and the official Russian trade site's public lists, cross-checked with Exiled Exchange 2 ([sources and counts](docs/russian-game-data.md)).
+
+Spanish texts come from Exiled Exchange 2's data too ([sources](docs/spanish-game-data.md)). Korean texts come from RePoE and the public lists of the official Korean trade site, run by Kakao Games, cross-checked with Exiled Exchange 2 and path-of-assistant ([sources and counts](docs/korean-game-data.md)). Traditional Chinese texts come from RePoE and the public lists of the official Traditional Chinese trade site, run by Hotcool Technology, cross-checked with Exiled Exchange 2 ([sources and counts](docs/chinese-game-data.md)). The French and Spanish texts read on screen (Alt + B) come from RePoE and the official French and Spanish trade sites ([details](docs/screen-read-languages.md)).
 
 ## Download
 
@@ -218,6 +228,6 @@ Builds made from the public source use a placeholder key for donor codes, so cod
 
 Interface action and navigation icons use [Lucide](https://lucide.dev), licensed under ISC, with inherited Feather icons under MIT. Both notices are included in [public/lucide-LICENSE.txt](public/lucide-LICENSE.txt) and distributed with the frontend.
 
-The text of every window uses [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) by the Braille Institute, bundled under the SIL Open Font License 1.1: [public/atkinson-hyperlegible-next-LICENSE.txt](public/atkinson-hyperlegible-next-LICENSE.txt). Its Cyrillic letters are those of [Golos Text](https://github.com/googlefonts/golos-text), under the same licence: [public/golos-text-LICENSE.txt](public/golos-text-LICENSE.txt).
+The text of every window uses [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) by the Braille Institute, bundled under the SIL Open Font License 1.1: [public/atkinson-hyperlegible-next-LICENSE.txt](public/atkinson-hyperlegible-next-LICENSE.txt). Its Cyrillic letters are those of [Golos Text](https://github.com/googlefonts/golos-text), under the same licence: [public/golos-text-LICENSE.txt](public/golos-text-LICENSE.txt). Korean and Chinese use fonts that come with Windows (Malgun Gothic, Microsoft JhengHei): none is bundled.
 
 The stone of the Slate and gold theme is made from [rock_face_04](https://polyhaven.com/a/rock_face_04) and [worn_concrete_floor](https://polyhaven.com/a/worn_concrete_floor) by [Poly Haven](https://polyhaven.com), dedicated to the public domain (CC0 1.0): [public/slate-stone-LICENSE.txt](public/slate-stone-LICENSE.txt).
