@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyLanguage, itemModText, language, modText, t, gameName } from "./i18n";
+import { applyLanguage, itemModText, language, modText, t, gameName, tradeTexts } from "./i18n";
 
 describe("French interface", () => {
   it("translates fixed texts, templates and texts built in code", () => {
@@ -100,6 +100,7 @@ describe("Korean interface", () => {
     expect(t("No free affix: 3 prefixes and 1 suffixes at most.")).toBe("빈 자리 없음: 접두어 3개, 접미어 1개까지입니다.");
     expect(gameName("Exalted Orb")).toBe("엑잘티드 오브");
     expect(modText("+(80-89) to maximum Mana")).toBe("마나 최대치 +(80-89)");
+    expect(tradeTexts()!.text("# to Accuracy Rating (Local)")).toBe("정확도 #(특정)");
     language.value = "en";
   });
 

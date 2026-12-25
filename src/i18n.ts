@@ -2248,7 +2248,11 @@ export function tradeTexts(): { language: string; text: (english: string) => str
     language: language.value,
     text: (english) => {
       const name = local.pseudo?.[english] ?? gameName(english);
-      return name === english ? modText(english) : name;
+      if (name !== english) return name;
+      // The Korean site marks a modifier of the item itself as the English one does.
+      const bare = language.value === "ko" && english.endsWith(" (Local)") ? english.slice(0, -8) : english;
+      const text = modText(bare);
+      return text === bare ? english : bare === english ? text : `${text}(특정)`;
     },
   };
 }
