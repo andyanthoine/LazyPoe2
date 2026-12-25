@@ -528,7 +528,7 @@ p { margin: 0; }
 .row.on .text { color: var(--current-mods-lit); font-weight: 600; }
 .text strong { color: var(--text); }
 /* Already counted in a total: hatched, and said under it. */
-.row.covered { background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--lead-solid) 36%, transparent) 8px 10px), color-mix(in srgb, var(--role) var(--glass), transparent); }
+.row.covered { background: repeating-linear-gradient(135deg, transparent 0 8px, var(--stripe) 8px 10px), var(--role); }
 .note { margin-left: 0.3em; }
 .note.q20 { padding: 0.05em 0.45em; border-radius: 0.4em; background: var(--field); color: var(--accent); font-size: calc(var(--u) * 0.82); cursor: help; white-space: nowrap; }
 .now { margin-left: 0.3em; font-size: calc(var(--u) * 0.84); white-space: nowrap; }

@@ -1,6 +1,8 @@
 <!-- Lucide icons: ISC / Feather MIT; see public/lucide-LICENSE.txt. -->
 <script setup lang="ts">
 import AppIcon from "../components/AppIcon.vue";
+import { glassOf, tintOf } from "../see-through";
+import { useHiddenBeneath } from "../hidden-beneath";
 import { OverlayLifetime } from "../overlay-lifetime";
 import { OverlayKeyboard } from "../overlay-keyboard";
 import { WindowDrag } from "../window-drag";
@@ -94,8 +96,11 @@ const panel = ref<HTMLElement | null>(null);
 const settings = ref<Settings | null>(null);
 watch(() => settings.value?.language, applyLanguage, { immediate: true });
 watch(() => settings.value?.textColors, applyTextColors, { immediate: true, deep: true });
-// The panes let the game show through as much as the user chose (theme.css: --lead, --pane…).
-watch(() => settings.value?.overlay.opacity ?? 0.95, (opacity) => document.documentElement.style.setProperty("--glass", `${Math.round(opacity * 100)}%`), { immediate: true });
+// Every background lets the game show through as much as the user chose (theme.css: --glass).
+const glass = computed(() => glassOf(settings.value?.overlay.opacity));
+watch(glass, (value) => document.documentElement.style.setProperty("--glass", String(value)), { immediate: true });
+const seeThrough = computed(() => glass.value < 1);
+useHiddenBeneath(panel, seeThrough);
 watch(() => settings.value?.overlay.strikeRemoved, applyStrikeRemoved, { immediate: true });
 const columns = ref(1);
 const pinned = ref(false);
@@ -181,7 +186,7 @@ const panelStyle = computed(() => ({
   width: detached.value ? "100vw" : `${contentWidth() * zoom.value}px`,
   height: detached.value ? "100vh" : undefined,
   fontSize: `${BASE_FONT_SIZE * zoom.value}px`,
-  ...(frameAt("title") ? { "--head-tint": frameAt("title") } : {}),
+  ...tintOf(frameAt("title")),
   ...(frameAt("border") ? { "--frame": frameAt("border") } : {}),
 }));
 
@@ -777,7 +782,7 @@ async function searchTrade() {
   <div
     ref="panel"
     class="panel"
-    :class="{ pinned, detached, dragging }"
+    :class="{ pinned, detached, dragging, 'see-through': seeThrough }"
     :style="panelStyle"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
@@ -949,9 +954,12 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
 .panel {
   box-sizing: border-box; position: relative; min-height: 2.9em; max-height: 100vh; overflow-y: auto; user-select: none;
   padding: 0.4em; background: var(--lead); border: 1px solid var(--frame, var(--edge)); border-radius: 16px; line-height: 1.3;
-  /* Nearly opaque behind what stays in place, so what scrolls under it doesn't show through. */
-  --cover: color-mix(in srgb, var(--lead-solid) max(var(--glass), 97%), transparent);
+  /* Behind what stays in place, over the panel's own padding. */
+  --cover: var(--lead);
 }
+/* Letters keep a dark edge, stronger as the backgrounds fade: they stay readable over a bright scene. */
+.panel.see-through { text-shadow: 0 0 2px var(--edge-ink), 0 0 3px var(--edge-ink), 0 1px 2px var(--edge-ink); }
+.panel.see-through :deep(:is(button:is(.on, .active, .primary, .apply, .refresh, .accent), .tier.t1, .tier.t2, .badge, .count, .change, .fractured-badge, td.score)) { text-shadow: none; }
 /* The item's colour around the window (Options → Item check): twice as thick as the plain edge. */
 .panel[style*="--frame"] { box-shadow: inset 0 0 0 2px var(--frame); }
 .panel.detached { max-height: none; }
@@ -978,7 +986,7 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
 }
 /* "Support LazyPoe2", kept at the bottom edge (sticky offsets count from inside the panel's padding). */
 .donate { position: sticky; bottom: 0; z-index: 2; margin-top: 0.25em; border-radius: 5px 5px 12px 12px; box-shadow: 0 0.4em 0 0.3em var(--cover); }
-.donate button { width: 100%; text-align: left; font-size: calc(var(--u) * 0.86); font-weight: 400; padding: 0.35em 1em; border-radius: 5px 5px 12px 12px; background: var(--pane-solid); }
+.donate button { width: 100%; text-align: left; font-size: calc(var(--u) * 0.86); font-weight: 400; padding: 0.35em 1em; border-radius: 5px 5px 12px 12px; background: var(--pane); }
 .donate .heart { color: var(--heart); }
 /* The currency icons stay where they are while the content scrolls, under the item's name.
    Too tall for the window: they scroll on their own. */
@@ -986,6 +994,8 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
   position: sticky; top: calc(var(--head-h) + 0.3em); z-index: 1; align-self: flex-start;
   max-height: calc(100vh - var(--head-h) - 3.4em); overflow-y: auto; scrollbar-width: none;
 }
+/* The same before Chromium 121. */
+.panel :deep(.currency-bar)::-webkit-scrollbar { display: none; }
 /* The item's name and base stay at the top too, over what scrolls under them (its shadow hides the
    strip of the panel's padding above and beside it). */
 .panel :deep(.item-head) {
