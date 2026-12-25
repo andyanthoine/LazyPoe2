@@ -124,7 +124,7 @@ const isSet = (b?: Binding) => !!b?.code;
 <style scoped>
 .guide { color: var(--text2); }
 ul { list-style: none; padding: 0; margin: 0 0 0.6em; display: grid; grid-template-columns: auto auto auto 1fr; row-gap: 0.15em; }
-li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; column-gap: 0.7em; align-items: center; padding: 0.35em 0.8em; background: var(--pane-solid); border-radius: 5px; }
+li { display: grid; grid-template-columns: 2em 11em 9em 1fr; grid-template-columns: subgrid; grid-column: 1 / -1; column-gap: 0.7em; align-items: center; padding: 0.35em 0.8em; background: var(--pane-solid); border-radius: 5px; }
 .icon { text-align: center; }
 .name { color: var(--text); font-weight: 700; white-space: nowrap; }
 .unset { padding: 0.05em 0.5em; background: none; color: var(--warn); outline: 1px dashed var(--line2); outline-offset: -1px; font-size: 0.88em; white-space: nowrap; }

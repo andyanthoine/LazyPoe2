@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.44
+
+**Backgrounds are back on older WebView2**
+
+- Fixed: with an old version of Microsoft WebView2 (109, for example), the backgrounds of the overlay disappeared and the Background opacity slider did nothing.
+- Options → Overlay → Background opacity now acts on every background of the overlay: header, rows, notices, buttons, icons and the bottom bar. Texts and images stay sharp; at 100 % everything is solid.
+- “Copy diagnostic info” now includes the WebView2 version.
+- Checked in WebView2 109 and in a recent version with sample items, not with the game: tell us if a background is still missing.
+
 ## 0.3.43
 
 **The gear comparison opens again**

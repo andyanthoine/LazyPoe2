@@ -607,7 +607,7 @@ button { padding: 0.22em 0.65em; font-size: calc(var(--u) * 0.9); }
 .chip b { margin-left: 0.35em; color: var(--accent); }
 .chip.off { background: transparent; color: var(--muted); outline: 1px dashed var(--line2); outline-offset: -1px; text-decoration: line-through; }
 .columns { display: flex; flex-direction: column; gap: 0.25em; }
-.filters, .right { min-width: 0; box-sizing: border-box; padding: 0.55em 0.7em; background: color-mix(in srgb, var(--page) var(--glass), transparent); border-radius: 5px; }
+.filters, .right { min-width: 0; box-sizing: border-box; padding: 0.55em 0.7em; background: var(--page); border-radius: 5px; }
 /* Wide enough: the filters stay beside the modifiers and the listings. */
 @container (min-width: 46em) {
   .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
@@ -651,7 +651,7 @@ button { padding: 0.22em 0.65em; font-size: calc(var(--u) * 0.9); }
 .group { background: var(--pane); border-radius: 5px; padding: 0.35em 0.5em; margin-top: 0.25em; }
 .group-head { display: flex; align-items: center; gap: 0.35em; }
 .group-head .remove { margin-left: auto; }
-.stat-row { display: flex; align-items: center; justify-content: space-between; gap: 0.4em; margin-top: 0.15em; padding: 0.16em 0.45em; border-radius: 5px; background: color-mix(in srgb, var(--role) var(--glass), transparent); }
+.stat-row { display: flex; align-items: center; justify-content: space-between; gap: 0.4em; margin-top: 0.15em; padding: 0.16em 0.45em; border-radius: 5px; background: var(--role); }
 .stat-row.on { background: var(--lit); box-shadow: inset 0 0 0 1.5px var(--sel); }
 .stat-label { display: flex; align-items: baseline; gap: 0.45em; min-width: 0; font-size: calc(var(--u) * 0.93); line-height: 1.2; cursor: pointer; }
 .stat-label input { align-self: center; }

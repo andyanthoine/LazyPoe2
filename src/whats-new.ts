@@ -25,6 +25,46 @@ const sameEverywhere = (text: string): Text => ({ en: text, fr: text, es: text }
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
 {
+  "version": "0.3.44",
+  "kind": "fixes",
+  "title": {
+    "en": "Backgrounds are back on older WebView2",
+    "fr": "Les fonds reviennent avec un ancien WebView2",
+    "es": "Los fondos vuelven con un WebView2 antiguo",
+    "ru": "Фон снова виден в старых версиях WebView2"
+  },
+  "sections": [
+    {
+      "items": [
+        {
+          "en": "Fixed: with an old version of Microsoft WebView2 (109, for example), the backgrounds of the overlay disappeared and the Background opacity slider did nothing.",
+          "fr": "Corrigé : avec une ancienne version de Microsoft WebView2 (la 109, par exemple), les fonds de l’overlay disparaissaient et le curseur Opacité du fond ne faisait rien.",
+          "es": "Corregido: con una versión antigua de Microsoft WebView2 (la 109, por ejemplo), los fondos del overlay desaparecían y el control de opacidad del fondo no hacía nada.",
+          "ru": "Исправлено: со старой версией Microsoft WebView2 (например, 109) фон оверлея исчезал, а ползунок непрозрачности фона ничего не менял."
+        },
+        {
+          "en": "Options → Overlay → Background opacity now acts on every background of the overlay: header, rows, notices, buttons, icons and the bottom bar. Texts and images stay sharp; at 100 % everything is solid.",
+          "fr": "Options → Overlay → Opacité du fond agit maintenant sur tous les fonds de l’overlay : en-tête, lignes, avis, boutons, icônes et barre du bas. Les textes et les images restent nets ; à 100 %, tout est plein.",
+          "es": "La opacidad del fondo (Opciones → Overlay) actúa ahora sobre todos los fondos del overlay: cabecera, líneas, avisos, botones, iconos y barra inferior. Los textos y las imágenes siguen nítidos; al 100 % todo es opaco.",
+          "ru": "Непрозрачность фона (Настройки → Оверлей) теперь действует на весь фон оверлея: заголовок, строки, уведомления, кнопки, значки и нижнюю панель. Текст и изображения остаются чёткими; при 100 % всё непрозрачно."
+        },
+        {
+          "en": "“Copy diagnostic info” now includes the WebView2 version.",
+          "fr": "« Copier les infos de diagnostic » indique maintenant la version de WebView2.",
+          "es": "La información de diagnóstico que se copia incluye ahora la versión de WebView2.",
+          "ru": "В копируемых диагностических данных теперь указана версия WebView2."
+        },
+        {
+          "en": "Checked in WebView2 109 and in a recent version with sample items, not with the game: tell us if a background is still missing.",
+          "fr": "Vérifié dans WebView2 109 et dans une version récente avec des objets d’exemple, pas avec le jeu : signalez-le si un fond manque encore.",
+          "es": "Comprobado en WebView2 109 y en una versión reciente con objetos de ejemplo, no con el juego: avise si todavía falta un fondo.",
+          "ru": "Проверено в WebView2 109 и в новой версии на примерах предметов, но не с игрой: сообщите, если фон всё ещё где-то пропадает."
+        }
+      ]
+    }
+  ]
+},
+{
   "version": "0.3.43",
   "kind": "fixes",
   "title": {

@@ -18,7 +18,13 @@ afterEach(() => vi.unstubAllGlobals());
 /** The colours of a theme: the main ones, then its own over them. */
 function colours(theme?: string): Record<string, string> {
   const block = (selector: string) => themeCss.split(`\n${selector} {`)[1]?.split("\n}")[0] ?? "";
-  const list = (css: string) => Object.fromEntries([...css.matchAll(/--([\w-]+): (#[0-9a-f]{6})\b/g)].map((m) => [m[1], m[2]]));
+  const hex = (...channels: string[]) => `#${channels.map((c) => Number(c).toString(16).padStart(2, "0")).join("")}`;
+  const list = (css: string) => Object.fromEntries([
+    ...[...css.matchAll(/--([\w-]+): (#[0-9a-f]{6})\b/g)].map((m) => [m[1], m[2]]),
+    ...[...css.matchAll(/--([\w-]+): rgb\((\d+) (\d+) (\d+) \/ var\(--(?:ink-)?glass\)\)/g)].map((m) => [m[1], hex(m[2], m[3], m[4])]),
+    ...[...css.matchAll(/--([\w-]+)-rgb: (\d+) (\d+) (\d+);/g)].flatMap((m) => ["", "-solid"].map((end) => [m[1] + end, hex(m[2], m[3], m[4])])),
+    ...[...css.matchAll(/--head-r: (\d+); --head-g: (\d+); --head-b: (\d+);/g)].map((m) => ["head-solid", hex(m[1], m[2], m[3])]),
+  ]);
   return { ...list(block(":root")), ...(theme ? list(block(`:root[data-theme="${theme}"]`)) : {}) };
 }
 const THEMES = [undefined, "slate", "amethyst", "minimal"];
