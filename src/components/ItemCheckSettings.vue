@@ -61,10 +61,28 @@ const rows = computed(() => {
 });
 const ruled = computed(() => rules.value.rules.filter((r) => r.itemClass === scope.value).length);
 
-/** Shown at once, then saved. */
+const saveError = ref("");
+let revision = 0;
+/** Shown at once, then saved. Refused: the saved settings again, with the error (later changes kept). */
 async function save(changes: Changes<Settings>) {
+  const mine = ++revision;
   if (settings.value) settings.value = applyChanges(settings.value, changes);
-  await saveSettings(changes);
+  try {
+    const confirmed = await saveSettings(changes);
+    if (mine === revision) {
+      if (confirmed) settings.value = confirmed;
+      saveError.value = "";
+    }
+  } catch {
+    if (mine !== revision) return;
+    saveError.value = "Settings could not be saved. Please try again.";
+    try {
+      const confirmed = await getSettings();
+      if (mine === revision) settings.value = confirmed;
+    } catch {
+      if (mine === revision) saveError.value = "Settings could not be saved or reloaded. Reopen Options to check the saved values.";
+    }
+  }
 }
 async function saveRules(next: ItemRules) {
   if (!settings.value) return;
@@ -194,6 +212,7 @@ onUnmounted(() => unlisten?.());
 <template>
   <section v-if="settings" class="item-check">
     <h2>{{ t("Item check") }}</h2>
+    <p v-if="saveError" role="alert">{{ saveError }}</p>
     <label class="check">
       <input type="checkbox" :checked="settings.itemCheck?.enabled !== false" @change="saveEnabled(settings.itemCheck?.enabled === false)" />
       <span>
