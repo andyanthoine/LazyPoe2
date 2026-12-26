@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import rust from "../src-tauri/src/settings.rs?raw";
 import shortcutSettings from "./components/ShortcutSettings.vue?raw";
-import { DEFAULT_SHORTCUTS, applyChanges, bindingFromKey, bindingFromMouse, changesBetween } from "./settings";
+import { DEFAULT_SHORTCUTS, applyChanges, bindingFromKey, bindingFromMouse, changesBetween, saveSettings } from "./settings";
+
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 describe("settings changes", () => {
   const before = { language: "en", overlay: { scale: 1, position: { x: 1, y: 2 } as { x: number; y: number } | null }, hidden: ["a", "b"], gear: { Gloves: "g", Helmets: "h" } as Record<string, string> };
@@ -60,5 +63,23 @@ describe("recorded shortcuts", () => {
     expect(bindingFromKey(press("AltRight", 0x12, "AltGraph"), true)).toEqual({ code: "AltRight", vk: 0x12, modifiers: [], label: "Alt" });
     expect(bindingFromKey(press("AltLeft", 0x12, "Alt"), false)).toBeNull();
     expect(bindingFromMouse({ button: 3, ctrlKey: true } as MouseEvent, false)).toEqual({ code: "MouseBack", vk: 5, modifiers: ["Ctrl"], label: "Ctrl + Mouse back" });
+  });
+});
+
+describe("saving settings", () => {
+  it("sends one save at a time, in order, also after a failed one", async () => {
+    const answers: ((ok: boolean) => void)[] = [];
+    invoke.mockImplementation(() => new Promise((resolve, reject) => answers.push((ok) => (ok ? resolve({}) : reject("held")))));
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+    const first = saveSettings({ language: "en" });
+    const second = saveSettings({ language: "fr" });
+    await settle();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    answers[0](false);
+    await expect(first).rejects.toBe("held");
+    await settle();
+    expect(invoke).toHaveBeenLastCalledWith("save_settings", { changes: { language: "fr" } });
+    answers[1](true);
+    await expect(second).resolves.toEqual({});
   });
 });

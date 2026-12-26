@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use crate::log;
 
@@ -771,6 +771,8 @@ fn apply_changes(settings: &mut Settings, changes: serde_json::Value) -> Result<
     }
     // Only turned on through its warning.
     next.travel_accepted = settings.travel_accepted;
+    // Only written by `unlock_supporter` or a backup import.
+    next.supporter = settings.supporter.clone();
     *settings = next;
     Ok(())
 }
@@ -922,10 +924,32 @@ pub fn get_settings(app: AppHandle) -> Settings {
     current(&app)
 }
 
+/// Top-level settings keys a non-main window (the overlay) may change through `save_settings`.
+const OVERLAY_ALLOWED_KEYS: [&str; 3] = ["myGear", "overlay", "mapCheck"];
+
+fn check_window_changes(label: &str, changes: &serde_json::Value) -> Result<(), String> {
+    if label == "main" {
+        return Ok(());
+    }
+    let Some(fields) = changes.as_object() else {
+        return Err("no changed settings given".into());
+    };
+    for key in fields.keys() {
+        if !OVERLAY_ALLOWED_KEYS.contains(&key.as_str()) {
+            return Err(format!("window '{label}' cannot change setting '{key}'"));
+        }
+    }
+    Ok(())
+}
+
 /// Saves the settings a window changed (only those, see `merge_json`); returns them all.
+/// Off the UI thread: a held settings file is tried again for up to a second.
 #[tauri::command]
-pub fn save_settings(app: AppHandle, changes: serde_json::Value) -> Result<Settings, String> {
-    update(&app, |settings| apply_changes(settings, changes))
+pub async fn save_settings(app: AppHandle, window: WebviewWindow, changes: serde_json::Value) -> Result<Settings, String> {
+    check_window_changes(window.label(), &changes)?;
+    tauri::async_runtime::spawn_blocking(move || update(&app, |settings| apply_changes(settings, changes)))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Changes the settings as they are now: saved to disk, then the in-memory copy updated and the
@@ -1191,6 +1215,52 @@ mod update_tests {
         settings.travel_accepted = 1;
         apply_changes(&mut settings, serde_json::json!({ "language": "es" })).unwrap();
         assert_eq!(settings.travel_accepted, 1);
+    }
+
+    #[test]
+    fn a_window_cannot_change_or_wipe_supporter_by_saving_settings() {
+        let mut settings = Settings {
+            supporter: Some(SupporterCode { name: "donor".into(), code: "CODE123456789012".into() }),
+            ..Default::default()
+        };
+        apply_changes(&mut settings, json!({ "supporter": null, "language": "fr" })).unwrap();
+        assert_eq!(settings.language, "fr");
+        assert_eq!(
+            settings.supporter.as_ref().map(|s| (s.name.as_str(), s.code.as_str())),
+            Some(("donor", "CODE123456789012")),
+        );
+        apply_changes(&mut settings, json!({ "supporter": { "name": "other", "code": "FAKE" } })).unwrap();
+        assert_eq!(
+            settings.supporter.as_ref().map(|s| (s.name.as_str(), s.code.as_str())),
+            Some(("donor", "CODE123456789012")),
+        );
+        let mut empty = Settings::default();
+        apply_changes(&mut empty, json!({ "supporter": { "name": "donor", "code": "CODE" } })).unwrap();
+        assert!(empty.supporter.is_none());
+    }
+
+    #[test]
+    fn non_main_windows_may_only_save_overlay_keys() {
+        for label in ["overlay", "overlay-1"] {
+            for allowed in [
+                json!({ "overlay": { "scale": 1.2, "currencyBar": false } }),
+                json!({ "myGear": { "Gloves": "item" } }),
+                json!({ "mapCheck": { "active": 0 } }),
+            ] {
+                assert!(check_window_changes(label, &allowed).is_ok(), "{label}: {allowed}");
+            }
+            for denied in [
+                json!({ "chatCommands": true }),
+                json!({ "playedCommand": true }),
+                json!({ "notepad": ["x"] }),
+                json!({ "shortcuts": {} }),
+                json!({ "overlay": { "scale": 1.0 }, "chatCommands": true }),
+                json!(["not-an-object"]),
+            ] {
+                assert!(check_window_changes(label, &denied).is_err(), "{label}: {denied}");
+            }
+        }
+        assert!(check_window_changes("main", &json!({ "chatCommands": true, "notepad": [] })).is_ok());
     }
 
     #[test]
