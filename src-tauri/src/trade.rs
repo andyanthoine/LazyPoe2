@@ -9,7 +9,7 @@
 //! Nothing else sends it: no timer, no retry, no queue, no second one while the first is answered.
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -29,6 +29,9 @@ const FETCH_MAX: usize = 10;
 struct Rule {
     max: usize,
     period: Duration,
+    /// Server-reported hit count at `observed_at`, plus local requests sent since.
+    observed_hits: usize,
+    observed_at: Option<Instant>,
 }
 
 /// The limits of one kind of request (search or fetch), as the trade site last gave them.
@@ -41,10 +44,21 @@ struct Limiter {
 impl Limiter {
     fn new(rules: &[(usize, u64)]) -> Self {
         Self {
-            rules: rules.iter().map(|&(max, secs)| Rule { max, period: Duration::from_secs(secs) }).collect(),
+            rules: rules
+                .iter()
+                .map(|&(max, secs)| Rule { max, period: Duration::from_secs(secs), observed_hits: 0, observed_at: None })
+                .collect(),
             sent: VecDeque::new(),
             blocked_until: None,
         }
+    }
+
+    /// Extends the block to at least `now + secs`, never shortening an existing longer restriction.
+    fn block_for(&mut self, now: Instant, secs: u64) -> u64 {
+        let until = now.checked_add(Duration::from_secs(secs)).unwrap_or_else(|| now + Duration::from_secs(86_400));
+        let until = self.blocked_until.map_or(until, |cur| cur.max(until));
+        self.blocked_until = Some(until);
+        until.saturating_duration_since(now).as_secs()
     }
 
     /// Seconds to wait before the next request, or None when it can go now.
@@ -59,14 +73,46 @@ impl Limiter {
         while self.sent.front().is_some_and(|&t| now.duration_since(t) > longest) {
             self.sent.pop_front();
         }
-        self.rules
-            .iter()
-            .filter_map(|rule| {
-                let recent: Vec<_> = self.sent.iter().filter(|&&t| now.duration_since(t) < rule.period).collect();
+        let mut wait = None;
+        for rule in &mut self.rules {
+            let limit = rule.max.max(2);
+            let mut recent = self.sent.iter().copied().filter(|&t| now.duration_since(t) < rule.period);
+            if let Some(oldest) = recent.next() {
+                let count = 1 + recent.count();
                 // One request of margin: other tools of the user (the trade site itself) count too.
-                (recent.len() + 1 >= rule.max.max(2)).then(|| (rule.period - now.duration_since(*recent[0])).as_secs() + 1)
-            })
-            .max()
+                if count + 1 >= limit {
+                    let secs = (rule.period - now.duration_since(oldest)).as_secs() + 1;
+                    wait = wait.max(Some(secs));
+                }
+            }
+            if let Some(at) = rule.observed_at {
+                let elapsed = now.duration_since(at);
+                if elapsed < rule.period {
+                    if rule.observed_hits.saturating_add(1) >= limit {
+                        let secs = (rule.period - elapsed).as_secs() + 1;
+                        wait = wait.max(Some(secs));
+                    }
+                } else {
+                    rule.observed_at = None;
+                    rule.observed_hits = 0;
+                }
+            }
+        }
+        wait
+    }
+
+    /// Reserves a request slot if allowed at `now`, or returns seconds to wait.
+    fn acquire(&mut self, now: Instant) -> Result<(), u64> {
+        if let Some(secs) = self.wait(now) {
+            return Err(secs);
+        }
+        self.sent.push_back(now);
+        for rule in &mut self.rules {
+            if rule.observed_at.is_some() {
+                rule.observed_hits = rule.observed_hits.saturating_add(1);
+            }
+        }
+        Ok(())
     }
 
     /// Reads the limits from a response: "X-Rate-Limit-Ip: 5:10:60,15:60:300" (max:period:penalty).
@@ -74,21 +120,32 @@ impl Limiter {
         let text = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
         let Some(policies) = text("x-rate-limit-rules") else { return };
         let mut rules = Vec::new();
-        for policy in policies.split(',') {
+        for policy in policies.split(',').map(str::trim).filter(|p| !p.is_empty()) {
             let parse = |s: String| -> Vec<Vec<u64>> {
-                s.split(',').map(|r| r.split(':').filter_map(|n| n.parse().ok()).collect()).collect()
+                s.split(',').map(|r| r.split(':').filter_map(|n| n.trim().parse().ok()).collect()).collect()
             };
-            let limits = text(&format!("x-rate-limit-{policy}")).map(parse).unwrap_or_default();
-            let states = text(&format!("x-rate-limit-{policy}-state")).map(parse).unwrap_or_default();
+            let key = policy.to_ascii_lowercase();
+            let limits = text(&format!("x-rate-limit-{key}")).map(parse).unwrap_or_default();
+            let states = text(&format!("x-rate-limit-{key}-state")).map(parse).unwrap_or_default();
             for (i, limit) in limits.iter().enumerate() {
                 let [max, period, ..] = limit[..] else { continue };
-                rules.push(Rule { max: max as usize, period: Duration::from_secs(period) });
-                // Already restricted (state's third number): wait as long as the site says.
-                if let Some(&[_, _, restricted]) = states.get(i).map(|s| &s[..])
-                    && restricted > 0
-                {
-                    self.blocked_until = Some(now + Duration::from_secs(restricted));
-                }
+                // Server state: hits:period:restricted.
+                let (observed_hits, observed_at) = match states.get(i).map(Vec::as_slice) {
+                    Some(&[hits, _, restricted, ..]) => {
+                        if restricted > 0 {
+                            self.block_for(now, restricted);
+                        }
+                        let hits = usize::try_from(hits).unwrap_or(usize::MAX);
+                        (hits, (hits > 0).then_some(now))
+                    }
+                    _ => (0, None),
+                };
+                rules.push(Rule {
+                    max: usize::try_from(max).unwrap_or(usize::MAX),
+                    period: Duration::from_secs(period),
+                    observed_hits,
+                    observed_at,
+                });
             }
         }
         if !rules.is_empty() {
@@ -140,24 +197,32 @@ fn with_limiter<T>(kind: Kind, f: impl FnOnce(&mut Limiter) -> T) -> T {
 /// would be false. If GGG registers the app, the format must become `OAuth {clientId}/…`.
 const USER_AGENT: &str = concat!("LazyPoe2/", env!("CARGO_PKG_VERSION"), " (contact: https://github.com/andyanthoine/LazyPoe2)");
 
+static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+static LOGIN_CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+
 fn builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .timeout(Duration::from_secs(15))
+        .cookie_store(false)
 }
 
 fn client() -> Result<reqwest::Client, String> {
-    builder().build().map_err(|e| e.to_string())
+    CLIENT.get_or_init(|| builder().build().map_err(|e| e.to_string())).clone()
 }
 
 /// For the requests that carry the login: HTTPS only, never followed to another address, sent once.
 fn login_client() -> Result<reqwest::Client, String> {
-    builder()
-        .https_only(true)
-        .redirect(reqwest::redirect::Policy::none())
-        .retry(reqwest::retry::never())
-        .build()
-        .map_err(|e| e.to_string())
+    LOGIN_CLIENT
+        .get_or_init(|| {
+            builder()
+                .https_only(true)
+                .redirect(reqwest::redirect::Policy::none())
+                .retry(reqwest::retry::never())
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .clone()
 }
 
 /// Adds the login to a request to www.pathofexile.com, and refuses any other address.
@@ -165,7 +230,7 @@ fn with_login(request: reqwest::RequestBuilder, login: &str) -> Result<reqwest::
     let to_the_site = request
         .try_clone()
         .and_then(|r| r.build().ok())
-        .is_some_and(|r| r.url().scheme() == "https" && r.url().host_str() == Some("www.pathofexile.com") && r.url().port().is_none());
+        .is_some_and(|r| r.url().scheme() == "https" && r.url().host_str() == Some("www.pathofexile.com") && r.url().port().is_none() && r.url().path().starts_with("/api/trade2/"));
     if !to_the_site {
         return Err("the login is only for www.pathofexile.com".into());
     }
@@ -184,9 +249,9 @@ async fn send(kind: Kind, request: reqwest::RequestBuilder) -> Result<Value, Str
 /// A search's listings or offers: with the login when travel is on, so that they carry their ticket.
 async fn send_for_listings(app: &AppHandle, kind: Kind, request: impl Fn(reqwest::Client) -> reqwest::RequestBuilder) -> Result<Value, String> {
     let Some(login) = trade_session::usable(app) else { return send(kind, request(client()?)).await };
-    let (status, body) = ask(kind, with_login(request(login_client()?), &login)?).await?;
+    let (status, body) = ask(kind, with_login(request(login_client()?), &login.id)?).await?;
     if is_refusal(status) {
-        trade_session::refused();
+        trade_session::refused(app, login.generation);
     }
     read(status, &body)
 }
@@ -205,25 +270,38 @@ fn read(status: reqwest::StatusCode, body: &[u8]) -> Result<Value, String> {
 }
 
 async fn ask(kind: Kind, request: reqwest::RequestBuilder) -> Result<(reqwest::StatusCode, Vec<u8>), String> {
-    if let Some(secs) = with_limiter(kind, |l| l.wait(Instant::now())) {
-        return Err(format!("wait:{secs}"));
-    }
-    with_limiter(kind, |l| l.sent.push_back(Instant::now()));
+    with_limiter(kind, |l| l.acquire(Instant::now())).map_err(|secs| format!("wait:{secs}"))?;
     let response = request.send().await.map_err(|e| e.to_string())?;
-    let now = Instant::now();
-    with_limiter(kind, |l| l.learn(response.headers(), now));
     let status = response.status();
+    let now = Instant::now();
     if status.as_u16() == 429 {
-        let secs = response.headers().get("retry-after").and_then(|v| v.to_str().ok()?.parse().ok()).unwrap_or(60);
-        with_limiter(kind, |l| l.blocked_until = Some(now + Duration::from_secs(secs)));
-        return Err(format!("wait:{secs}"));
+        let retry_after = response.headers().get("retry-after").and_then(|v| v.to_str().ok()?.parse().ok()).unwrap_or(60);
+        let wait = with_limiter(kind, |l| {
+            l.learn(response.headers(), now);
+            l.block_for(now, retry_after)
+        });
+        return Err(format!("wait:{wait}"));
     }
+    with_limiter(kind, |l| l.learn(response.headers(), now));
     Ok((status, response.bytes().await.map_err(|e| e.to_string())?.to_vec()))
+}
+
+fn valid_league(league: &str) -> bool {
+    let trimmed = league.trim();
+    !trimmed.is_empty() && !matches!(trimmed, "." | "..")
+}
+
+fn valid_fetch_ids(search_id: &str, ids: &[String]) -> bool {
+    let valid = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    !ids.is_empty() && ids.len() <= FETCH_MAX && valid(search_id) && ids.iter().all(|s| valid(s))
 }
 
 /// Searches the trade site: { id, total, result: [listing ids, cheapest first] }.
 #[tauri::command]
 pub async fn trade_search(league: String, query: Value) -> Result<Value, String> {
+    if !valid_league(&league) {
+        return Err("bad league".into());
+    }
     let url = format!("{API}/search/poe2/{}", urlencode(&league));
     crate::debug::line(format!("[trade] search in {league}"));
     let result = send(Kind::Search, client()?.post(url).header("Content-Type", "application/json").body(query.to_string())).await?;
@@ -235,6 +313,9 @@ pub async fn trade_search(league: String, query: Value) -> Result<Value, String>
 /// with their offers): { total, result: { id: listing } }.
 #[tauri::command]
 pub async fn trade_exchange(app: AppHandle, league: String, query: Value) -> Result<Value, String> {
+    if !valid_league(&league) {
+        return Err("bad league".into());
+    }
     let url = format!("{API}/exchange/poe2/{}", urlencode(&league));
     crate::debug::line(format!("[trade] exchange in {league}"));
     let request = |client: reqwest::Client| client.post(&url).header("Content-Type", "application/json").body(query.to_string());
@@ -246,7 +327,7 @@ pub async fn trade_exchange(app: AppHandle, league: String, query: Value) -> Res
 /// The listings (price, seller, item) of up to 10 ids of a search.
 #[tauri::command]
 pub async fn trade_fetch(app: AppHandle, search_id: String, ids: Vec<String>) -> Result<Value, String> {
-    if ids.is_empty() || ids.len() > FETCH_MAX || !ids.iter().chain([&search_id]).all(|s| s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')) {
+    if !valid_fetch_ids(&search_id, &ids) {
         return Err("bad listing ids".into());
     }
     let url = format!("{API}/fetch/{}?query={search_id}", ids.join(","));
@@ -309,11 +390,11 @@ pub async fn trade_travel(app: AppHandle, token: String) -> Result<(), String> {
     if token.is_empty() {
         return Err(NO_TICKET.into());
     }
-    match ask(Kind::Travel, travel_request(&login_client()?, &login, &token)?).await {
+    match ask(Kind::Travel, travel_request(&login_client()?, &login.id, &token)?).await {
         Ok((status, body)) => {
             crate::debug::line(format!("[trade] travel to hideout: the site answered {}", status.as_u16()));
             if is_refusal(status) {
-                trade_session::refused();
+                trade_session::refused(&app, login.generation);
             }
             travel_answer(status, &body)
         }
@@ -351,6 +432,108 @@ mod tests {
         // 2 sent of 3: the margin keeps the third for the user's own use of the site.
         assert_eq!(limiter.wait(now + Duration::from_secs(1)), Some(10));
         assert_eq!(limiter.wait(now + Duration::from_secs(11)), None);
+    }
+
+    fn headers(pairs: &[(&str, &str)]) -> reqwest::header::HeaderMap {
+        let mut map = reqwest::header::HeaderMap::new();
+        for &(name, value) in pairs {
+            map.insert(
+                reqwest::header::HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                HeaderValue::from_str(value).unwrap(),
+            );
+        }
+        map
+    }
+
+    #[test]
+    fn learns_spaced_policies_and_never_shortens_restrictions() {
+        let now = Instant::now();
+        let mut limiter = Limiter::new(&[(5, 10)]);
+        limiter.learn(
+            &headers(&[
+                ("x-rate-limit-rules", "Account, Ip, "),
+                ("x-rate-limit-account", "5:10:60,15:60:300"),
+                ("x-rate-limit-account-state", "1:10:0,15:60:300"),
+                ("x-rate-limit-ip", "3:10:60"),
+                ("x-rate-limit-ip-state", "1:10:45"),
+            ]),
+            now,
+        );
+        assert_eq!(limiter.rules.len(), 3);
+        // 300 s penalty from Account is kept even though Ip reported a shorter 45 s penalty.
+        assert_eq!(limiter.wait(now), Some(301));
+        // A 429 default (60 s) never shortens the existing 300 s penalty.
+        assert_eq!(limiter.block_for(now, 60), 300);
+        assert_eq!(limiter.wait(now), Some(301));
+        // A longer penalty extends it.
+        assert_eq!(limiter.block_for(now, 600), 600);
+        assert_eq!(limiter.wait(now), Some(601));
+    }
+
+    #[test]
+    fn respects_server_reported_hits_per_window() {
+        let now = Instant::now();
+        let mut limiter = Limiter::new(&[(5, 10), (15, 60)]);
+        limiter.learn(
+            &headers(&[
+                ("x-rate-limit-rules", "Ip"),
+                ("x-rate-limit-ip", "5:10:60,15:60:300"),
+                ("x-rate-limit-ip-state", "4:10:0,10:60:0"),
+            ]),
+            now,
+        );
+        // Already at 4 of 5 in the 10 s window: holds back to keep the 1-request margin.
+        assert_eq!(limiter.acquire(now + Duration::from_secs(1)), Err(10));
+        // After 10 s, the short window clears while the 60 s window still remembers 10 of 15.
+        let t = now + Duration::from_secs(10);
+        for _ in 0..4 {
+            assert_eq!(limiter.acquire(t), Ok(()));
+        }
+        assert_eq!(limiter.acquire(t), Err(51));
+
+        // High hits on the longer window do not falsely block the shorter window.
+        let mut multi = Limiter::new(&[(5, 10), (15, 60)]);
+        multi.learn(
+            &headers(&[
+                ("x-rate-limit-rules", "Ip"),
+                ("x-rate-limit-ip", "5:10:60,15:60:300"),
+                ("x-rate-limit-ip-state", "1:10:0,10:60:0"),
+            ]),
+            now,
+        );
+        for _ in 0..3 {
+            assert_eq!(multi.acquire(now), Ok(()));
+        }
+        assert_eq!(multi.acquire(now), Err(11));
+    }
+
+    #[test]
+    fn acquire_enforces_window_limit_atomically() {
+        let now = Instant::now();
+        let mut limiter = Limiter::new(&[(3, 10)]);
+        assert_eq!(limiter.acquire(now), Ok(()));
+        assert_eq!(limiter.acquire(now), Ok(()));
+        assert_eq!(limiter.acquire(now + Duration::from_secs(1)), Err(10));
+        assert_eq!(limiter.acquire(now + Duration::from_secs(11)), Ok(()));
+    }
+
+    #[test]
+    fn rejects_empty_fetch_ids_and_bad_leagues() {
+        assert!(valid_fetch_ids("search_1", &["abc-123".into()]));
+        assert!(!valid_fetch_ids("", &["abc".into()]));
+        assert!(!valid_fetch_ids("search_1", &[]));
+        assert!(!valid_fetch_ids("search_1", &["".into()]));
+        assert!(!valid_fetch_ids("search_1", &["ok".into(), "".into()]));
+        let too_many: [String; FETCH_MAX + 1] = std::array::from_fn(|_| "a".into());
+        assert!(!valid_fetch_ids("search_1", &too_many));
+        assert!(!valid_fetch_ids("../x", &["ok".into()]));
+
+        assert!(valid_league("Standard"));
+        assert!(valid_league("Conquerors of Wraeclast"));
+        for bad in ["", "   ", ".", "..", " .. "] {
+            assert!(!valid_league(bad), "{bad:?}");
+            assert_eq!(tauri::async_runtime::block_on(trade_search(bad.into(), json!({}))), Err("bad league".into()));
+        }
     }
 
     const LOGIN: &str = "0123456789abcdef0123456789abcdef";
@@ -433,8 +616,12 @@ mod tests {
     fn the_login_only_goes_to_the_site_over_https() {
         let client = login_client().unwrap();
         for url in [
-            "http://www.pathofexile.com/api/trade2/whisper", "https://pathofexile.com/", "https://api.pathofexile.com/", "https://www.pathofexile.com.example.org/",
-            "https://www.pathofexile.com:8443/", "https://github.com/andyanthoine/LazyPoe2", "https://poe.ninja/",
+            "http://www.pathofexile.com/api/trade2/whisper", "https://pathofexile.com/api/trade2/whisper",
+            "https://api.pathofexile.com/api/trade2/whisper", "https://www.pathofexile.com.example.org/api/trade2/whisper",
+            "https://www.pathofexile.com:8443/api/trade2/whisper", "https://www.pathofexile.com/my-account",
+            "https://www.pathofexile.com/api/trade2", "https://www.pathofexile.com/api/trade2/../../my-account",
+            "https://www.pathofexile.com/api/trade2evil/whisper", "https://github.com/andyanthoine/LazyPoe2",
+            "https://poe.ninja/",
         ] {
             let error = with_login(client.get(url), LOGIN).expect_err(url);
             assert!(!error.contains(LOGIN));

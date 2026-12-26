@@ -1,6 +1,9 @@
 //! Prices from poe.ninja's public PoE2 API (economy overviews). Fetched here and not in the
 //! webview, which poe.ninja doesn't allow (no CORS). Read-only, a few requests an hour at most.
 
+use std::sync::OnceLock;
+use std::time::Duration;
+
 use serde_json::Value;
 use tauri_plugin_http::reqwest;
 
@@ -10,13 +13,23 @@ const API: &str = "https://poe.ninja/poe2/api";
 /// liquid emotions, catalysts, verisium, forgemarks).
 const CATEGORIES: [&str; 15] = ["Currency", "Fragments", "Abyss", "UncutGems", "LineageSupportGems", "Essences", "SoulCores", "Idols", "Runes", "Ritual", "Expedition", "Delirium", "Breach", "Verisium", "Forgemarks"];
 
+static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+
+fn client() -> Result<reqwest::Client, String> {
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .user_agent(concat!("LazyPoe2/", env!("CARGO_PKG_VERSION"), " (github.com/andyanthoine/LazyPoe2)"))
+                .timeout(Duration::from_secs(15))
+                .cookie_store(false)
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .clone()
+}
+
 async fn get(url: reqwest::Url) -> Result<Value, String> {
-    let client = reqwest::Client::builder()
-        .user_agent(concat!("LazyPoe2/", env!("CARGO_PKG_VERSION"), " (github.com/andyanthoine/LazyPoe2)"))
-        .timeout(std::time::Duration::from_secs(15))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let response = client.get(url).send().await.map_err(|e| e.to_string())?;
+    let response = client()?.get(url).send().await.map_err(|e| e.to_string())?;
     if !response.status().is_success() {
         return Err(format!("poe.ninja answered {}", response.status()));
     }
