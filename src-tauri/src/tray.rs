@@ -79,24 +79,39 @@ pub fn create(app: &App) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Closing the main window hides it to the tray instead of quitting.
+/// Closing the main window hides it to the tray instead of quitting; closing the current
+/// overlay or the labels window hides it instead of destroying the singleton WebView2 window.
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
-    if window.label() == MAIN_LABEL
+    let label = window.label();
+    let app = window.app_handle();
+    if label == MAIN_LABEL
         && match event {
             // Clicking a screen note can move the focus to it: the menu is still in use then.
-            WindowEvent::Focused(false) => !crate::note_overlay::note_in_front(window.app_handle()),
+            WindowEvent::Focused(false) => !crate::note_overlay::note_in_front(app),
             WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => true,
             _ => false,
         }
     {
-        crate::note_overlay::lock_all(window.app_handle());
+        crate::note_overlay::lock_all(app);
     }
-    if let WindowEvent::CloseRequested { api, .. } = event
-        && window.label() == MAIN_LABEL
-    {
-        api.prevent_close();
-        crate::labels::hide_labels(window.app_handle().clone());
-        crate::note_overlay::lock_all(window.app_handle());
-        let _ = window.hide();
+    match event {
+        WindowEvent::CloseRequested { api, .. } if label == MAIN_LABEL => {
+            api.prevent_close();
+            crate::labels::hide_labels(app.clone());
+            crate::note_overlay::lock_all(app);
+            let _ = window.hide();
+        }
+        WindowEvent::CloseRequested { api, .. } if crate::overlay::is_current_label(app, label) => {
+            api.prevent_close();
+            crate::overlay::hide(app, "window close");
+        }
+        WindowEvent::CloseRequested { api, .. } if label == crate::labels::LABELS => {
+            api.prevent_close();
+            crate::labels::hide_labels(app.clone());
+        }
+        WindowEvent::Destroyed => {
+            crate::overlay::on_window_destroyed(app, label);
+        }
+        _ => {}
     }
 }

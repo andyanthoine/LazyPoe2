@@ -385,6 +385,7 @@ pub fn run() {
             tray::create(app)?;
             // Loaded here unless a window already asked for them (see SettingsState).
             settings::current(&handle);
+            overlay::register_initial_windows(&handle);
             note_overlay::start(handle.clone());
             hotkeys::start_mouse_hook(handle.clone());
             hot_corner::start(handle.clone());
