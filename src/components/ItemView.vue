@@ -7,6 +7,7 @@ import { computed, onUnmounted, ref, watch } from "vue";
 import { modData, readItem } from "../mod-data";
 import { compareEffects, compareTotals, groupEffects } from "../item/compare-effects";
 import { short, gameName, itemModText, t } from "../i18n";
+import { extraLines } from "../item/extra-lines";
 import { instilledOn } from "../item/instilling";
 import type { ItemSection } from "../settings";
 import { chanceText, chaosChances, familyChances, familyKey, formatChance, mergeChances, tierShares, type Chances } from "../item/chances";
@@ -445,6 +446,8 @@ const withTiers = (kind: "prefix" | "suffix") =>
 const uniqueMods = computed(() =>
   props.item.rarity === "Unique" ? props.item.mods.filter((m) => m.kind === "implicit" || m.kind === "unique") : [],
 );
+/** Implicits, enchantments, socketed effects and granted skills: outside the slots, the tiers and the score. */
+const extras = computed(() => extraLines(props.item, itemClass.value, data));
 const groups = computed(() => [
   {
     label: "Prefixes",
@@ -541,6 +544,7 @@ function describeShown(): string {
   for (const p of picked.value) {
     if (p.outcome.error) out.push(`${p.currency.id}: ${p.outcome.error}`);
   }
+  for (const g of extras.value) out.push(`${g.title}: ${g.lines.map((l) => l.text + (l.augment ? ` [${l.augment}]` : "")).join(" / ")}`);
   if (noneApplies.value) out.push("shown: 'None of your ticked currencies can be used on this item.'");
   for (const g of groups.value) {
     out.push(`${g.label} ${g.slot.used}/${g.slot.max}:`);
@@ -871,6 +875,16 @@ onUnmounted(() => headObserver.disconnect());
 
     <UtilityCrafts v-if="props.currencyBar && !relic" :item="item" :item-class="itemClass" :base-name="possible?.baseName" :units="props.priceUnits" />
 
+    <div v-for="g in extras" :key="g.kind" class="group extra-mods" data-role="implicit">
+      <h3 class="tab-label">{{ t(g.title) }}</h3>
+      <ul class="current">
+        <li v-for="(line, i) in g.lines" :key="i" class="glass-row">
+          <span class="mod-lines"><span><GameTerms :text="line.text" /></span></span>
+          <span v-if="line.augment" class="augment">{{ gameName(line.augment) }}</span>
+        </li>
+      </ul>
+    </div>
+
     <!-- A unique has no prefixes or suffixes to craft: its own modifiers instead. -->
     <div v-if="uniqueMods.length" class="group unique-mods" data-role="defence">
       <h3 class="tab-label">{{ t("Unique modifiers") }}</h3>
@@ -1122,7 +1136,10 @@ p.grades { gap: 0.1em 0.8em; font-weight: 700; font-size: 0.93em; }
 .current li { display: flex; align-items: center; gap: 0.5em; margin-top: 0.15em; padding: 0.08em 0.7em 0.08em 0.4em; line-height: 1.2; }
 .mod-lines { display: flex; flex-direction: column; }
 .current .mod-lines { color: var(--current-mods); }
-.unique-mods .mod-lines { padding: 0.15em 0.3em; }
+.unique-mods .mod-lines, .extra-mods .mod-lines { padding: 0.15em 0.3em; }
+/* The rune a line comes from; under the line when both don't fit. */
+.extra-mods .current li { flex-wrap: wrap; gap: 0 0.8em; }
+.augment { margin-left: auto; padding: 0 0.3em; color: var(--text2); font-size: calc(var(--u) * 0.87); font-weight: 600; }
 .of { font-weight: 400; font-size: 0.86em; }
 .current .tier { min-width: 3.3em; height: 1.75em; }
 .current .tier.t1 { min-width: 3em; height: 1.45em; }

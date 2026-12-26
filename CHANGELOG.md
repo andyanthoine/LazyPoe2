@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Mod check (Alt + V): the implicits, the enchantments, the granted skills and the effects of runes and other augments are now shown above the prefixes, for every item type and rarity, uniques included. They were missing: 5% increased Movement Speed from a rune in boots, for example. The rune's name is written beside its effect when only one can give it; otherwise the line is shown alone. Tiers, free slots and gear score don't change.
+- Known limit: with a simple copy (Ctrl+C, without the modifiers' types and tiers; the overlay says so), implicits aren't read.
+- Narrow main window: the texts of the home page no longer go past the window (Russian, French, Spanish); they go under their names. The Wealth table fits in Russian.
+
 ## 0.3.45
 
 **Korean and Traditional Chinese, in beta**

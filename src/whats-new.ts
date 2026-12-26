@@ -26,6 +26,56 @@ const sameEverywhere = (text: string): Text => ({ en: text, fr: text, es: text }
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
 {
+  "version": "0.3.46",
+  "kind": "features",
+  "title": {
+    "en": "The mod check shows runes, enchantments, implicits and granted skills",
+    "fr": "L’analyse des mods montre les runes, enchantements, implicites et compétences conférées",
+    "es": "La revisión de mods muestra runas, encantamientos, implícitos y habilidades otorgadas",
+    "ru": "Проверка свойств показывает руны, зачарования, собственные свойства и даруемые умения",
+    "ko": "속성 확인에 룬, 인챈트, 고정 속성, 부여된 스킬 표시",
+    "zh-Hant": "詞綴檢查顯示符文、附魔、固定詞綴與賦予的技能"
+  },
+  "sections": [
+    {
+      "items": [
+        {
+          "en": "Alt + V now shows, above the prefixes, the lines that were missing: implicits, enchantments, granted skills and the effects of runes. For every item type and rarity, uniques included.",
+          "fr": "Alt + V montre maintenant, au-dessus des préfixes, les lignes qui manquaient : implicites, enchantements, compétences conférées et effets des runes. Pour tous les types d’objets et toutes les raretés, uniques compris.",
+          "es": "Alt + V muestra ahora, encima de los prefijos, las líneas que faltaban: implícitos, encantamientos, habilidades otorgadas y efectos de las runas. Para todos los tipos de objeto y rarezas, únicos incluidos.",
+          "ru": "Alt + V теперь показывает над префиксами строки, которых не хватало: собственные свойства, зачарования, даруемые умения и эффекты рун. Для всех типов и редкостей предметов, включая уникальные.",
+          "ko": "이제 Alt + V를 누르면 접두어 위에 그동안 빠져 있던 줄이 표시됩니다: 고정 속성, 인챈트, 부여된 스킬, 룬 효과. 고유 아이템을 포함한 모든 아이템 종류와 희귀도에 적용됩니다.",
+          "zh-Hant": "按 Alt + V 時，前綴上方現在會顯示先前缺少的內容：固定詞綴、附魔、賦予的技能與符文效果。適用於所有物品類型與稀有度，包括傳奇物品。"
+        },
+        {
+          "en": "The rune’s name is written beside its effect when only one can give it; otherwise the line is shown alone. Tiers, free slots and gear score don’t change.",
+          "fr": "Le nom de la rune est écrit à côté de son effet quand une seule peut le donner ; sinon, la ligne est montrée seule. Les tiers, les places libres et le score d’équipement ne changent pas.",
+          "es": "El nombre de la runa aparece junto a su efecto cuando solo una puede darlo; si no, la línea se muestra sola. Los grados, los espacios libres y la puntuación de equipo no cambian.",
+          "ru": "Название руны написано рядом с её эффектом, если его может дать только одна руна; иначе показана только сама строка. Тиры, свободные места и оценка экипировки не меняются.",
+          "ko": "그 효과를 줄 수 있는 룬이 하나뿐이면 효과 옆에 룬 이름이 표시되고, 그렇지 않으면 줄만 표시됩니다. 등급, 빈 자리, 장비 점수는 바뀌지 않습니다.",
+          "zh-Hant": "只有一種符文能提供該效果時，會在效果旁顯示符文名稱；否則只顯示該行內容。階層、空位與裝備評分不變。"
+        },
+        {
+          "en": "Known limit: with a simple copy (Ctrl+C, without the modifiers’ types and tiers; the overlay says so), implicits aren’t read.",
+          "fr": "Limite connue : avec une copie simple (Ctrl+C, sans les types ni les tiers des modificateurs ; l’overlay le signale), les implicites ne sont pas lus.",
+          "es": "Límite conocido: con una copia simple (Ctrl+C, sin los tipos ni los grados de los modificadores; el overlay lo indica), los implícitos no se leen.",
+          "ru": "Известное ограничение: при простой копии (Ctrl+C, без типов и тиров свойств; оверлей об этом сообщает) собственные свойства не читаются.",
+          "ko": "알려진 제한: 단순 복사(Ctrl+C, 속성의 종류와 등급이 없는 경우. 오버레이에 표시됩니다)에서는 고정 속성을 읽지 않습니다.",
+          "zh-Hant": "已知限制：使用簡易複製（Ctrl+C，不含詞綴類型與階層；疊加視窗會提示）時，不會讀取固定詞綴。"
+        },
+        {
+          "en": "Fixed: in a narrow main window, the texts of the home page and the Wealth table no longer go past the edge.",
+          "fr": "Corrigé : dans une fenêtre principale étroite, les textes de l’accueil et le tableau Richesse ne dépassent plus du bord.",
+          "es": "Corregido: en una ventana principal estrecha, los textos de la página de inicio y la tabla de riqueza ya no se salen del borde.",
+          "ru": "Исправлено: в узком главном окне тексты главной страницы и таблица богатства больше не выходят за край.",
+          "ko": "수정: 메인 창이 좁을 때 홈 화면의 글과 재산 표가 더 이상 창 밖으로 넘치지 않습니다.",
+          "zh-Hant": "已修正：主視窗較窄時，首頁文字與財富表格不再超出邊界。"
+        }
+      ]
+    }
+  ]
+},
+{
   "version": "0.3.45",
   "kind": "features",
   "title": {

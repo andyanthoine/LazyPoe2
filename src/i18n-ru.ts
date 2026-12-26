@@ -1285,8 +1285,8 @@ export const RU: Record<string, string> = {
   "Open the options": "Открыть настройки",
   "Build profiles and backup": "Профили билдов и резервная копия",
   "Screen read (experimental)": "Чтение экрана (экспериментально)",
-  "In game, hover an item and press {key}: the overlay shows its prefixes and suffixes with their tiers, and every modifier that can still roll.":
-    "В игре наведите курсор на предмет и нажмите {key}: оверлей покажет его префиксы и суффиксы с тирами и все свойства, которые ещё могут выпасть.",
+  "In game, hover an item and press {key}: the overlay shows its prefixes and suffixes with their tiers, its implicits, enchantments, runes and granted skills, and every modifier that can still roll.":
+    "В игре наведите курсор на предмет и нажмите {key}: оверлей покажет его префиксы и суффиксы с тирами, собственные свойства, зачарования, руны и даруемые умения, а также все свойства, которые ещё могут выпасть.",
   "Click a currency in the bar on the right (Exalted, Chaos, essences, Abyssal bones…) to see what it can add or remove. Some have versions (Greater, Perfect) and omens.":
     "Щёлкните валюту на панели справа (возвышения, хаоса, сущности, кости Бездны…), чтобы увидеть, что она может добавить или удалить. У некоторых есть разновидности (большая, совершенная) и предзнаменования.",
   "Your tier rules colour the modifiers: click a modifier to mark its tiers ★ good, ⚠ fair or ⛔ low, for every item or only this item type.":
