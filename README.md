@@ -104,7 +104,7 @@ Two optional chat commands are **off by default**, each with its own switch: F5 
 
 **Crafting**
 
-- 🔍 **Mod check** — hover an item and press **Alt + V**: prefixes and suffixes with their tier, free affix slots, and every mod that can still roll, with its tier range at the item's level. Implicits, enchantments and rune effects have their own lines above, with the rune's name when only one can give that effect. Hover a line to see every tier.
+- 🔍 **Mod check** — hover an item and press **Alt + V**: prefixes and suffixes with their tier, free affix slots, and every mod that can still roll, with its tier range at the item's level. Implicits, enchantments, granted skills and rune effects have their own lines above, with the rune's name when only one can give that effect (with a simple copy, Ctrl+C, implicits aren't read). Hover a line to see every tier.
 - ⚔️ **Weapon DPS** — total, physical, elemental and chaos DPS of a weapon, and its physical DPS at 20% quality.
 - 🎲 **Mod chances** *(experimental)* — the chance of each possible mod, from the real spawn weights, and the odds of each tier on hover.
 - 🟥 **Destructive crafts in red** — when the listed mods come at the cost of existing ones (Chaos Orb, Annulment, Alchemy on a Magic item, an essence or a bone on a full Rare), the list title turns red.

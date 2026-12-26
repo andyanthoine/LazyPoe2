@@ -446,7 +446,7 @@ const withTiers = (kind: "prefix" | "suffix") =>
 const uniqueMods = computed(() =>
   props.item.rarity === "Unique" ? props.item.mods.filter((m) => m.kind === "implicit" || m.kind === "unique") : [],
 );
-/** Implicits, enchantments and socketed effects: outside the slots, the tiers and the score. */
+/** Implicits, enchantments, socketed effects and granted skills: outside the slots, the tiers and the score. */
 const extras = computed(() => extraLines(props.item, itemClass.value, data));
 const groups = computed(() => [
   {

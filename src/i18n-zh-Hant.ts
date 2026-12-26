@@ -1156,8 +1156,8 @@ export const ZH_HANT: Record<string, string> = {
   "Open the options": "開啟選項",
   "Build profiles and backup": "流派設定組與備份",
   "Screen read (experimental)": "讀取畫面（實驗性）",
-  "In game, hover an item and press {key}: the overlay shows its prefixes and suffixes with their tiers, and every modifier that can still roll.":
-    "在遊戲中將游標移到物品上並按 {key}：疊加視窗會顯示其前綴與後綴及階層，以及仍可骰出的所有詞綴。",
+  "In game, hover an item and press {key}: the overlay shows its prefixes and suffixes with their tiers, its implicits, enchantments, runes and granted skills, and every modifier that can still roll.":
+    "在遊戲中將游標移到物品上並按 {key}：疊加視窗會顯示其前綴與後綴及階層、固定詞綴、附魔、符文與賦予的技能，以及仍可骰出的所有詞綴。",
   "Click a currency in the bar on the right (Exalted, Chaos, essences, Abyssal bones…) to see what it can add or remove. Some have versions (Greater, Perfect) and omens.":
     "點擊右側列中的通貨（崇高石、混沌石、精髓、深淵遺骸…）以查看它能新增或移除什麼。部分通貨有不同版本（高階、完美）與預兆。",
   "Your tier rules colour the modifiers: click a modifier to mark its tiers ★ good, ⚠ fair or ⛔ low, for every item or only this item type.":

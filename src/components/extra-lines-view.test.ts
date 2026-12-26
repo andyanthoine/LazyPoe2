@@ -1,5 +1,5 @@
 // @vitest-environment view
-// The lines outside the prefixes and suffixes in the mod check: implicits, enchantments, runes.
+// The lines outside the prefixes and suffixes in the mod check: implicits, enchantments, runes, granted skills.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Component } from "vue";
 import ItemView from "./ItemView.vue";
@@ -22,6 +22,13 @@ import uniqueBody from "../item/fixtures/unique-body.txt?raw";
 import robe from "../item/fixtures/ru/pairs/rare-robe-bonded-runes.en.txt?raw";
 import robeRu from "../item/fixtures/ru/pairs/rare-robe-bonded-runes.ru.txt?raw";
 import robeKo from "../item/fixtures/ko/pairs/rare-robe-bonded-runes.ko.txt?raw";
+import sceptre from "../item/fixtures/ru/pairs/sanctified-sceptre.en.txt?raw";
+import sceptreRu from "../item/fixtures/ru/pairs/sanctified-sceptre.ru.txt?raw";
+import sceptreKo from "../item/fixtures/ko/pairs/sanctified-sceptre.ko.txt?raw";
+import sceptreZh from "../item/fixtures/zh-Hant/pairs/sanctified-sceptre.zh-Hant.txt?raw";
+import normalSceptreRu from "../item/fixtures/ru/live/report_obraztsovyy_skipetr_stoika.txt?raw";
+import twoSkillsRu from "../item/fixtures/ru/live/report_rukopolozhennye.txt?raw";
+import skillSuffixZh from "../item/fixtures/zh-Hant/live/issue-160.txt?raw";
 import robeZh from "../item/fixtures/zh-Hant/pairs/rare-robe-bonded-runes.zh-Hant.txt?raw";
 
 vi.hoisted(() => {
@@ -141,7 +148,7 @@ describe("every item type and rarity, without a line shown twice", () => {
     expect(groupsOf(crossbow)).toEqual([["implicit", "16(15-25)% increased Cooldown Recovery Rate"]]);
   });
   it("shows a unique's runes, its implicits staying with its own modifiers", () => {
-    expect(shown(uniqueBody).groups).toMatchObject([{ title: "Runes", rows: ["+75 to maximum Life", "+18% to Lightning Resistance"] }]);
+    expect(shown(uniqueBody).groups).toMatchObject([{ title: "Granted skills" }, { title: "Runes", rows: ["+75 to maximum Life", "+18% to Lightning Resistance"] }]);
     const belt = shown(uniqueBelt);
     expect(belt.groups).toEqual([]);
     expect(times(belt.text, "increased Stun Threshold")).toBe(1);
@@ -154,9 +161,53 @@ describe("every item type and rarity, without a line shown twice", () => {
     expect(times(amulet.text, "Allocates ")).toBe(readItem(distorted)!.allocations!.length);
     expect(amulet.groups.map((g) => g.title)).toEqual(["Implicit"]);
   });
-  it("shows a Normal and a Magic item's too, and a granted skill in no group", () => {
+  it("shows a Normal and a Magic item's too", () => {
     const wand = (rarity: string) => `Item Class: Wands\nRarity: ${rarity}\nWithered Wand\n--------\nSockets: S \n--------\nItem Level: 80\n--------\n+80 to maximum Mana (rune)\n--------\nGrants Skill: Level 17 Chaos Bolt`;
-    for (const rarity of ["Normal", "Magic"]) expect(groupsOf(wand(rarity))).toEqual([["rune", expect.stringContaining("+80 to maximum Mana")]]);
+    for (const rarity of ["Normal", "Magic"]) expect(groupsOf(wand(rarity))).toEqual([["skill", "Grants Skill: Level 17 Chaos Bolt"], ["rune", expect.stringContaining("+80 to maximum Mana")]]);
+  });
+});
+
+describe("the skills an item grants", () => {
+  const WITHERING = "Grants Skill: Level 17 Withering Presence";
+  it("shows a rare's and a unique's once, without a tier or points", () => {
+    expect(shown(sceptre).groups).toEqual([{ title: "Granted skills", rows: ["Grants Skill: Level 17 Malice"], augments: [], tiers: 0 }]);
+    const { groups, text } = shown(uniqueBody);
+    expect(groups.map((g) => g.title)).toEqual(["Granted skills", "Runes"]);
+    expect(groups[0]).toEqual({ title: "Granted skills", rows: [WITHERING], augments: [], tiers: 0 });
+    expect(times(text, "Withering Presence")).toBe(1);
+  });
+  it("shows them in the item's language, a Normal item's and one without a level too", () => {
+    expect([sceptreRu, sceptreKo, sceptreZh].map(groupsOf)).toEqual([
+      [["skill", "Дарует умение: Злость 17 уровня"]], [["skill", "스킬 부여: 17레벨 적의"]], [["skill", "賦予技能: 等級 17 絕滅恨惡"]],
+    ]);
+    expect(groupsOf(normalSceptreRu)).toContainEqual(["skill", "Дарует умение: Дисциплина 19 уровня"]);
+    expect(groupsOf(twoSkillsRu)).toContainEqual(["skill", "Дарует умение: Бросок копья", "Дарует умение: Праведное нисхождение 19 уровня"]);
+  });
+  it("never shows the same line twice", () => {
+    const skills = (copy: string) => groupsOf(copy).filter((g) => g[0] === "skill");
+    expect(skills(uniqueBody.replace(WITHERING, `${WITHERING}\n${WITHERING}`))).toEqual([["skill", WITHERING]]);
+    // Read as a rune's too, or written by a modifier of the item.
+    expect(skills(uniqueBody.replace(WITHERING, `${WITHERING} (rune)`))).toEqual([]);
+    expect(groupsOf(uniqueBody.replace(WITHERING, `${WITHERING} (rune)`)).flat()).toContain(WITHERING);
+    expect(skills(uniqueBody.trimEnd() + `\n{ Unique Modifier }\n${WITHERING}`)).toEqual([]);
+    // This suffix names its skill without its level: the line with the level says more.
+    expect(skills(skillSuffixZh)).toEqual([["skill", "賦予技能: 等級 16 冰霜淨化"]]);
+  });
+  it("changes neither the free slots, the possible mods nor the score", () => {
+    for (const [copy, line] of [[sceptre, "Grants Skill: Level 17 Malice"], [uniqueBody, WITHERING]] as const) {
+      const [item, bare] = [readItem(copy)!, readItem(copy.replace(line, ""))!];
+      expect(bare.grantedSkills).toBeUndefined();
+      expect(affixSlots(item)).toEqual(affixSlots(bare));
+      expect(possibleMods(item, modData)).toEqual(possibleMods(bare, modData));
+      const rules = { mode: "global" as const, rules: [{ type: "grants skill: level # malice", itemClass: "", score: 10 }] };
+      expect(itemScore(item, modData, rules)).toEqual(itemScore(bare, modData, rules));
+    }
+  });
+  it("has its title in the interface's language", () => {
+    const titles = (["en", "fr", "es", "ru", "ko", "zh-Hant"] as const).map((lang) => { language.value = lang; return shown(sceptre).groups[0]!.title; });
+    language.value = "en";
+    expect(titles[1]).toBe("Compétences conférées");
+    expect(new Set(titles).size).toBe(6);
   });
 });
 

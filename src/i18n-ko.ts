@@ -1189,8 +1189,8 @@ export const KO: Record<string, string> = {
   "Open the options": "옵션 열기",
   "Build profiles and backup": "빌드 프로필과 백업",
   "Screen read (experimental)": "화면 읽기 (실험적)",
-  "In game, hover an item and press {key}: the overlay shows its prefixes and suffixes with their tiers, and every modifier that can still roll.":
-    "게임에서 아이템에 마우스를 올리고 {key} 키를 누르세요. 오버레이에 접두어와 접미어가 등급과 함께, 그리고 아직 붙을 수 있는 모든 속성이 표시됩니다.",
+  "In game, hover an item and press {key}: the overlay shows its prefixes and suffixes with their tiers, its implicits, enchantments, runes and granted skills, and every modifier that can still roll.":
+    "게임에서 아이템에 마우스를 올리고 {key} 키를 누르세요. 오버레이에 접두어와 접미어가 등급과 함께, 고정 속성, 인챈트, 룬, 부여된 스킬, 그리고 아직 붙을 수 있는 모든 속성이 표시됩니다.",
   "Click a currency in the bar on the right (Exalted, Chaos, essences, Abyssal bones…) to see what it can add or remove. Some have versions (Greater, Perfect) and omens.":
     "오른쪽 막대에서 화폐(엑잘티드, 카오스, 에센스, 심연의 뼈…)를 클릭하면 추가하거나 제거할 수 있는 것이 보입니다. 일부는 버전(상위, 완벽한)과 징조가 있습니다.",
   "Your tier rules colour the modifiers: click a modifier to mark its tiers ★ good, ⚠ fair or ⛔ low, for every item or only this item type.":

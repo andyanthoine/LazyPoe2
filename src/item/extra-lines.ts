@@ -1,9 +1,9 @@
-// The item's lines outside its prefixes and suffixes, for the mod check: implicits, enchantments and
-// what its sockets give. They have no tier and take no slot.
+// The item's lines outside its prefixes and suffixes, for the mod check: implicits, enchantments,
+// what its sockets give and the skills it grants. They have no tier and take no slot.
 import { knownStat, englishLine, otherStats, statKey } from "./french";
 import { bareLine } from "./game-words";
 import { instilledOn } from "./instilling";
-import type { ParsedItem } from "./parser";
+import { grantedSkill, type ParsedItem } from "./parser";
 import type { ModData } from "./possible-mods";
 import { augmentEffects, maybeAugmentEffects, utilityData } from "./utility-crafting";
 
@@ -12,7 +12,7 @@ export interface ExtraLine {
   /** English name of the augment that gives it, only when nothing else could. */
   augment?: string;
 }
-export interface ExtraGroup { kind: "implicit" | "enchant" | "rune"; title: string; lines: ExtraLine[] }
+export interface ExtraGroup { kind: "implicit" | "enchant" | "rune" | "skill"; title: string; lines: ExtraLine[] }
 
 /** A text's stat and its values. */
 const read = (text: string) => ({ stat: statKey(text), values: (text.match(/[+-]?\d+(?:\.\d+)?/g) ?? []).map(Number) });
@@ -55,6 +55,15 @@ export function certainAugment(line: string, item: ParsedItem, itemClass: string
   return givers[0]!.name;
 }
 
+/** The skills the item grants. Left out: the one another shown line (a modifier, a rune…) already gives in full.
+ *  A modifier can name its skill without the level: the line with the level is then kept. */
+function skillLines(item: ParsedItem): string[] {
+  const key = (line: string) => { const skill = grantedSkill(bareLine(line)); return skill && { name: skill.name.toLowerCase(), level: skill.level }; };
+  const elsewhere = [...item.mods.flatMap((m) => m.lines), ...item.runes, ...item.enchants].map(key);
+  const lines = [...new Set((item.grantedSkills ?? []).map(bareLine))];
+  return lines.filter((line) => { const own = key(line); return !elsewhere.some((s) => s && s.name === own?.name && (own.level === undefined || s.level === own.level)); });
+}
+
 /** The lines to show above the prefixes. Left out: a unique's implicits, shown with its own modifiers, and
  *  the passives it allocates, shown under its name. */
 export function extraLines(item: ParsedItem, itemClass: string | undefined, data: ModData): ExtraGroup[] {
@@ -63,6 +72,7 @@ export function extraLines(item: ParsedItem, itemClass: string | undefined, data
   const groups: ExtraGroup[] = [
     { kind: "implicit", title: "Implicit", lines: item.rarity === "Unique" ? [] : item.mods.filter((m) => m.kind === "implicit").flatMap((m) => m.lines.map(plain)) },
     { kind: "enchant", title: "Enchantments", lines: item.enchants.filter((_, i) => !instilled.has(i)).map(plain) },
+    { kind: "skill", title: "Granted skills", lines: skillLines(item).map(plain) },
     { kind: "rune", title: "Runes", lines: item.runes.map((text) => ({ text, augment: certainAugment(text, item, itemClass, data) })) },
   ];
   return groups.filter((g) => g.lines.length);
