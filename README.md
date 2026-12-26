@@ -30,7 +30,7 @@
 
 ## Screenshots
 
-Rendered by the actual Vue frontend of LazyPoe2 0.3.45, the published version (the main window and the mod check in English: from the beta, with the Implicit line), with a simulated backend and generic sample data. These are browser captures, not live game captures; items, sellers, prices and Wealth amounts are illustrative. Native window behaviour is not demonstrated here.
+Rendered by the actual Vue frontend of LazyPoe2 0.3.46, the published version, with a simulated backend and generic sample data. These are browser captures, not live game captures; items, sellers, prices and Wealth amounts are illustrative. Native window behaviour is not demonstrated here.
 
 | Advanced Crafting | Saved crafts |
 |:---:|:---:|
@@ -59,6 +59,10 @@ Rendered by the actual Vue frontend of LazyPoe2 0.3.45, the published version (t
 | Item and crafting | Price check |
 |:---:|:---:|
 | ![Item tiers and crafting choices](docs/item-glass.png) | ![Editable trade search with sample listings](docs/price-glass.png) |
+
+| Mod check of a unique: the skill it grants and its runes, with their names |
+|:---:|
+| ![Mod check of the unique body armour Cospri's Will: the granted skill Withering Presence, the effects of its two runes with each rune's name, then its unique modifiers](docs/mod-check-lines-glass.png) |
 
 | Theme and window options | Map check |
 |:---:|:---:|
