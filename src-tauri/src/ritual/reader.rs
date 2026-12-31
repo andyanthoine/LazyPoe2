@@ -10,8 +10,8 @@ use crate::ocr::{Image, Line};
 
 /// Pixels of a cell once brought to one size, the same for every screen and every picture.
 pub const CELL: usize = 32;
-const COLUMNS: usize = 12;
-const ROWS: usize = 10;
+pub const COLUMNS: usize = 12;
+pub const ROWS: usize = 10;
 /// Around the grid, for the small shifts.
 const PAD: usize = 4;
 const GRID_W: usize = COLUMNS * CELL + 2 * PAD;
@@ -21,8 +21,9 @@ const PITCHES: [f32; 3] = [0.0486, 0.0487, 0.0488];
 /// How clear the lines of the grid must be: 13 and more on real windows, whose lines count for 14 at most.
 const MIN_GRID: f32 = 8.0;
 /// Likeness to its picture under which a reward has no name, and the lead it needs over the next picture.
-const MIN_UNIQUE: f32 = 0.80;
-const MIN_STACK: f32 = 0.88;
+/// With any one picture of the set missing, what it stands for is still never named after another unique or omen.
+const MIN_UNIQUE: f32 = 0.845;
+const MIN_STACK: f32 = 0.90;
 const MIN_LEAD: f32 = 0.05;
 /// Likeness to the ornament of uniques, in their corners.
 const ORNAMENT: f32 = 0.62;
@@ -30,11 +31,12 @@ const LAST_ORNAMENT: f32 = 0.70;
 const SIZES: [(usize, usize); 8] = [(1, 1), (1, 2), (2, 1), (1, 3), (1, 4), (2, 2), (2, 3), (2, 4)];
 /// The gold (or grey) ornament the game puts in the first and the last corner of a unique, drawn from memory
 /// of its shape: light from 0 to f.
-const FIRST: [&[u8; 10]; 10] = [b"6aa9877655", b"6db9876543", b"6b98877322", b"5876666336", b"4766666559", b"4554555789", b"3333445788", b"3521113656", b"3521113656", b"3421114656"];
-const LAST: [&[u8; 10]; 10] = [b"2222222258", b"2222222247", b"2222222247", b"2222232257", b"2222577777", b"2222577777", b"2222566556", b"2222355335", b"2222334335", b"4444434444"];
+pub const FIRST: [&[u8; 10]; 10] = [b"6aa9877655", b"6db9876543", b"6b98877322", b"5876666336", b"4766666559", b"4554555789", b"3333445788", b"3521113656", b"3521113656", b"3421114656"];
+pub const LAST: [&[u8; 10]; 10] = [b"2222222258", b"2222222247", b"2222222247", b"2222232257", b"2222577777", b"2222577777", b"2222566556", b"2222355335", b"2222334335", b"4444434444"];
 
-/// Rewards whose picture can't be downloaded, or is the same as another's, and would pass for these ones: never named.
-const NEVER_SURE: [&str; 0] = [];
+/// Rewards whose picture can't be downloaded, or is the same as another's, and would pass for these ones, never named:
+/// the Guiding Palm for its three later forms, Requiem for Elysium, Omen of Recombination for the one of Bartering.
+const NEVER_SURE: [&str; 5] = ["Guiding Palm of the Heart", "Guiding Palm of the Eye", "Guiding Palm of the Mind", "Elysium", "Omen of Bartering"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -102,13 +104,29 @@ fn is_title(text: &str) -> bool {
     letters.len() == 7 && letters.iter().zip("favours".chars()).filter(|(a, b)| **a != *b).count() <= 1
 }
 
-/// The Favours window: its title, and its grid right under it. None on any other screen.
+/// Its last line, "OFFER TRIBUTE TO THE KING", two letters misread at most.
+fn is_offer(text: &str) -> bool {
+    let letters: Vec<char> = text.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+    letters.len() == 21 && letters.iter().zip("offertributetotheking".chars()).filter(|(a, b)| **a != *b).count() <= 2
+}
+
+/// Cells from the middle of the title to the top of the grid, and from its bottom to the middle of the last line.
+const TITLE_ABOVE: f32 = 2.17;
+const OFFER_UNDER: f32 = 1.72;
+
+/// The Favours window: its title, or its last line when what the game writes about a reward covers the title, and
+/// its grid right between the two. None on any other screen.
 pub fn window(image: &Image, lines: &[Line], origin: (i32, i32)) -> Option<Grid> {
-    lines.iter().filter(|l| is_title(&l.text)).find_map(|title| {
-        let middle = (title.x + title.width / 2 - origin.0) as f32;
-        let under = (title.y + title.height / 2 - origin.1) as f32;
-        grid(image, middle, under).filter(|g| g.score >= MIN_GRID)
-    })
+    let cell = image.height as f32 * PITCHES[1];
+    let titles = lines.iter().filter(|l| is_title(&l.text)).map(|l| (l, 0.0));
+    let offers = lines.iter().filter(|l| is_offer(&l.text)).map(|l| (l, (TITLE_ABOVE + ROWS as f32 + OFFER_UNDER) * cell));
+    // Every one of them: the text recognition may put a line it reads twice at a wrong place.
+    let found = titles.chain(offers).take(4).filter_map(|(line, up)| {
+        let middle = (line.x + line.width / 2 - origin.0) as f32;
+        let under = (line.y + line.height / 2 - origin.1) as f32 - up;
+        grid(image, middle, under)
+    });
+    found.filter(|g| g.score >= MIN_GRID).max_by(|a, b| a.score.total_cmp(&b.score))
 }
 
 /// How much lighter than what is on both sides of it, up to 30: a thin line.
@@ -164,17 +182,12 @@ fn grid(image: &Image, middle: f32, under: f32) -> Option<Grid> {
             along[y * (w + 1) + x + 1] = along[y * (w + 1) + x] + f64::from(level[y * w + x]);
         }
     }
-    let mut best: Option<(f32, usize, usize, f32)> = None;
-    for pitch in PITCHES.map(|p| p * ih as f32) {
+    // The clearest place for the grid between these ones.
+    let look = |pitch: f32, xs: std::ops::Range<usize>, ys: std::ops::Range<usize>, best: &mut Option<(f32, usize, usize, f32)>| {
         let (tall, wide) = ((pitch * ROWS as f32).round() as usize, (pitch * COLUMNS as f32).round() as usize);
         let at = |n: usize| (n as f32 * pitch).round() as usize;
-        // Its middle is right under the title's.
-        let from = (middle - left as f32 - wide as f32 / 2.0 - 0.45 * pitch).max(0.0) as usize;
-        let to = ((middle - left as f32 - wide as f32 / 2.0 + 0.45 * pitch).max(0.0) as usize).min(w.saturating_sub(wide + 1));
-        // Its top is 2.17 cells under the middle of the title: less than half a cell of doubt, so never one cell too far.
-        let lowest = ((2.6 * pitch) as usize).min(h.saturating_sub(tall + 1));
-        for y in ((1.75 * pitch) as usize)..lowest {
-            for x in from..to {
+        for y in ys.start..ys.end.min(h.saturating_sub(tall + 1)) {
+            for x in xs.start..xs.end.min(w.saturating_sub(wide + 1)) {
                 let columns: f64 = (0..=COLUMNS).map(|c| ((down[(y + tall) * w + x + at(c)] - down[y * w + x + at(c)]) / tall as f64).min(14.0)).sum();
                 let score = columns / (COLUMNS + 1) as f64;
                 if best.is_some_and(|b| score <= f64::from(b.0)) {
@@ -183,10 +196,17 @@ fn grid(image: &Image, middle: f32, under: f32) -> Option<Grid> {
                 let rows: f64 = (0..=ROWS).map(|r| ((along[(y + at(r)) * (w + 1) + x + wide] - along[(y + at(r)) * (w + 1) + x]) / wide as f64).min(14.0)).sum();
                 let score = score.min(rows / (ROWS + 1) as f64) as f32;
                 if best.is_none_or(|b| score > b.0) {
-                    best = Some((score, x, y, pitch));
+                    *best = Some((score, x, y, pitch));
                 }
             }
         }
+    };
+    let mut best = None;
+    for pitch in PITCHES.map(|p| p * ih as f32) {
+        // Its middle is right under the title's, its top TITLE_ABOVE cells under it: less than half a cell of doubt.
+        let from = middle - left as f32 - pitch * COLUMNS as f32 / 2.0;
+        let xs = (from - 0.45 * pitch).max(0.0) as usize..(from + 0.45 * pitch).max(0.0) as usize;
+        look(pitch, xs, (1.75 * pitch) as usize..(2.6 * pitch) as usize, &mut best);
     }
     let (score, x, y, cell) = best?;
     Some(Grid { x: (x + left) as f32, y: (y + top) as f32, cell, score })
@@ -440,6 +460,7 @@ pub fn rewards(image: &Image, grid: &Grid, pictures: &[Picture], origin: (i32, i
     let starts: Vec<Vec<bool>> = (0..ROWS).map(|r| (0..COLUMNS).map(|c| first(c, r) > ORNAMENT).collect()).collect();
     let mut out = Vec::new();
     let mut unknown: Vec<(usize, usize)> = Vec::new();
+    let mut likeness = [[(0f32, 0f32); COLUMNS]; ROWS];
     for r in 0..ROWS {
         for c in 0..COLUMNS {
             let unique = starts[r][c];
@@ -475,6 +496,7 @@ pub fn rewards(image: &Image, grid: &Grid, pictures: &[Picture], origin: (i32, i
             }
             if name.is_none() && !unique {
                 unknown.push((c, r));
+                likeness[r][c] = (score, lead);
                 continue;
             }
             out.push(reward(grid, (c, r), (w, h), origin, name.map(|i| &pictures[i]), unique, score, lead));
@@ -492,7 +514,14 @@ pub fn rewards(image: &Image, grid: &Grid, pictures: &[Picture], origin: (i32, i
         }
         let ends = |of: fn(&(usize, usize)) -> usize| (group.iter().map(of).min().unwrap_or(0), group.iter().map(of).max().unwrap_or(0));
         let ((c0, c1), (r0, r1)) = (ends(|g| g.0), ends(|g| g.1));
-        out.push(reward(grid, (c0, r0), (c1 - c0 + 1, r1 - r0 + 1), origin, None, false, 0.0, 0.0));
+        let (w, h) = (c1 - c0 + 1, r1 - r0 + 1);
+        if w <= 2 && h <= 4 {
+            out.push(reward(grid, (c0, r0), (w, h), origin, None, false, likeness[r0][c0].0, likeness[r0][c0].1));
+        } else if w <= 4 && h <= 4 {
+            // Several small ones side by side.
+            out.extend(group.iter().map(|at| reward(grid, *at, (1, 1), origin, None, false, likeness[at.1][at.0].0, likeness[at.1][at.0].1)));
+        }
+        // Larger: what the game writes about a reward, over the grid.
     }
     out.sort_by_key(|r| (r.at.1, r.at.0));
     out

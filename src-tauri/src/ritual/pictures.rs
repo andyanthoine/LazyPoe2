@@ -17,6 +17,7 @@ use sha2::{Digest, Sha256};
 use tauri_plugin_http::reqwest::{self, Url};
 
 use super::reader::{CELL, Kind, Picture};
+use crate::ocr::Image;
 
 const PICTURES: &str = "https://web.poecdn.com";
 const STACKS: &str = "https://www.pathofexile.com/api/trade2/data/static";
@@ -46,7 +47,7 @@ pub struct Wanted {
     pub category: String,
 }
 
-/// The pictures in use: this, then their pixels one after the other.
+/// The pictures in use: this, then a PNG of them all, one under the other. Nothing is lost in it.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Head {
     /// Seconds since 1970.
@@ -85,7 +86,7 @@ fn now() -> u64 {
 fn set_path(dir: &Path) -> PathBuf {
     dir.join("pictures.bin")
 }
-fn new_dir(dir: &Path) -> PathBuf {
+pub fn new_dir(dir: &Path) -> PathBuf {
     dir.join("new")
 }
 
@@ -141,16 +142,19 @@ fn real_size(category: &str) -> Option<(usize, usize)> {
 
 // ---------- One picture
 
+/// How a PNG ends. Windows reads one cut before that without a word.
+const PNG_END: &[u8] = b"IEND\xaeB`\x82";
+
 /// A PNG of a sensible size, brought to `CELL` pixels a cell. None: not one.
 pub fn small(bytes: &[u8], of: &Wanted) -> Option<Picture> {
-    if bytes.len() > MAX_BYTES || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+    if bytes.len() > MAX_BYTES || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") || !bytes.ends_with(PNG_END) {
         return None;
     }
     // Its size, before anything is unpacked.
     let side = |at: usize| bytes.get(at..at + 4).map(|b| i32::from_be_bytes([b[0], b[1], b[2], b[3]])).filter(|n| (8..=MAX_SIDE).contains(n));
     let (width, height) = (side(16)?, side(20)?);
-    let (iw, ih, image) = crate::ocr::load_clear(bytes).ok()?;
-    if (iw, ih) != (width, height) {
+    let image = crate::ocr::load_clear(bytes).ok()?;
+    if (image.width, image.height) != (width, height) {
         return None;
     }
     let (w, h) = (width as f32, height as f32);
@@ -171,7 +175,7 @@ pub fn small(bytes: &[u8], of: &Wanted) -> Option<Picture> {
     let fits: Vec<_> = boxes.iter().copied().filter(|b| b.0 * CELL + 1 >= brought(w) && b.1 * CELL + 1 >= brought(h)).collect();
     let boxes = if fits.is_empty() { vec![size] } else { fits };
     let (to_w, to_h) = (brought(w).min(boxes[0].0 * CELL), brought(h).min(boxes[0].1 * CELL));
-    Some(Picture { names: of.names.clone(), kind: of.kind, boxes, width: to_w, height: to_h, pixels: shrink(&image, width as usize, height as usize, to_w, to_h) })
+    Some(Picture { names: of.names.clone(), kind: of.kind, boxes, width: to_w, height: to_h, pixels: shrink(&image.pixels, width as usize, height as usize, to_w, to_h) })
 }
 
 /// Each new pixel is the average of those it covers, by how opaque they are.
@@ -203,30 +207,44 @@ fn shrink(pixels: &[u8], w: usize, h: usize, to_w: usize, to_h: usize) -> Vec<u8
     out
 }
 
-fn to_bytes(at: u64, pictures: &[Picture]) -> Vec<u8> {
+pub fn to_bytes(at: u64, pictures: &[Picture]) -> Result<Vec<u8>, Stop> {
+    let width = pictures.iter().map(|p| p.width).max().unwrap_or(1);
+    let height = pictures.iter().map(|p| p.height).sum::<usize>();
+    let mut pixels = Vec::with_capacity(width * height * 4);
+    for p in pictures {
+        for row in p.pixels.chunks(p.width * 4) {
+            pixels.extend(row);
+            pixels.resize(pixels.len() + (width - p.width) * 4, 0);
+        }
+    }
+    let png = crate::ocr::to_clear_png(&Image { width: width as i32, height: height as i32, pixels }).map_err(|e| Stop::Failed(format!("The pictures can't be saved: {e}")))?;
     let kept = pictures.iter().map(|p| Kept { names: p.names.clone(), kind: p.kind, boxes: p.boxes.clone(), width: p.width, height: p.height }).collect();
-    let head = serde_json::to_vec(&Head { at, pictures: kept }).unwrap_or_default();
+    let head = serde_json::to_vec(&Head { at, pictures: kept }).map_err(|e| Stop::Failed(e.to_string()))?;
     let mut out = (head.len() as u32).to_le_bytes().to_vec();
     out.extend(head);
-    pictures.iter().for_each(|p| out.extend(&p.pixels));
-    out
+    out.extend(png);
+    Ok(out)
 }
 
-fn from_bytes(bytes: &[u8]) -> Option<(u64, Vec<Picture>)> {
+pub fn from_bytes(bytes: &[u8]) -> Option<(u64, Vec<Picture>)> {
     let length = u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?) as usize;
     let head: Head = serde_json::from_slice(bytes.get(4..4 + length)?).ok()?;
-    let mut at = 4 + length;
+    let sheet = crate::ocr::load_clear(bytes.get(4 + length..).filter(|png| png.ends_with(PNG_END))?).ok()?;
+    let line = sheet.width as usize * 4;
+    let mut rows = sheet.pixels.chunks(line);
     let mut out = Vec::with_capacity(head.pictures.len());
     for k in head.pictures {
-        let size = k.width.checked_mul(k.height)?.checked_mul(4)?;
-        let fits = k.boxes.iter().all(|b| b.0 * CELL >= k.width && b.1 * CELL >= k.height);
+        let fits = k.width > 0 && k.width * 4 <= line && k.boxes.iter().all(|b| b.0 * CELL >= k.width && b.1 * CELL >= k.height);
         if !fits || k.names.is_empty() {
             return None;
         }
-        out.push(Picture { names: k.names, kind: k.kind, boxes: k.boxes, width: k.width, height: k.height, pixels: bytes.get(at..at + size)?.to_vec() });
-        at += size;
+        let mut pixels = Vec::with_capacity(k.width * k.height * 4);
+        for _ in 0..k.height {
+            pixels.extend(&rows.next()?[..k.width * 4]);
+        }
+        out.push(Picture { names: k.names, kind: k.kind, boxes: k.boxes, width: k.width, height: k.height, pixels });
     }
-    (at == bytes.len()).then_some((head.at, out))
+    rows.next().is_none().then_some((head.at, out))
 }
 
 /// The pictures in use. None: never downloaded, or damaged.
@@ -254,7 +272,7 @@ pub fn delete(dir: &Path) -> Result<(), String> {
     }
 }
 
-fn file(url: &str) -> String {
+pub fn file(url: &str) -> String {
     Sha256::digest(url.as_bytes()).iter().take(10).map(|b| format!("{b:02x}")).collect::<String>() + ".bin"
 }
 
@@ -276,7 +294,7 @@ pub struct Progress {
     pub bytes: u64,
 }
 
-fn client() -> Result<reqwest::Client, Stop> {
+pub fn client() -> Result<reqwest::Client, Stop> {
     // Never followed to another address.
     reqwest::Client::builder().user_agent(USER_AGENT).timeout(Duration::from_secs(25)).redirect(reqwest::redirect::Policy::none()).build().map_err(|e| Stop::Failed(e.to_string()))
 }
@@ -355,7 +373,7 @@ pub async fn download(dir: &Path, league: &str, stopped: impl Fn() -> bool + Syn
     finish(dir, &list)
 }
 
-async fn fetch(client: &reqwest::Client, dir: &Path, list: &[Wanted], address: impl Fn(&str) -> Option<Url> + Sync, stopped: impl Fn() -> bool + Sync, tell: impl Fn(Progress) + Sync) -> Result<(), Stop> {
+pub async fn fetch(client: &reqwest::Client, dir: &Path, list: &[Wanted], address: impl Fn(&str) -> Option<Url> + Sync, stopped: impl Fn() -> bool + Sync, tell: impl Fn(Progress) + Sync) -> Result<(), Stop> {
     let new = new_dir(dir);
     let missing: Vec<&Wanted> = list.iter().filter(|w| !new.join(file(&w.url)).exists()).collect();
     let mut progress = Progress { done: list.len() - missing.len(), total: list.len(), bytes: 0 };
@@ -377,7 +395,7 @@ async fn fetch(client: &reqwest::Client, dir: &Path, list: &[Wanted], address: i
                 Ok(Answer::Body(body)) => {
                     // The original is never written: only the small one.
                     let picture = small(&body, want).ok_or_else(|| Stop::Failed("The server sent something that isn't one of the pictures.".into()))?;
-                    write(&new.join(file(&want.url)), &to_bytes(0, &[picture]))?;
+                    write(&new.join(file(&want.url)), &to_bytes(0, &[picture])?)?;
                     progress.bytes += body.len() as u64;
                     progress.done += 1;
                 }
@@ -404,7 +422,7 @@ async fn fetch(client: &reqwest::Client, dir: &Path, list: &[Wanted], address: i
 }
 
 /// Every picture is there and reads well: they take the place of the ones in use.
-fn finish(dir: &Path, list: &[Wanted]) -> Result<Set, Stop> {
+pub fn finish(dir: &Path, list: &[Wanted]) -> Result<Set, Stop> {
     let mut pictures = Vec::with_capacity(list.len());
     for want in list {
         let path = new_dir(dir).join(file(&want.url));
@@ -420,7 +438,7 @@ fn finish(dir: &Path, list: &[Wanted]) -> Result<Set, Stop> {
             }
         }
     }
-    let whole = to_bytes(now(), &pictures);
+    let whole = to_bytes(now(), &pictures)?;
     write(&set_path(dir), &whole)?;
     let (set, _) = load(dir).ok_or_else(|| Stop::Failed("The pictures can't be read back.".into()))?;
     forget_unfinished(dir);

@@ -274,9 +274,13 @@ fn to_bitmap(image: &Image) -> windows::core::Result<SoftwareBitmap> {
 
 /// The image as a PNG file.
 pub fn to_png(image: &Image) -> windows::core::Result<Vec<u8>> {
+    encode(image, BitmapAlphaMode::Ignore)
+}
+
+fn encode(image: &Image, alpha: BitmapAlphaMode) -> windows::core::Result<Vec<u8>> {
     let stream = InMemoryRandomAccessStream::new()?;
     let encoder = BitmapEncoder::CreateAsync(BitmapEncoder::PngEncoderId()?, &stream)?.join()?;
-    encoder.SetPixelData(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Ignore, image.width as u32, image.height as u32, 96.0, 96.0, &image.pixels)?;
+    encoder.SetPixelData(BitmapPixelFormat::Bgra8, alpha, image.width as u32, image.height as u32, 96.0, 96.0, &image.pixels)?;
     encoder.FlushAsync()?.join()?;
     let mut png = vec![0u8; stream.Size()? as usize];
     let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0)?)?;
@@ -310,11 +314,16 @@ fn decode(bytes: &[u8], alpha: BitmapAlphaMode) -> windows::core::Result<Image> 
     Ok(Image { width, height, pixels })
 }
 
-/// A picture with its transparency, as width, height and BGRA pixels, their colours as they are in the file.
+/// A picture with its transparency, its colours as they are in the file.
 #[cfg(debug_assertions)]
-pub fn load_clear(bytes: &[u8]) -> windows::core::Result<(i32, i32, Vec<u8>)> {
-    let image = decode(bytes, BitmapAlphaMode::Straight)?;
-    Ok((image.width, image.height, image.pixels))
+pub fn load_clear(bytes: &[u8]) -> windows::core::Result<Image> {
+    decode(bytes, BitmapAlphaMode::Straight)
+}
+
+/// As a PNG file, with its transparency: `load_clear` gives the same pixels back.
+#[cfg(debug_assertions)]
+pub fn to_clear_png(image: &Image) -> windows::core::Result<Vec<u8>> {
+    encode(image, BitmapAlphaMode::Straight)
 }
 
 #[cfg(test)]
