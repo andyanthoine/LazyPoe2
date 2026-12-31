@@ -60,13 +60,18 @@ pub fn file_time() -> String {
     format!("{:04}{:02}{:02}-{:02}{:02}{:02}-{:03}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds)
 }
 
+/// What is written: an error from Windows or from the updater can hold a path, so the user's Windows name.
+fn entry(message: &str) -> String {
+    format!("{} {}", timestamp(), crate::debug::anonymize(message))
+}
+
 /// Appends a line to the log (and to the console in development), rotating under lock past MAX_SIZE.
 pub fn line(message: impl AsRef<str>) {
     let message = message.as_ref();
     #[cfg(debug_assertions)]
     eprintln!("{message}");
     let Some(path) = PATH.get() else { return };
-    let entry = format!("{} {message}", timestamp());
+    let entry = entry(message);
     let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
     append_line(path, &entry, MAX_SIZE);
 }
@@ -87,6 +92,13 @@ pub fn log_message(message: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_in_an_error_never_shows_the_windows_name() {
+        let profile = std::env::var("USERPROFILE").unwrap();
+        let line = entry(&format!("[ui] Update install failed: can't write {profile}\\AppData\\Local\\Temp\\setup.exe"));
+        assert!(line.ends_with(r"can't write %USERPROFILE%\AppData\Local\Temp\setup.exe"), "{line}");
+    }
 
     #[test]
     fn runtime_log_rotates_and_stays_bounded() {
