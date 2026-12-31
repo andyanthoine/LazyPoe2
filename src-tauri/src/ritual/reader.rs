@@ -450,6 +450,9 @@ fn verdict(pictures: &[Picture], ranked: &[(f32, usize)], unique: bool) -> (Opti
     (sure.then_some(first), score, lead)
 }
 
+/// A size tried for a reward: how it compares with the others, the size, its picture, likeness and lead.
+type Try = (f32, (usize, usize), Option<usize>, f32, f32);
+
 /// The rewards in this grid. `origin`: the image's place on screen.
 pub fn rewards(image: &Image, grid: &Grid, pictures: &[Picture], origin: (i32, i32)) -> Vec<Reward> {
     let cells = cells(image, grid);
@@ -476,7 +479,7 @@ pub fn rewards(image: &Image, grid: &Grid, pictures: &[Picture], origin: (i32, i
             spread.sort_by(f32::total_cmp);
             let grey = unique && !spread.is_empty() && spread[spread.len() / 2] < 25.0;
             let kinds: &[Kind] = if unique { &[Kind::Unique] } else { &[Kind::Omen, Kind::Stack] };
-            let mut best: Option<(f32, (usize, usize), Option<usize>, f32, f32)> = None;
+            let mut best: Option<Try> = None;
             for &(w, h) in if unique { &SIZES[..] } else { &SIZES[..1] } {
                 let inside = r + h <= ROWS && c + w <= COLUMNS;
                 let free = |y: usize, x: usize| !used[y][x] && (!starts[y][x] || (y, x) == (r, c));
