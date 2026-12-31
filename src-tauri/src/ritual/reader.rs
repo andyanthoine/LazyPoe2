@@ -168,11 +168,12 @@ fn grid(image: &Image, middle: f32, under: f32) -> Option<Grid> {
     for pitch in PITCHES.map(|p| p * ih as f32) {
         let (tall, wide) = ((pitch * ROWS as f32).round() as usize, (pitch * COLUMNS as f32).round() as usize);
         let at = |n: usize| (n as f32 * pitch).round() as usize;
-        // Its middle is under the title's.
-        let from = (middle - left as f32 - wide as f32 / 2.0 - 1.2 * pitch).max(0.0) as usize;
-        let to = ((middle - left as f32 - wide as f32 / 2.0 + 1.2 * pitch).max(0.0) as usize).min(w.saturating_sub(wide + 1));
-        let lowest = ((4.5 * pitch) as usize).min(h.saturating_sub(tall + 1));
-        for y in 0..lowest {
+        // Its middle is right under the title's.
+        let from = (middle - left as f32 - wide as f32 / 2.0 - 0.45 * pitch).max(0.0) as usize;
+        let to = ((middle - left as f32 - wide as f32 / 2.0 + 0.45 * pitch).max(0.0) as usize).min(w.saturating_sub(wide + 1));
+        // Its top is 2.17 cells under the middle of the title: less than half a cell of doubt, so never one cell too far.
+        let lowest = ((2.6 * pitch) as usize).min(h.saturating_sub(tall + 1));
+        for y in ((1.75 * pitch) as usize)..lowest {
             for x in from..to {
                 let columns: f64 = (0..=COLUMNS).map(|c| ((down[(y + tall) * w + x + at(c)] - down[y * w + x + at(c)]) / tall as f64).min(14.0)).sum();
                 let score = columns / (COLUMNS + 1) as f64;
@@ -187,48 +188,8 @@ fn grid(image: &Image, middle: f32, under: f32) -> Option<Grid> {
             }
         }
     }
-    let (score, x, y, p) = best?;
-    // A covered or full edge can win one cell too far: outside the grid, no line goes on.
-    let ends = |x0: f32, y0: f32| -> f32 {
-        let edge = |found: Vec<f32>| {
-            let last = found.len() - 1;
-            found[1].min(8.0) + found[last - 1].min(8.0) - found[0].min(8.0) - found[last].min(8.0)
-        };
-        let columns = (-1..=COLUMNS as i32)
-            .map(|c| {
-                let (u, v) = ((x0 + (c as f32 + 0.2) * p) as i32, (x0 + (c as f32 + 0.8) * p) as i32);
-                let one = |r: usize| {
-                    let y = (y0 + r as f32 * p).round() as i32;
-                    let inside = u >= 0 && v <= w as i32 && y >= 0 && y < h as i32;
-                    if inside { (along[y as usize * (w + 1) + v as usize] - along[y as usize * (w + 1) + u as usize]) as f32 / (v - u) as f32 } else { 0.0 }
-                };
-                (1..ROWS).map(one).sum::<f32>() / (ROWS - 1) as f32
-            })
-            .collect();
-        let rows = (-1..=ROWS as i32)
-            .map(|r| {
-                let (u, v) = ((y0 + (r as f32 + 0.2) * p) as i32, (y0 + (r as f32 + 0.8) * p) as i32);
-                let one = |c: usize| {
-                    let x = (x0 + c as f32 * p).round() as i32;
-                    let inside = u >= 0 && v <= h as i32 && x >= 0 && x < w as i32;
-                    if inside { (down[v as usize * w + x as usize] - down[u as usize * w + x as usize]) as f32 / (v - u) as f32 } else { 0.0 }
-                };
-                (1..COLUMNS).map(one).sum::<f32>() / (COLUMNS - 1) as f32
-            })
-            .collect();
-        edge(columns) + edge(rows)
-    };
-    let mut placed = (f32::MIN, 0.0, 0.0);
-    for dx in [-1.0, 0.0, 1.0] {
-        for dy in [-1.0, 0.0, 1.0] {
-            let (x, y) = ((x as f32 + dx * p).round(), (y as f32 + dy * p).round());
-            let clear = ends(x, y);
-            if clear > placed.0 {
-                placed = (clear, x, y);
-            }
-        }
-    }
-    Some(Grid { x: placed.1 + left as f32, y: placed.2 + top as f32, cell: p, score })
+    let (score, x, y, cell) = best?;
+    Some(Grid { x: (x + left) as f32, y: (y + top) as f32, cell, score })
 }
 
 // ---------- 2. The cells, brought to one size

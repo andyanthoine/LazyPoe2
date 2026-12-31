@@ -24,6 +24,9 @@ fn reads_real_screens() {
         let grid = window(&image, &lines, (0, 0));
         println!("{path} {}x{} text {read:?} window {:?} {grid:?}", image.width, image.height, t.elapsed());
         println!("  titles {:?}", lines.iter().filter(|l| l.text.to_lowercase().contains("vour")).collect::<Vec<_>>());
+        if std::env::var("RITUAL_LINES").is_ok() {
+            lines.iter().for_each(|l| println!("  | {},{} {}x{} {}", l.x, l.y, l.width, l.height, l.text));
+        }
         if let Some(grid) = grid {
             let t = Instant::now();
             let found = rewards(&image, &grid, &pictures, (0, 0));
