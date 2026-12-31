@@ -5,7 +5,7 @@
 // A gem without a quote has a button: labels.rs keeps the click made on it from the game and tells it
 // here (this window never gets the mouse), and that one gem is searched on the trade site.
 // The Runeshape window's prices and the Well of Souls' tiers are in one panel past its edge instead: LabelColumn.vue.
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, type ComponentPublicInstance } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, type ComponentPublicInstance } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { chosenBestColor, getSettings, themeColor, type Settings } from "../settings";
@@ -15,6 +15,9 @@ import { applyLanguage, language, t } from "../i18n";
 import { PRICE_UNITS, valueLabel } from "../prices";
 import { glassOf } from "../see-through";
 import LabelColumn, { type Column } from "../components/LabelColumn.vue";
+
+// Beta only (src/ritual): a released version has none of it.
+const RitualLayer = import.meta.env.DEV ? defineAsyncComponent(() => import("../ritual/RitualLayer.vue")) : null;
 
 interface Label {
   x: number;
@@ -191,6 +194,7 @@ onUnmounted(() => {
 
 <template>
   <div class="layer">
+    <component :is="RitualLayer" v-if="RitualLayer" :glass :colors />
     <LabelColumn v-if="column" :column :rows="shown" :hovered :keep :glass :colors @placed="placeButtons" />
     <template v-else>
     <span

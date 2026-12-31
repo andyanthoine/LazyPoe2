@@ -1,11 +1,14 @@
 <script setup lang="ts">
 // Features still being tested (marked beta).
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { chosenBestColor, getSettings, saveSettings, themeColor, type Changes, type Settings } from "../settings";
 import { chosenColumnColor } from "../column-colors";
 import { t } from "../i18n";
 import UnreadGameNote from "./UnreadGameNote.vue";
+
+// Beta only (src/ritual): a released version has none of it.
+const RitualSettings = import.meta.env.DEV ? defineAsyncComponent(() => import("../ritual/RitualSettings.vue")) : null;
 
 const settings = ref<Settings | null>(null);
 
@@ -101,6 +104,7 @@ onUnmounted(() => unlisten?.());
       <p class="help">{{ t("Of the column beside the Runeshape window, and of the tiers' at the Well of Souls. It is as see-through as the overlay. Without a colour of your own, it is your theme's.") }}</p>
       <p class="help">{{ t("The column of prices: from an idea and code by Crystilac.") }}</p>
     </div>
+    <component :is="RitualSettings" v-if="RitualSettings" :settings />
   </section>
 </template>
 

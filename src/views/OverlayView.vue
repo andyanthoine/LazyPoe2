@@ -681,7 +681,7 @@ onMounted(async () => {
     }),
   );
   unlisteners.push(
-    await listen<{ lines: ScreenLine[]; error: string | null; window: string; session: number; rumours?: { rows: string[][]; sides: [number, number] } | null; runeshape?: RuneTable | null }>("screen-read", async ({ payload }) => {
+    await listen<{ lines: ScreenLine[]; error: string | null; window: string; session: number; rumours?: { rows: string[][]; sides: [number, number] } | null; runeshape?: RuneTable | null; ritual?: import("../ritual/ritual").Favours | null }>("screen-read", async ({ payload }) => {
       if (!forMe(payload.window)) return;
       const revision = ocrRevision;
       // The game's Currency tab: its prices are already there, or about to be.
@@ -690,6 +690,12 @@ onMounted(async () => {
       // The Atlas' Uncharted Waters (expedition.rs): the island rumours. Before the prices, as it names a priced item too.
       if (payload.rumours) {
         await openScreenRead({ lines: payload.lines, error: null, rumours: payload.rumours.rows }, payload.session, payload.rumours.sides);
+        return;
+      }
+      // Beta only (src/ritual): the Ritual's Favours window. A released version has none of it.
+      if (import.meta.env.DEV && payload.ritual) {
+        const { showRitual } = await import("../ritual/show");
+        if (revision === ocrRevision) await showRitual(payload.ritual, payload.session, settings.value);
         return;
       }
       // Priced items on screen (the Runeshape tome's runes…): their prices beside each line,
@@ -717,6 +723,7 @@ onMounted(async () => {
       showScreenRead(payload.read, payload.session);
     }),
   );
+  if (import.meta.env.DEV) unlisteners.push(await (await import("../ritual/show")).prepareRitual(() => settings.value));
   // The first press as fast as the next ones: the modifiers are made ready in small steps, once the start is over.
   let readyTimer = 0;
   const stopReady = watch(
