@@ -8,7 +8,8 @@ import gemNames from "./data/gem-names.json";
 import { clearModCaches, type ModData } from "./item/possible-mods";
 import { parseItem, type ParsedItem } from "./item/parser";
 import { resolveFrench } from "./item/french";
-import { LOCAL_FILES } from "./item/local-data";
+import { languagesOf, loadLanguage, loadLanguages, LOCAL_FILES, isLate, onLanguage } from "./item/local-data";
+import { withLanguage } from "./i18n";
 import { MOD_DATA_KEY } from "./storage-room";
 import { logMessage } from "./updates";
 
@@ -82,6 +83,14 @@ export function withRelics<T extends ModData>(d: T): T {
   };
 }
 
+onLanguage((language, data) => {
+  modData[language] = data;
+  // What was worked out from the bases' and modifiers' names, without this language's.
+  clearModCaches();
+});
+// The interface in one of these languages also shows the game's own names in it.
+withLanguage((language) => (isLate(language) && !LOCAL_FILES[language] ? loadLanguage(language) : undefined));
+
 function use(downloaded: Stamped) {
   const d = { ...withGemNames({ ...withRelics(downloaded), es: downloaded.es ?? BUNDLED.es }), ...LOCAL_FILES };
   // Data built before the trade stat ids were added keeps the ones of this version.
@@ -129,7 +138,14 @@ export async function refreshModData(): Promise<void> {
   }
 }
 
-/** Parses copied item text (any language of game-words.ts) against the data in use. */
+/** Reads copied item text, its language's own words first where they aren't there yet. Fails when they can't be read. */
+export async function readCopied(text: string): Promise<ParsedItem | null> {
+  await loadLanguages(languagesOf(text));
+  return readItem(text);
+}
+
+/** Parses copied item text (any language of game-words.ts) against the data in use. Its language has to be there: see
+ *  readCopied, or readiness (local-data.ts) for what is worked out while showing. */
 export function readItem(text: string): ParsedItem | null {
   const item = parseItem(text);
   return item && resolveFrench(item, modData);

@@ -23,6 +23,7 @@
 - LazyPoe2 uses much less processor time while it waits.
 - Wealth: the image of the stash reaches the window faster.
 - The installer is smaller.
+- Russian, Korean and Traditional Chinese, the game's words and the interface's, are read only once they are needed: an item copied in one of them, or the interface set to it. The game's language and the interface's stay independent, and the first item is shown complete.
 
 **Beta only, not released**
 

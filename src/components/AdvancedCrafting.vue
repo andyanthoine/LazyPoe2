@@ -8,6 +8,7 @@ import CraftMethodPlan from "./CraftMethodPlan.vue";
 import CraftRecipePlan from "./CraftRecipePlan.vue";
 import InstilPicker from "./InstilPicker.vue";
 import { modData } from "../mod-data";
+import { readiness } from "../item/local-data";
 import { language, t } from "../i18n";
 import { gameName, itemModText } from "../i18n-game";
 import { craftingText } from "../crafting-text";
@@ -64,7 +65,8 @@ const ORDER = { yes: 0, maybe: 1, no: 2, info: 3 };
 
 /** A method's name: the game's, or LazyPoe2's own. */
 const methodName = (name: string) => (name === INSTILLING ? t(name) : gameName(name));
-const matching = computed(() => searchMethods(methods.value, query.value, methodName));
+/** Found by a passive's name in any language too: the one typed is read first. */
+const matching = computed(() => readiness(query.value) && searchMethods(methods.value, query.value, methodName));
 const found = computed(() => (onlyUsable.value ? matching.value.filter(usable) : matching.value));
 const families = computed(() =>
   CRAFT_FAMILIES.map((f) => {

@@ -1,14 +1,11 @@
 // Interface language: English (default), French, Spanish, Russian, Korean or Traditional Chinese. Texts are written in
-// English in the code; t() gives their version in DICTIONARIES (French: FR below; a file each for the others), and the
-// English one when it is missing. Templates use {name} for values; texts built in code (currency
+// English in the code; t() gives their version in DICTIONARIES (French: FR below; a file each for the others, some read
+// only once chosen: LATE), and the English one when it is missing. Templates use {name} for values; texts built in code (currency
 // notes…) are matched against the templates, sentence by sentence.
 // To add a language: LANGUAGES here, its dictionary, its flag (LanguageFlag.vue) and game-words.ts.
 
 import { ref } from "vue";
 import { ES } from "./i18n-es";
-import { RU } from "./i18n-ru";
-import { KO } from "./i18n-ko";
-import { ZH_HANT } from "./i18n-zh-Hant";
 
 /** Each language of the interface, by its own name, in the order of the language menu. */
 export const LANGUAGES = { en: "English", fr: "Français", es: "Español", ru: "Русский", ko: "한국어", "zh-Hant": "繁體中文" } as const;
@@ -18,12 +15,61 @@ export type LanguageSetting = "auto" | Language;
 export const BETA_LANGUAGES: readonly Language[] = ["es", "ru", "ko", "zh-Hant"];
 export const isBetaLanguage = (code: Language) => BETA_LANGUAGES.includes(code);
 
+/** The language shown: only once all its texts are there. */
 export const language = ref<Language>("en");
+/** The language asked for, when its texts couldn't be read: what was shown stays. */
+export const languageFailed = ref<Language | null>(null);
+/** The language asked for last. */
+let wanted: Language = "en";
+/** The language last shown, for the next window that opens: the settings come after its first texts (as the theme's). */
+const LANGUAGE_CACHE_KEY = "lazypoe2.language";
+
+type Texts = Record<string, string>;
+/** Not in every window's code: read when the interface is in one of them. */
+const LATE: Partial<Record<Language, () => Promise<Texts>>> = {
+  ru: async () => (await import("./i18n-ru")).RU,
+  ko: async () => (await import("./i18n-ko")).KO,
+  "zh-Hant": async () => (await import("./i18n-zh-Hant")).ZH_HANT,
+};
+/** Undefined when the dictionary is already there. */
+export function loadDictionary(code: Language): Promise<void> | undefined {
+  const load = LATE[code];
+  if (!load || DICTIONARIES[code]) return undefined;
+  return load().then((texts) => { DICTIONARIES[code] = texts; });
+}
+const others: ((code: Language) => Promise<void> | undefined)[] = [];
+/** What else a window needs before it shows a language (mod-data.ts: the game's own names). */
+export const withLanguage = (load: (code: Language) => Promise<void> | undefined) => void others.push(load);
+
+/** Shows the language asked for, at once when nothing has to be read first. After a failure, called again, it tries again. */
+export function languageReady(): Promise<void> {
+  const code = wanted;
+  const show = () => {
+    // Another one was chosen meanwhile.
+    if (wanted !== code) return;
+    languageFailed.value = null;
+    language.value = code;
+    document.documentElement.lang = code;
+    try { localStorage.setItem(LANGUAGE_CACHE_KEY, code); } catch { /* Storage unavailable: the settings still apply. */ }
+  };
+  const reads = [loadDictionary(code), ...others.map((load) => load(code))].filter((read) => !!read);
+  if (!reads.length) { show(); return Promise.resolve(); }
+  return Promise.all(reads).then(show, (e) => {
+    console.error(e);
+    if (wanted === code) languageFailed.value = code;
+  });
+}
 
 /** "auto" never picks Spanish, Russian, Korean nor Traditional Chinese yet: a native speaker has to proofread them first. */
-export function applyLanguage(setting: LanguageSetting | undefined) {
-  language.value = setting && setting !== "auto" && setting in LANGUAGES ? setting : navigator.language.startsWith("fr") ? "fr" : "en";
-  document.documentElement.lang = language.value;
+export function applyLanguage(setting: LanguageSetting | undefined): Promise<void> {
+  wanted = setting && setting !== "auto" && setting in LANGUAGES ? setting : navigator.language.startsWith("fr") ? "fr" : "en";
+  return languageReady();
+}
+/** Before the first render: the language last shown, or the settings' own where none was yet. */
+export async function applyStartupLanguage(saved: () => Promise<LanguageSetting | undefined>): Promise<void> {
+  let last: string | null = null;
+  try { last = localStorage.getItem(LANGUAGE_CACHE_KEY); } catch { /* Storage unavailable. */ }
+  await applyLanguage(last && last in LANGUAGES ? (last as Language) : await saved().catch(() => undefined));
 }
 
 const FR: Record<string, string> = {
@@ -2578,7 +2624,7 @@ const FR: Record<string, string> = {
   "Options → Item check can show a percentage beside each modifier, off by default: its value divided by the best one possible on this base, all tiers together. When the item level is too low for the best tier, the best stays the same and the hover text gives what this level allows. With several values, it is their average. The gear score doesn't use it.": "Options → Vérif. des objets peut afficher un pourcentage à côté de chaque modificateur, désactivé par défaut : sa valeur divisée par la meilleure possible sur cette base, tous tiers confondus. Quand le niveau d'objet est trop bas pour le meilleur tier, le maximum reste le même et le survol donne ce que ce niveau permet. Avec plusieurs valeurs, c'est leur moyenne. Le score d'équipement n'en tient pas compte.",
 };
 
-const DICTIONARIES: Record<Exclude<Language, "en">, Record<string, string>> = { fr: FR, es: ES, ru: RU, ko: KO, "zh-Hant": ZH_HANT };
+const DICTIONARIES: Partial<Record<Language, Texts>> = { fr: FR, es: ES };
 
 /**
  * Templates with values, as regular expressions (built once): both dictionaries have the same keys.
@@ -2641,8 +2687,8 @@ function matchSentence(sentence: string, texts: Record<string, string>): string 
  * sentence by sentence when it matches the dictionary, and kept in English otherwise.
  */
 export function t(english: string, vars?: Record<string, string | number>): string {
-  if (language.value === "en") return vars ? fill(english, vars) : english;
   const texts = DICTIONARIES[language.value];
+  if (!texts) return vars ? fill(english, vars) : english;
   if (vars) return fill(texts[english] ?? english, vars);
   const whole = matchSentence(english, texts);
   if (whole) return whole;

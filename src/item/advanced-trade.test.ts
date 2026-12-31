@@ -1,3 +1,4 @@
+import "../every-language";
 import { afterEach, describe, expect, it } from "vitest";
 import official from "./fixtures/trade-filters-official.json";
 import rareGloves from "./fixtures/rare-gloves.txt?raw";

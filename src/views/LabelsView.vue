@@ -159,7 +159,7 @@ onMounted(async () => {
   document.documentElement.classList.add("labels");
   const applySettings = (s: Settings | null) => {
     settings.value = s;
-    applyLanguage(s?.language);
+    if (s) applyLanguage(s.language);
     enabled = s?.screenRead ?? false;
     if (!enabled) close();
     const own = chosenBestColor(s?.screenReadBestColor);

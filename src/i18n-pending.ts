@@ -55,4 +55,7 @@ export const PENDING_TRANSLATION: readonly string[] = [
   "There is no suggested price with fewer than 5 sellers, prices too far apart, or currencies whose rate isn't known. The listings stay under it: compare them with yours.",
   "Very broad search, beside the price of a rare or magic item, means that more than 200 listings match, not that their prices are far apart. The cheapest ones may have little in common with your item, which may be worth more: tick more lines for a more accurate price.",
   "In Simple, a line says which filters count in the search without being shown there. Currency shows poe.ninja's price first, and asks for the trade site's sellers only when you press Show the sellers.",
+  "The words of this item's language couldn't be loaded. Please try again.",
+  "{language} couldn't be loaded.",
+  "Try again",
 ];

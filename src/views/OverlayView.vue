@@ -39,8 +39,9 @@ import MarketView from "../components/MarketView.vue";
 import { exchangeUrl, marketName } from "../item/market";
 import type { ParsedItem } from "../item/parser";
 import { canPriceCheck } from "../item/gem-trade";
-import { readItem } from "../mod-data";
-import { applyLanguage, t } from "../i18n";
+import { readCopied, readItem } from "../mod-data";
+import { canRead, isLate, loadLanguage, LOCAL_FILES } from "../item/local-data";
+import { applyLanguage, languageFailed, languageReady, t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
 import type { ItemCopyEvent } from "../events";
 import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type PriceView, type Settings } from "../settings";
@@ -77,6 +78,8 @@ const item = ref<ParsedItem | null>(null);
 const lastItem = ref<ParsedItem | null>(null);
 /** Its copied text, for another overlay window. */
 let lastText = "";
+/** What was asked to be shown, copies and screen reads: one still waiting for its language gives way to the next. */
+let asks = 0;
 /** The item checked a screen read may be about: the one shown if it can get modifiers, else the last. */
 const tierItem = computed(() => screenItem(item.value, lastItem.value, modData));
 /** The copied text of the item shown (saved as "my gear" on request). */
@@ -108,7 +111,8 @@ watch(item, () => {
 const error = ref<string | null>(null);
 const panel = ref<HTMLElement | null>(null);
 const settings = ref<Settings | null>(null);
-watch(() => settings.value?.language, applyLanguage, { immediate: true });
+// Until the settings are there: the language last shown (main.ts).
+watch(() => settings.value?.language, (setting) => setting && applyLanguage(setting), { immediate: true });
 watch(() => settings.value?.textColors, applyTextColors, { immediate: true, deep: true });
 // Every background lets the game show through as much as the user chose (theme.css: --glass).
 const glass = computed(() => glassOf(settings.value?.overlay.opacity));
@@ -755,9 +759,15 @@ onMounted(async () => {
   );
   unlisteners.push(
     // A screen read asked to another window, which is pinned: with the item its tiers are for.
-    await listen<{ window: string; read: NonNullable<typeof screenRead.value>; session: number; sides?: [number, number] | null; text: string }>("screen-read-here", ({ payload }) => {
+    await listen<{ window: string; read: NonNullable<typeof screenRead.value>; session: number; sides?: [number, number] | null; text: string }>("screen-read-here", async ({ payload }) => {
       if (!forMe(payload.window)) return;
-      if (payload.text) lastItem.value = readItem(payload.text);
+      if (payload.text && !canRead(payload.text)) {
+        const ask = ++asks;
+        // Without its words: the read is shown, without the item.
+        const read = await readCopied(payload.text).catch(() => null);
+        if (ask !== asks) return;
+        lastItem.value = read;
+      } else if (payload.text) lastItem.value = readItem(payload.text);
       lastText = payload.text;
       avoid = payload.sides ?? undefined;
       showScreenRead(payload.read, payload.session);
@@ -795,10 +805,15 @@ onMounted(async () => {
   );
   // Alt held on an item: the game's own tooltip, read once, gets the colours of the user's marks.
   unlisteners.push(
-    await listen<{ session: number; window: string; tooltip: ReadTooltip; language: TooltipLanguage | null }>("tooltip-read", ({ payload }) => {
+    await listen<{ session: number; window: string; tooltip: ReadTooltip; language: TooltipLanguage | null }>("tooltip-read", async ({ payload }) => {
       const colors = settings.value?.tooltipMarks;
       if (!forMe(payload.window) || !colors?.enabled) return;
       const start = performance.now();
+      // Only the first time, when no item was copied yet in this language.
+      const spoken = payload.language ?? undefined;
+      if (isLate(spoken) && !LOCAL_FILES[spoken]) {
+        try { await loadLanguage(spoken); } catch (e) { return debugLog(`Alt colours: ${e}`); }
+      }
       const marks = tooltipMarks(payload.tooltip, modData, profileRules(settings.value), colors, mapProfile(settings.value), payload.language, waystoneStats(settings.value));
       // Told even with nothing to colour: a problem recording says why nothing shows.
       invoke("show_tooltip_marks", { session: payload.session, took: Math.round(performance.now() - start), ...marks }).catch((e) => debugLog(`Alt colours: ${e}`));
@@ -813,23 +828,36 @@ onMounted(async () => {
   unlisteners.push(
     await listen<ItemCopyEvent>("item-copy", async ({ payload }) => {
       if (!forMe(payload.window)) return;
+      const ask = ++asks;
+      if (languageFailed.value) void languageReady();
       if (payload.status !== "copied" && kept()) {
         // Nothing copied: what is pinned stays, and Advanced Crafting or Trading opens in another window, on the same item.
         const { trade } = payload;
         if (trade !== "craft" && trade !== "advanced") return;
         if (await showElsewhere("item-copy", itemText.value ? { status: "copied", text: itemText.value, trade } : { ...payload })) return;
       }
+      let read: ParsedItem | null = null;
+      let failed = "";
+      if (payload.status === "copied") {
+        if (canRead(payload.text)) read = readItem(payload.text);
+        else {
+          // The first item in its language: nothing changes on screen until its words are there.
+          const { closings } = lifetime;
+          try { read = await readCopied(payload.text); } catch (e) { failed = String(e); }
+          if (ask !== asks || closings !== lifetime.closings) return;
+        }
+      }
       if (notice.value) notice.value.alone = false;
       screenRead.value = null;
       if (payload.status === "copied") {
-        item.value = readItem(payload.text);
+        item.value = read;
         if (item.value) rememberItem(item.value, payload.text);
         if (item.value && hasModPool(item.value, modData)) {
           lastItem.value = item.value;
           lastText = payload.text;
         }
         itemText.value = payload.text;
-        error.value = item.value ? null : t("This text is not a Path of Exile 2 item.");
+        error.value = item.value ? null : t(failed || "This text is not a Path of Exile 2 item.");
         tradeMode.value = payload.trade === "panel" && !!item.value && (tradeable.value || !!market.value);
         // A waystone or tablet copied with the mod check: the map check first.
         mapView.value = isMap.value && payload.trade !== "panel" && payload.trade !== "site" && payload.trade !== "craft" && payload.trade !== "advanced";
@@ -1070,6 +1098,7 @@ async function openScreenRead(read: NonNullable<typeof screenRead.value>, sessio
   showScreenRead(read, session);
 }
 function showScreenRead(read: NonNullable<typeof screenRead.value>, session: number) {
+  asks++;
   if (notice.value) notice.value.alone = false;
   screenRead.value = read;
   tradeMode.value = false;

@@ -2,7 +2,7 @@
 import AppIcon from "../components/AppIcon.vue";
 import { computed, onMounted, onUnmounted, provide, ref, watch } from "vue";
 import { OPEN_OPTIONS } from "../options-place";
-import { applyLanguage, t } from "../i18n";
+import { applyLanguage, languageFailed, languageReady, LANGUAGES, t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import OptionsPanel from "../components/OptionsPanel.vue";
@@ -29,7 +29,8 @@ import { marketName } from "../item/market";
 import MarketView from "../components/MarketView.vue";
 import type { ParsedItem } from "../item/parser";
 import type { ItemCopyEvent } from "../events";
-import { modData, modDataVersion, readItem, refreshModData } from "../mod-data";
+import { modData, modDataVersion, readCopied, readItem, refreshModData } from "../mod-data";
+import { canRead } from "../item/local-data";
 import { profileRules, saveProfileRules } from "../profiles";
 
 const item = ref<ParsedItem | null>(null);
@@ -79,7 +80,8 @@ const pinned = ref(false);
 watch([optionsOpen, helpOpen], ([options, help]) => { if (options || help) wealthOpen.value = false; });
 watch(optionsOpen, (open) => open && (helpOpen.value = false));
 watch(helpOpen, (open) => open && (optionsOpen.value = false));
-watch(() => settings.value?.language, applyLanguage, { immediate: true });
+// Until the settings are there: the language last shown (main.ts).
+watch(() => settings.value?.language, (setting) => setting && applyLanguage(setting), { immediate: true });
 watch(() => settings.value?.textColors, applyTextColors, { immediate: true, deep: true });
 watch(() => settings.value?.overlay.strikeRemoved, applyStrikeRemoved, { immediate: true });
 /** Donors don't see the donate bar. */
@@ -117,15 +119,26 @@ async function saveGear(slot: string, text: string | null) {
  * Shows an item. A copy in game (fromGame) keeps the options or help open: the overlay shows the
  * item, and the main window (often pinned on the options) stays where it was, the item ready behind.
  */
-function showItem(text: string, fromGame = false) {
+async function showItem(text: string, fromGame = false) {
   if (!fromGame) {
     openedFrom = null;
     optionsOpen.value = false;
   }
+  const asked = ++shows;
+  let read: ParsedItem | null = null;
+  let failed = "";
+  // The first item in its language: shown once its words are there, unless another one was copied meanwhile.
+  if (canRead(text)) read = readItem(text);
+  else {
+    try { read = await readCopied(text); } catch (e) { failed = String(e); }
+    if (asked !== shows) return;
+  }
   itemText.value = text;
-  item.value = readItem(text);
-  error.value = item.value ? null : t("This text is not a Path of Exile 2 item.");
+  item.value = read;
+  error.value = read ? null : t(failed || "This text is not a Path of Exile 2 item.");
 }
+/** Items asked for, and copies that failed: only the last one is shown. */
+let shows = 0;
 
 let stopUpdates: (() => void) | undefined;
 let unlisten: UnlistenFn | undefined;
@@ -177,7 +190,7 @@ onMounted(async () => {
     unlistenSearch = await listen<string>("options-search", ({ payload }) => (optionsSearch.value = { text: payload }));
     unlisten = await listen<ItemCopyEvent>("item-copy", ({ payload }) => {
       if (payload.status === "copied") showItem(payload.text, true);
-      else error.value = t(payload.error);
+      else { shows++; error.value = t(payload.error); }
     });
   } catch {
     // Running in a plain browser (frontend development): no Tauri events.
@@ -223,6 +236,10 @@ onUnmounted(() => {
     <div v-if="debugState.recording" class="note-bad recording-banner">
       <span class="dot"></span> {{ t("Recording a problem") }}
       <button @click="optionsOpen = true">{{ t("Options") }}</button>
+    </div>
+    <div v-if="languageFailed" class="note-bad update-banner" role="alert">
+      {{ t("{language} couldn't be loaded.", { language: LANGUAGES[languageFailed] }) }}
+      <button @click="languageReady()">{{ t("Try again") }}</button>
     </div>
     <div v-if="updateState.available" class="note-good update-banner">
       {{ t("LazyPoe2 {version} is available.", { version: updateState.available.version }) }}

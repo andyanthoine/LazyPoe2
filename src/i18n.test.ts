@@ -1,3 +1,4 @@
+import "./every-language";
 import { describe, expect, it, vi } from "vitest";
 import { applyLanguage, language, t } from "./i18n";
 import { itemModText, modText, gameName, tradeTexts } from "./i18n-game";
