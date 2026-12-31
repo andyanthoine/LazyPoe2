@@ -9,10 +9,10 @@ import { clearModCaches, type ModData } from "./item/possible-mods";
 import { parseItem, type ParsedItem } from "./item/parser";
 import { resolveFrench } from "./item/french";
 import { LOCAL_FILES } from "./item/local-data";
+import { MOD_DATA_KEY } from "./storage-room";
 import { logMessage } from "./updates";
 
 const REMOTE_URL = "https://raw.githubusercontent.com/andyanthoine/LazyPoe2/main/src/data/mod-data.json";
-const STORAGE_KEY = "lazypoe2.modData";
 const CHECKED_KEY = "lazypoe2.modDataChecked";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -95,10 +95,14 @@ function use(downloaded: Stamped) {
 function loadSaved() {
   if (typeof localStorage === "undefined") return; // tests
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
-    if (isUsable(saved) && isNewer(saved)) use(saved);
+    const text = localStorage.getItem(MOD_DATA_KEY);
+    if (text === null) return;
+    const saved = JSON.parse(text);
+    // Older than the copy of this version (the app was updated since): only room and time lost at each start.
+    if (!isUsable(saved) || !isNewer(saved, BUNDLED)) localStorage.removeItem(MOD_DATA_KEY);
+    else if (isNewer(saved)) use(saved);
   } catch {
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(MOD_DATA_KEY);
   }
 }
 
@@ -116,7 +120,7 @@ export async function refreshModData(): Promise<void> {
     const remote: unknown = await response.json();
     localStorage.setItem(CHECKED_KEY, String(Date.now()));
     if (!isUsable(remote) || !isNewer(remote)) return;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(remote));
+    localStorage.setItem(MOD_DATA_KEY, JSON.stringify(remote));
     use(remote);
     logMessage(`Mod data updated to ${remote.version} (${remote.generatedAt}).`);
     await emit("mod-data-updated");
