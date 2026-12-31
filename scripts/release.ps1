@@ -38,7 +38,7 @@ Invoke-Npm @('run', 'tauri', 'build')
 
 # Beta only (src-tauri/src/ritual): nothing of it may be in a released version.
 $program = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path 'src-tauri\target\release\lazy-poe2.exe')))
-foreach ($word in 'ritual_download', 'show_ritual', 'ritual-beta', 'Ritual pictures') {
+foreach ($word in 'ritual_download', 'ritual-download', 'ritual_status', 'ritual-status', 'show_ritual', 'show-ritual', 'ritual-beta', 'Ritual pictures', 'Ritual rewards') {
     if ($program.Contains($word)) { throw "The Ritual prices are for the beta only, and this version has them: $word" }
 }
 

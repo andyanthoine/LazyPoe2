@@ -49,6 +49,8 @@ it("in Rust, everything that names it is for the development build alone", () =>
 it("a release has neither its commands nor its permissions", () => {
   expect(buildRs).toMatch(/let beta = std::env::var\("PROFILE"\)\.is_ok_and\(\|p\| p == "debug"\);/);
   expect(buildRs).toContain("BETA_COMMANDS.iter().filter(|_| beta)");
+  // Left by a debug build in the same folder: their names went into the program.
+  expect(buildRs).toMatch(/if !beta \{\s*for command in BETA_COMMANDS \{[\s\S]*?remove_file/);
   expect(buildRs).toContain('if beta { "./capabilities*/**/*" } else { "./capabilities/**/*" }');
   expect(Object.values(CAPS).filter((c) => /ritual/i.test(c))).toEqual([]);
   expect(JSON.stringify(tauriConf)).not.toMatch(/ritual|capabilities-beta/i);
