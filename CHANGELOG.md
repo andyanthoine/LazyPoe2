@@ -1,6 +1,14 @@
 # Changelog
 ## Unreleased
 
+**Price check: a simple view**
+
+- **Simple** and **Full**, under the item's name, choose how much the price check shows. Simple is one column: a suggested price, the prices it comes from, about five lines to tick and the four cheapest listings, with their gear score in its colour. Full is the price check as it was, and stays the default. Your last choice is kept, and Options → Price check has it too.
+- Changing view keeps the search, its prices and your ticks, and sends nothing to the trade site. In Simple, a line says which filters count without being shown.
+- The suggested price is the middle one of the 10 cheapest listings, each seller counted once, currencies compared at poe.ninja's rates. These are asking prices, not sales. There is none, and it says why, with fewer than 5 sellers, prices too far apart, unknown rates, or a rare or magic item with more than 200 matches: the cheapest ones then have little in common with yours.
+- Currency in Simple: poe.ninja's price, the stack and the last 7 days. The trade site's sellers are asked for only with **Show the sellers**.
+- These new texts are in English for now, whatever the language.
+
 **Fixed**
 
 - A league that starts while LazyPoe2 is running is noticed within the hour, not at the next start.
