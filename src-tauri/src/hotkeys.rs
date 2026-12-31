@@ -328,8 +328,7 @@ pub fn watch_show_window_key(app: AppHandle) {
         std::thread::sleep(Duration::from_millis(20));
         // The settings are read twice a second, not at each poll.
         if refreshed.elapsed() >= Duration::from_millis(500) {
-            let current = settings::current(&app);
-            bindings = [current.shortcuts.show_window, current.alt_shortcuts.show_window]
+            bindings = settings::read(&app, |s| [s.shortcuts.show_window.clone(), s.alt_shortcuts.show_window.clone()])
                 .into_iter()
                 .filter(|b| b.is_set() && !b.is_mouse())
                 .collect();

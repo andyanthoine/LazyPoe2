@@ -1024,7 +1024,11 @@ pub struct SettingsState {
 
 impl SettingsState {
     fn get(&self, load: impl FnOnce() -> Settings) -> Settings {
-        self.current.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(load).clone()
+        self.read(load, Settings::clone)
+    }
+
+    fn read<T>(&self, load: impl FnOnce() -> Settings, part: impl FnOnce(&Settings) -> T) -> T {
+        part(self.current.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(load))
     }
 
     /// Changes the settings as they are now. Nothing changes when `change` or `write` fails.
@@ -1270,6 +1274,12 @@ pub fn load(app: &AppHandle) -> Settings {
 
 pub fn current(app: &AppHandle) -> Settings {
     app.state::<SettingsState>().get(|| load(app))
+}
+
+/// Only a part of the settings, without copying them all: for what looks at them many times a second.
+/// `part` only reads: the settings are held meanwhile.
+pub fn read<T>(app: &AppHandle, part: impl FnOnce(&Settings) -> T) -> T {
+    app.state::<SettingsState>().read(|| load(app), part)
 }
 
 #[tauri::command]

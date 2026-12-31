@@ -162,7 +162,8 @@ pub fn note_in_front(app: &AppHandle) -> bool {
         .any(|(label, w)| label.starts_with("note-") && w.hwnd().is_ok_and(|h| h.0 as isize == front))
 }
 pub fn unlocked(app: &AppHandle) -> bool {
-    app.get_webview_window("main").is_some_and(|w| {
+    // Another application in front: no need to ask the windows (see overlay::is_focused).
+    crate::win::foreground_is_ours() && app.get_webview_window("main").is_some_and(|w| {
         menu_editable(
             w.is_visible().unwrap_or(false),
             w.is_minimized().unwrap_or(true),
@@ -428,26 +429,25 @@ pub fn lock_all(app: &AppHandle) {
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         loop {
-            let s = settings::current(&app);
-            let editable = unlocked(&app);
+            let pinned: Vec<(u64, Appearance)> = settings::read(&app, |s| {
+                s.note_details.iter().filter(|d| d.appearance.pinned).map(|d| (d.id, d.appearance.clone())).collect()
+            });
+            // Asked to the windows only for a note on screen: each question wakes the app's main thread.
+            let editable = !pinned.is_empty() && unlocked(&app);
             {
                 // Only a note taken off the screen (hidden or deleted) loses its window.
                 for (label, w) in app.webview_windows() {
                     if let Ok(id) = identity(&label)
-                        && !s.note_details.iter().any(|d| d.id == id && d.appearance.pinned)
+                        && !pinned.iter().any(|(shown, _)| *shown == id)
                     {
                         set_moving(&label, None);
                         forget_lock(&label);
                         let _ = w.destroy();
                     }
                 }
-                for d in &s.note_details {
-                    if !d.appearance.pinned {
-                        continue;
-                    }
-                    let mut a = d.appearance.clone();
+                for (id, mut a) in pinned {
                     a.normalize();
-                    let label = format!("note-{}", d.id);
+                    let label = format!("note-{id}");
                     let w = if let Some(w) = app.get_webview_window(&label) {
                         w
                     } else {

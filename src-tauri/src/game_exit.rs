@@ -37,7 +37,7 @@ static WATCH: Mutex<Watch> = Mutex::new(Watch { seen: false, gone_since: None })
 
 /// Called on each pass of the game check; quits like the tray's Quit when it is time.
 pub fn tick(app: &AppHandle, game_running: bool) {
-    let enabled = crate::settings::current(app).quit_with_game;
+    let enabled = crate::settings::read(app, |s| s.quit_with_game);
     let quit = WATCH.lock().map(|mut w| w.observe(enabled, game_running, Instant::now())).unwrap_or(false);
     if quit {
         crate::log::line("Quitting: Path of Exile 2 closed.");
