@@ -1,4 +1,19 @@
 # Changelog
+## Unreleased
+
+**Fixed**
+
+- A league that starts while LazyPoe2 is running is noticed within the hour, not at the next start.
+- Wealth: when the storage is full, the space taken by the downloaded mod data is given to your records, which could no longer be saved. Mod data older than the one LazyPoe2 comes with is dropped.
+- **Copy diagnostic info** and the log: an error that names a file no longer shows your Windows user name. A problem recording no longer says which seller an Advanced Trading search asked for.
+
+**Lighter**
+
+- Each window loads only its own part of the program: less memory, above all for each screen note and for the price labels.
+- LazyPoe2 uses much less processor time while it waits.
+- Wealth: the image of the stash reaches the window faster.
+- The installer is smaller.
+
 ## 0.3.63
 
 **Price check: the results beside the filters, no longer under them**
