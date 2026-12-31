@@ -160,3 +160,10 @@ it("a text not translated yet stays whole in English, in every language", () => 
   }
   language.value = "en";
 });
+
+it("a range of prices is translated, without taking other texts with \"to\"", () => {
+  language.value = "fr";
+  expect(t("{low} to {high}", { low: 4, high: "7 Divine" })).toBe("4 à 7 Divine");
+  expect(t("Something going to nowhere.")).toBe("Something going to nowhere.");
+  language.value = "en";
+});
