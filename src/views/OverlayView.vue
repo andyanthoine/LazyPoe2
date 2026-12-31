@@ -102,6 +102,7 @@ async function saveGear(slot: string, text: string | null) {
 }
 // Each item shown: prices refreshed if they're over an hour old (one request at most).
 watch(item, () => {
+  leagues.check();
   if (settings.value?.prices) refreshPrices(settings.value.prices);
 });
 const error = ref<string | null>(null);

@@ -95,7 +95,6 @@ function loadSnapshot(): Snapshot | null {
   }
 }
 
-/** Trade leagues, without the leftovers of the game's Early Access. */
 // Prices fetched in another window (the options' refresh button): shown here too.
 window.addEventListener("storage", (e) => {
   if (e.key === STORAGE_KEY) prices.snapshot = loadSnapshot();
@@ -107,10 +106,23 @@ function adoptNewer() {
   if (stored && (!prices.snapshot || stored.fetchedAt > prices.snapshot.fetchedAt || (stored.league === prices.snapshot.league && stored.fetchedAt === prices.snapshot.fetchedAt && (stored.categories ?? 0) > (prices.snapshot.categories ?? 0)))) prices.snapshot = stored;
 }
 
+/** After a refusal, how long the leagues already known are kept before asking again. */
+const LEAGUES_RETRY = 5 * 60 * 1000;
+/** From when the leagues are asked again: a new one can start while the app runs. */
+let leaguesUntil = Infinity;
+let askingLeagues: Promise<PriceLeague[]> | null = null;
+/** Trade leagues, without the leftovers of the game's Early Access. Asked at most once an hour. */
 export async function loadLeagues(): Promise<PriceLeague[]> {
-  if (!prices.leagues.length) {
-    const all = await invoke<PriceLeague[]>("price_leagues");
-    prices.leagues = all.filter((l) => !/early access/i.test(l.name));
+  if (prices.leagues.length && Date.now() < leaguesUntil) return prices.leagues;
+  try {
+    const all = await (askingLeagues ??= invoke<PriceLeague[]>("price_leagues").finally(() => (askingLeagues = null)));
+    const leagues = all.filter((l) => !/early access/i.test(l.name));
+    if (!leagues.length && prices.leagues.length) throw new Error("poe.ninja lists no league");
+    prices.leagues = leagues;
+    leaguesUntil = Date.now() + MAX_AGE;
+  } catch (e) {
+    if (!prices.leagues.length) throw e;
+    leaguesUntil = Date.now() + LEAGUES_RETRY;
   }
   return prices.leagues;
 }
