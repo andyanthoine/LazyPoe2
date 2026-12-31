@@ -9,8 +9,8 @@ export interface Ask { amount: number; currency: string }
 export interface AskingPrice {
   /** The middle one of the cheapest sellers' prices; undefined: `why`. */
   price?: Ask;
-  /** Why there is none: too few sellers, prices too far apart, listings that can't be compared, or a search too broad. */
-  why?: "few" | "apart" | "rates" | "broad";
+  /** Why there is none: too few sellers, prices too far apart, or listings that can't be compared. */
+  why?: "few" | "apart" | "rates";
   /** The cheapest and the dearest of the listings read (undefined: none can be compared). */
   low?: Ask;
   high?: Ask;
@@ -19,7 +19,7 @@ export interface AskingPrice {
   sellers: number;
   /** Left out: their currency has no rate here. */
   unrated: number;
-  /** What the listings look like. */
+  /** What the listings look like. "broad": a price all the same, with BROAD_NOTE. */
   look: "many" | "some" | "few" | "apart" | "broad";
 }
 
@@ -33,9 +33,9 @@ const MANY = 20;
 const APART = 2;
 const TOO_FAR = 5;
 /**
- * Listings for sale from which the cheapest ones say nothing of a rare item: they only have the lines ticked, and
- * nothing else of worth. Real answers of 31 December 2026: the same gloves ask 1 Exalted with 3 lines ticked (19,738
- * found) and 2 to 28 Divine with 8 (19 found).
+ * Listings for sale above which the cheapest ones say little of a rare item: they only have the lines ticked, and
+ * nothing else of worth. Their price comes with a warning. Real answers of 31 December 2026: the same gloves ask
+ * 1 Exalted with 3 lines ticked (19,738 found) and 2 to 28 Divine with 8 (19 found).
  */
 const BROAD = 200;
 
@@ -61,12 +61,12 @@ export function askingPrice(listings: readonly Priced[], total: number, league: 
   const last = sellers.length - 1;
   const spread = last < 1 ? 1 : sellers[Math.ceil(last * 0.75)]!.value / sellers[Math.floor(last * 0.25)]!.value;
   const few = sellers.length < LEAST_SELLERS;
-  const why = few ? (read.length - rated.length > 0 && read.length >= LEAST_SELLERS ? "rates" : "few") : !known && total > BROAD ? "broad" : spread > TOO_FAR ? "apart" : undefined;
+  const why = few ? (read.length - rated.length > 0 && read.length >= LEAST_SELLERS ? "rates" : "few") : spread > TOO_FAR ? "apart" : undefined;
   return {
     ...(why ? { why } : { price: ask(sellers[last >> 1]) }),
     low: ask(rated[0]), high: ask(rated[rated.length - 1]),
     read: rated.length, sellers: sellers.length, unrated: read.length - rated.length,
-    look: why === "broad" ? "broad" : few || total < READ ? "few" : spread > APART ? "apart" : total >= MANY ? "many" : "some",
+    look: few || total < READ ? "few" : !why && !known && total > BROAD ? "broad" : spread > APART ? "apart" : total >= MANY ? "many" : "some",
   };
 }
 
@@ -78,10 +78,11 @@ export const LOOKS: Record<AskingPrice["look"], string> = {
   apart: say("Prices far apart"),
   broad: say("Very broad search"),
 };
+/** Beside the price of a very broad search: how many match, not how far apart they ask. */
+export const BROAD_NOTE = say("{n} listings match the ticked lines, so your item may be worth more. Tick more lines for a more accurate price.");
 /** Without a price: what is said in its place, and why. */
 export const NO_PRICE: Record<NonNullable<AskingPrice["why"]>, [title: string, text: string]> = {
   few: [say("Too few sellers"), say("With fewer than 5 sellers, a price would be a guess.")],
   apart: [say("Prices too far apart"), say("No single price stands for these listings: compare them with your item.")],
   rates: [say("Can't be compared"), say("Most of these listings ask for currencies whose rate isn't known.")],
-  broad: [say("Search too broad"), say("So many listings match that the cheapest ones have little in common with your item. Tick more lines, then press Search prices.")],
 };

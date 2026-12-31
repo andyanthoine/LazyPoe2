@@ -72,7 +72,7 @@ it("every text of the saved crafts and trades is listed", () => {
 it("every text about a suggested price is listed", () => {
   const files = import.meta.glob("./item/suggested-price.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   const texts = Object.values(files).flatMap((source) => [...source.matchAll(/(?<![\w.$])say\("([^"]+)"\)/g)].map((m) => m[1]!));
-  expect(texts).toHaveLength(13);
+  expect(texts).toHaveLength(12);
   expect(missing(texts)).toEqual([]);
 });
 

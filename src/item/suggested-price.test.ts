@@ -63,11 +63,24 @@ it("an unknown rate is left out and counted, never guessed", () => {
   expect(of(list("1 divine", "2 divine", "3 divine", "4 divine", "5 chaos"))).toMatchObject({ why: "rates" });
 });
 
-it("real: a rare item with too many matches has no price, a unique or a waystone has", () => {
-  const cheap = list(...Array(10).fill("1 exalted"));
-  expect(of(cheap, 19738, false)).toMatchObject({ why: "broad", look: "broad" });
-  expect(of(cheap, 200, false).price).toEqual({ amount: 1, currency: "exalted" });
-  expect(of(cheap, 99982, true).price).toEqual({ amount: 1, currency: "exalted" });
+const exalted = (...n: number[]) => list(...n.map((x) => `${x} exalted`));
+it("a rare item with more than 200 matches has its price and a warning, a unique or a waystone only its price", () => {
+  // Seen in game on 1 January 2027: 599 found, the 10 cheapest from 2 to 7 Exalted.
+  const seen = exalted(2, 3, 3, 4, 5, 5, 5, 6, 7, 7);
+  const broad = of(seen, 599, false);
+  expect(broad).toMatchObject({ price: { amount: 5, currency: "exalted" }, low: { amount: 2 }, high: { amount: 7 }, look: "broad" });
+  expect(broad.why).toBeUndefined();
+  expect(of(seen, 200, false)).toMatchObject({ price: { amount: 5 }, look: "many" });
+  expect(of(seen, 201, false)).toMatchObject({ price: { amount: 5 }, look: "broad" });
+  expect(of(seen, 99982, true)).toMatchObject({ price: { amount: 5 }, look: "many" });
+});
+
+it("a very broad search is refused a price for the same reasons as another", () => {
+  const apart = of(exalted(1, 1, 2, 3, 10, 20, 40, 60, 80, 90), 599, false);
+  expect(apart).toMatchObject({ why: "apart", look: "apart" });
+  expect(apart.price).toBeUndefined();
+  expect(of(list(...Array(10).fill("1 exalted Bot")), 599, false)).toMatchObject({ why: "few", look: "few" });
+  expect(of(list("1 divine", ...Array(9).fill("9 mirror-shard")), 599, false)).toMatchObject({ why: "rates" });
 });
 
 it("a listing without a price is no price", () => {

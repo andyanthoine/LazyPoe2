@@ -4,7 +4,7 @@
 import { computed } from "vue";
 import { t } from "../i18n";
 import { currencyIcon, currencyName } from "../item/listing";
-import { askingPrice, LOOKS, NO_PRICE, type Ask } from "../item/suggested-price";
+import { askingPrice, BROAD_NOTE, LOOKS, NO_PRICE, type Ask } from "../item/suggested-price";
 import { shownAmount, type Listing } from "../item/trade-listing";
 
 const props = defineProps<{
@@ -50,11 +50,12 @@ const all = computed(() => !!found.value && props.total <= found.value.read);
           <p v-else class="big none">{{ t(missing![0]) }}</p>
         </div>
         <div class="look" :class="found.look">
-          <b v-if="found.look !== 'broad' && !(found.why && found.look === 'few')">{{ t(LOOKS[found.look]) }}</b>
+          <b v-if="!(found.why && found.look === 'few')">{{ t(LOOKS[found.look]) }}</b>
           <small>{{ t("{n} for sale", { n: total.toLocaleString() }) }}</small>
         </div>
       </div>
       <p v-if="missing" class="why">{{ t(missing[1]) }}</p>
+      <p v-else-if="found.look === 'broad'" class="why">{{ t(BROAD_NOTE, { n: total.toLocaleString() }) }}</p>
       <p v-if="range" class="range">{{ all ? t("The {n} for sale ask", { n: found.read }) : t("The {n} cheapest ask", { n: found.read }) }} <b>{{ range }}</b>.</p>
       <p v-if="found.sellers < found.read" class="ask">{{ t("From {n} sellers: each one counts once in the price.", { n: found.sellers }) }}</p>
       <p v-if="found.unrated" class="ask">{{ t("{n} left out: the rate of their currency isn't known.", { n: found.unrated }) }}</p>

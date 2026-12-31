@@ -126,11 +126,21 @@ it("says what is searched without being shown", async () => {
   expect(root.text).toMatch(/Also searched with: .*Rarity: Rare.*Full shows them\./);
 });
 
-it("a rare item with thousands of matches gets no price, only what to do", async () => {
-  search = () => ({ id: "s", total: 19738, result: answers.map((a) => a.id) });
-  const { root } = await panel({ simple: true });
-  expect(root.text).toContain("Search too broad");
-  expect(root.all("p", "price")).toHaveLength(0);
+it("a rare item with more than 200 matches: its price, and a warning about their number", async () => {
+  answers = priced(2, 3, 3, 4, 5, 5, 5, 6, 7, 7);
+  for (const a of answers) a.listing.price.currency = "exalted";
+  search = () => ({ id: "s", total: 599, result: answers.map((a) => a.id) });
+  let { root } = await panel({ simple: true });
+  expect(root.all("p", "price")[0]!.text).toMatch(/5\s*Exalted/);
+  expect(root.text).toContain("Very broad search");
+  expect(root.text).toContain("599 listings match the ticked lines, so your item may be worth more. Tick more lines for a more accurate price.");
+  expect(root.text).toContain("The 10 cheapest ask 2 to 7 Exalted");
+  close();
+  search = () => ({ id: "s", total: 200, result: answers.map((a) => a.id) });
+  ({ root } = await panel({ simple: true }));
+  expect(root.all("p", "price")).toHaveLength(1);
+  expect(root.text).not.toContain("Very broad search");
+  expect(root.text).not.toContain("listings match the ticked lines");
 });
 
 it("few sellers: their prices, no suggested one; none: what to do", async () => {
