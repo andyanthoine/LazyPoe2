@@ -5,13 +5,12 @@
 // A gem without a quote has a button: labels.rs keeps the click made on it from the game and tells it
 // here (this window never gets the mouse), and that one gem is searched on the trade site.
 // The Runeshape window's prices and the Well of Souls' tiers are in one panel past its edge instead: LabelColumn.vue.
-import { computed, nextTick, onMounted, onUnmounted, ref, watch, type ComponentPublicInstance } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, type ComponentPublicInstance } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { chosenBestColor, getSettings, themeColor, type Settings } from "../settings";
 import { bestOnTheme, chosenColumnColor, columnColors } from "../column-colors";
-import { askGemPrice, gemPrice, worth, type Asked, type GemAsk } from "../item/gem-asking-price";
-import { currencyName } from "../item/listing";
+import type { Asked, GemAsk } from "../item/gem-asking-price";
 import { applyLanguage, language, t } from "../i18n";
 import { PRICE_UNITS, valueLabel } from "../prices";
 import { glassOf } from "../see-through";
@@ -71,18 +70,34 @@ const hovered = ref<string | null>(null);
 const now = ref(Date.now());
 let timer: ReturnType<typeof setInterval> | undefined;
 
-const amountText = ({ amount, currency }: Asked) => `${Number(amount.toFixed(amount < 1 ? 3 : 2))} ${currencyName(currency)}`;
+/**
+ * What searches a gem's price, with the game data it needs (12 MB): loaded with the first gem without a
+ * quote, not with this window, which mostly writes texts it is given.
+ */
+async function loadAsking() {
+  const { askGemPrice, gemPrice, worth } = await import("../item/gem-asking-price");
+  const { currencyName } = await import("../item/listing");
+  return { askGemPrice, gemPrice, worth, currencyName };
+}
+type Asking = Awaited<ReturnType<typeof loadAsking>>;
+const asking = shallowRef<Asking>();
+let loading: Promise<Asking> | undefined;
+const needAsking = async () => asking.value ?? (loading ??= loadAsking().then((loaded) => (asking.value = loaded)).finally(() => (loading = undefined)));
+
+const amountText = ({ amount, currency }: Asked) => `${Number(amount.toFixed(amount < 1 ? 3 : 2))} ${asking.value!.currencyName(currency)}`;
 /** "asked ≈ 1 Regal (0.02 ex)": in the currency it is asked in, then in the first of the chosen units. */
 function askedText(price: Asked, gem: GemAsk) {
   const units = settings.value?.prices?.units ?? [];
-  const value = worth(price, gem.league);
+  const value = asking.value!.worth(price, gem.league);
   const converted = value !== undefined && PRICE_UNITS.find((u) => units.includes(u.id))?.id !== price.currency ? valueLabel(value, units) : "";
   return t("asked ≈ {price}", { price: amountText(price) + (converted && ` (${converted})`) });
 }
 /** What a gem's label says; `press`: it is a button, a click on it searches. */
 function gemLabel(gem: GemAsk): { text: string; more?: string; press?: boolean; busy?: boolean; asked?: boolean } {
-  const found = gemPrice(gem, settings.value?.trade, now.value);
   const levels = gem.level == null ? [t("all levels")] : [];
+  // A moment without its button, the first time.
+  if (!asking.value) return { text: t("See the price"), more: levels[0] };
+  const found = asking.value.gemPrice(gem, settings.value?.trade, now.value);
   if (!found) return { text: t("See the price"), more: levels[0], press: true };
   switch (found.state) {
     case "searching":
@@ -125,7 +140,7 @@ function press(id: string) {
   const gem = labels.value[Number(id)]?.gem;
   now.value = Date.now();
   // Nothing to ask (already asked, or under way): labels.rs hears that nothing waits.
-  if (gem) void askGemPrice(gem, settings.value?.trade).then(() => (now.value = Date.now())).finally(() => nextTick(placeButtons));
+  if (gem) void asking.value?.askGemPrice(gem, settings.value?.trade).then(() => (now.value = Date.now())).finally(() => nextTick(placeButtons));
 }
 
 function close() {
@@ -156,6 +171,7 @@ onMounted(async () => {
     session = payload.session;
     hovered.value = null;
     now.value = Date.now();
+    if (payload.labels.some((l) => l.gem)) void needAsking();
     labels.value = payload.labels;
     column.value = payload.column ?? null;
     // Also when they read as the last ones: labels.rs forgot those.

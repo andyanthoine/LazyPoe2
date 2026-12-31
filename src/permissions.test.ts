@@ -44,7 +44,8 @@ function partsOf(file: string): Part[] {
 }
 
 function importsOf(file: string): { name: string; local: string; from: string }[] {
-  return [...FILES[file].matchAll(/^import (?!type )([^;]*?) from "([^"]+)"/gm)].flatMap(([, what, from]) => {
+  const later = FILES[file].matchAll(/const (\{[^}]*\}) = await import\("([^"]+)"\)/g);
+  return [...FILES[file].matchAll(/^import (?!type )([^;]*?) from "([^"]+)"/gm), ...later].flatMap(([, what, from]) => {
     const list = /\{([\s\S]*)\}/.exec(what)?.[1].split(",").map((n) => n.trim()).filter((n) => n && !n.startsWith("type ")) ?? [];
     const named = list.map((n) => n.split(" as ")).map(([name, local]) => ({ name, local: local ?? name, from }));
     const main = /^\w+/.exec(what)?.[0];
