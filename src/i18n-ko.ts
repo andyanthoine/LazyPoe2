@@ -43,11 +43,8 @@ export const KO: Record<string, string> = {
     "재산을 닫거나 최소화하거나 떠나면 자동으로 돌아오지 않습니다. 다른 프로그램으로 전환하면 포커스를 빼앗지 않으니, 재산을 직접 다시 열어 결과를 확인하세요. 늦게 온 응답은 창을 다시 열거나 명령을 다시 보내지 않습니다.",
   "Theme": "테마",
   "Original": "기본",
-  "Obsidian and gold": "흑요석과 금",
   "Changes all windows immediately. Screen note styles and item colors stay yours.":
     "모든 창에 바로 적용됩니다. 화면 메모 스타일과 아이템 색상은 그대로 유지됩니다.",
-  "Choose Original or Obsidian and gold in Options > Language and window. The theme is saved for all windows; screen note styles and item colors are preserved.":
-    "옵션 > 언어 및 창에서 기본 또는 흑요석과 금을 고르세요. 테마는 모든 창에 저장되며, 화면 메모 스타일과 아이템 색상은 유지됩니다.",
   "Quit LazyPoe2 when Path of Exile 2 closes": "Path of Exile 2가 종료되면 LazyPoe2도 종료",
   "After the game has run, LazyPoe2 quits once it stays closed for 10 seconds, so a restart doesn't count.":
     "게임이 실행된 뒤 10초 동안 꺼져 있으면 LazyPoe2가 종료됩니다. 게임을 다시 시작하는 경우는 해당하지 않습니다.",
@@ -82,8 +79,6 @@ export const KO: Record<string, string> = {
   "Drag the edges or this corner to resize": "가장자리나 이 모서리를 끌어 크기 조절",
   "Screen notes stay visible. Drag with the main menu focused; otherwise locked and clicks pass through. Edit tasks here.":
     "화면 메모는 계속 표시됩니다. 메인 메뉴가 활성화되어 있을 때 끌어서 옮길 수 있고, 그 외에는 잠겨서 클릭이 통과합니다. 할 일은 여기서 편집하세요.",
-  "Save plain text, bullets or tasks locally, each with a title. Pin styled screen notes, with or without their title; drag or resize them while the main menu is focused; otherwise they lock and let clicks pass through.":
-    "일반 텍스트, 글머리 기호 목록, 할 일을 제목과 함께 이 기기에 저장하세요. 꾸민 메모를 제목 표시 여부를 골라 화면에 고정할 수 있습니다. 메인 메뉴가 활성화되어 있을 때 옮기거나 크기를 바꿀 수 있고, 그 외에는 잠겨서 클릭이 통과합니다.",
   "Give each note a title to recognize it in Notepad (untitled notes show as Note 1, Note 2…); tick Show title on screen note to add it as a header on the screen note. Choose plain text, bullets or tasks with a priority per line. Show screen note keeps it visible; while the main menu is focused, drag it to move it, or drag its edges or bottom-right corner to resize it (each note keeps its own size). Otherwise the whole note is locked and clicks pass through. Edit tasks and style in Notepad, or double-click an unlocked screen note to open it there; Hide screen note, the × on an unlocked screen note, or Delete removes it from the screen; only Delete, once confirmed, erases it from Notepad.":
     "메모장에서 알아보기 쉽도록 메모마다 제목을 붙이세요(제목이 없으면 메모 1, 메모 2…로 표시). 화면 메모에 제목 표시를 선택하면 화면 메모 위에 제목이 붙습니다. 일반 텍스트, 글머리 기호 목록, 줄마다 우선순위가 있는 할 일 중에서 고르세요. 화면 메모 표시를 누르면 계속 보입니다. 메인 메뉴가 활성화되어 있을 때 끌어서 옮기거나, 가장자리나 오른쪽 아래 모서리를 끌어 크기를 바꾸세요(메모마다 크기가 따로 저장됩니다). 그 외에는 메모 전체가 잠기고 클릭이 통과합니다. 할 일과 스타일은 메모장에서 편집하거나, 잠기지 않은 화면 메모를 두 번 클릭해 메모장에서 여세요. 화면 메모 숨기기, 잠기지 않은 화면 메모의 ×, 삭제는 메모를 화면에서 없앱니다. 확인을 거친 삭제만 메모장에서도 지웁니다.",
   "Minimal": "미니멀",
@@ -95,12 +90,8 @@ export const KO: Record<string, string> = {
     "옵션 > 언어 및 창에서 스테인드글라스와 슬레이트(기본: 어두운 돌 위의 색유리), 스테인드글라스, 슬레이트와 금(차분함: 어두운 돌, 가는 금색 선), 자수정과 금, 미니멀 중에서 고르세요. 테마는 모든 창에 저장되며, 화면 메모 스타일과 직접 고른 색상은 유지됩니다.",
   "Choose English, French, Spanish, Russian, Korean or Traditional Chinese in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian, Korean and Traditional Chinese are in beta: translated by AI, in languages the developer doesn't speak. Mistakes are likely and some names can stay in English: please report them on GitHub or Discord, with the buttons under the language.":
     "옵션 > 언어 및 창에서 영어, 프랑스어, 스페인어, 러시아어, 한국어 또는 중국어 번체를 고르세요. 이 언어들 중 하나로 된 게임에서 복사한 아이템은 인터페이스 언어와 관계없이 읽습니다. 스페인어, 러시아어, 한국어, 중국어 번체는 베타입니다. AI가 번역했고 개발자는 이 언어들을 할 줄 모릅니다. 오류가 있을 가능성이 높고 일부 이름은 영어로 남을 수 있습니다. 언어 아래의 버튼으로 GitHub나 Discord에 알려 주세요.",
-  "Save, edit, delete and copy texts or regex rules exactly. Stored locally on this device.":
-    "텍스트나 정규식 규칙을 그대로 저장, 편집, 삭제, 복사합니다. 이 기기에만 저장됩니다.",
   "Open Notepad from the main window or assign its shortcut in Options → Shortcuts; no key is assigned by default.":
     "메인 창에서 메모장을 열거나 옵션 → 단축키에서 단축키를 지정하세요. 기본으로 지정된 키는 없습니다.",
-  "Write text and choose Save text. Edit text updates an entry; Delete removes it. Saved entries persist locally on this device.":
-    "텍스트를 쓰고 텍스트 저장을 누르세요. 텍스트 편집은 항목을 고치고, 삭제는 항목을 지웁니다. 저장한 항목은 이 기기에 계속 남습니다.",
   "Copy puts the exact saved text on the clipboard. You can prepare regex rules with poe.re; Notepad never runs regex automatically or sends text to the game.":
     "복사하면 저장한 텍스트가 그대로 클립보드에 들어갑니다. 정규식 규칙은 poe.re에서 만들 수 있습니다. 메모장은 정규식을 자동으로 실행하거나 게임에 텍스트를 보내지 않습니다.",
   "Notepad": "메모장",
@@ -412,7 +403,6 @@ export const KO: Record<string, string> = {
   "Can roll by replacing a mod (Chaos Orb)": "속성을 교체해 붙을 수 있음 (카오스 오브)",
   "Vaal Orb: corruption enchantments": "바알 오브: 타락 인챈트",
   "One of these can be added ({n}):": "다음 중 하나가 추가될 수 있음 ({n}개):",
-  "Essences: guaranteed modifier ({n})": "에센스: 확정 속성 ({n}개)",
   "special": "특수",
   "prefix": "접두어",
   "suffix": "접미어",
@@ -514,11 +504,6 @@ export const KO: Record<string, string> = {
     "속성이 없습니다. 속성을 보려면 속성 확인 단축키(고급 복사)로 복사하세요.",
   "Click a modifier to mark it dangerous for your build, again for brick (can't run it), again for wanted, again to clear it. Your marks are kept for every waystone.":
     "속성을 클릭하면 내 빌드에 위험함으로 표시되고, 다시 클릭하면 불가(진행할 수 없음), 다시 클릭하면 원함, 다시 클릭하면 지워집니다. 표시는 모든 경로석에 유지됩니다.",
-  "One profile per build: what's dangerous for one character may be fine for another. The overlay uses the one picked here, and can switch.":
-    "빌드마다 프로필 하나: 한 캐릭터에게 위험한 것이 다른 캐릭터에게는 괜찮을 수 있습니다. 오버레이는 여기서 고른 프로필을 쓰며, 오버레이에서 바꿀 수도 있습니다.",
-  "Prices (poe.ninja)": "가격 (poe.ninja)",
-  "Turn prices on in Options → Prices to see what the items on screen are worth.":
-    "화면에 있는 아이템의 가치를 보려면 옵션 → 가격에서 가격을 켜세요.",
   "Modifiers of: {item}": "속성 기준 아이템: {item}",
   "Each of these modifiers has a single range, no tiers. The percentage is where the value falls in it.": "이 속성들은 등급 없이 범위가 하나씩만 있습니다. 백분율은 범위 안에서 수치의 위치를 나타냅니다.",
   "fixed value": "고정 수치",
@@ -549,8 +534,6 @@ export const KO: Record<string, string> = {
   "Fractured": "분열된",
   "max": "최대",
   "Tier": "등급",
-  "the item's best tier": "아이템의 최고 등급",
-  "the item's {n} best tiers": "아이템의 상위 {n}개 등급",
   "Price check: tick what to search on the trade site": "가격 확인: 거래소에서 검색할 항목을 선택하세요",
   "Weapon": "무기",
   "Fire DPS": "화염 DPS",
@@ -693,7 +676,6 @@ export const KO: Record<string, string> = {
   "Removes the lowest level modifier (Omen of Whittling): levels unknown here.":
     "레벨이 가장 낮은 속성을 제거합니다(절사의 징조): 여기서는 레벨을 알 수 없습니다.",
   "The removed modifier's family can come back too.": "제거된 속성과 같은 계열도 다시 나올 수 있습니다.",
-  "Removes only a Desecrated modifier.": "훼손 속성만 제거합니다.",
   "No {side} modifier to remove.": "제거할 {side} 속성이 없습니다.",
   "No modifier to remove.": "제거할 속성이 없습니다.",
   "Removes two of your {n} {what} at random.": "{what} {n}개 중 두 개를 무작위로 제거합니다.",
@@ -721,8 +703,6 @@ export const KO: Record<string, string> = {
   "No essence applies to this item.": "이 아이템에 쓸 수 있는 에센스가 없습니다.",
   "No Perfect or Corrupted essence applies to this item.": "이 아이템에 쓸 수 있는 완벽한 에센스나 타락한 에센스가 없습니다.",
   "Turns the item Rare and adds the guaranteed modifier.": "아이템을 희귀로 만들고 확정 속성을 추가합니다.",
-  "Removes {side} at random, then adds the guaranteed modifier.":
-    "{side}를 무작위로 제거한 다음 확정 속성을 추가합니다.",
   "a prefix": "접두어 하나",
   "a suffix": "접미어 하나",
   "a modifier": "속성 하나",
@@ -769,8 +749,6 @@ export const KO: Record<string, string> = {
   "Omen of Putrefaction: replaces every modifier with up to 6 Unrevealed ones and corrupts the item.":
     "부패의 징조: 모든 속성을 최대 6개의 드러나지 않은 속성으로 교체하고 아이템을 타락시킵니다.",
   "Guaranteed {lord} modifier (weapons and jewellery).": "{lord} 속성 확정 (무기와 장신구).",
-  "The current modifiers are replaced: the item gets 4 new random ones.":
-    "현재 속성이 교체됩니다: 아이템에 새로운 무작위 속성 4개가 붙습니다.",
   "Omen: the item gets the maximum number of prefixes.": "징조: 아이템에 접두어가 최대 개수로 붙습니다.",
   "Omen: the item gets the maximum number of suffixes.": "징조: 아이템에 접미어가 최대 개수로 붙습니다.",
   "No free affix: a Magic item has 1 prefix and 1 suffix at most.":
@@ -784,8 +762,6 @@ export const KO: Record<string, string> = {
   "Omen: catalyst quality is consumed to favour its modifier type.":
     "징조: 기폭제 퀄리티를 소모해 해당 속성 유형이 나올 확률을 높입니다.",
   "No {side} to remove.": "제거할 {side} 없음.",
-  "Removes the lowest level modifier first: its family can come back too.":
-    "먼저 레벨이 가장 낮은 속성을 제거합니다: 같은 계열도 다시 나올 수 있습니다.",
   "Removes a random {side} first: the removed one's family can come back too.":
     "먼저 {side} 하나를 무작위로 제거합니다: 제거된 것과 같은 계열도 다시 나올 수 있습니다.",
   "modifier": "속성",
@@ -896,7 +872,6 @@ export const KO: Record<string, string> = {
   "Mod check": "속성 확인",
   "Copies the hovered item and shows the overlay.": "마우스를 올린 아이템을 복사해 오버레이를 표시합니다.",
   "Keep overlay open (hold)": "오버레이 계속 열어 두기 (누르고 있기)",
-  "Hold it while moving the mouse away.": "마우스를 옮기는 동안 누르고 계세요.",
   "Close overlay": "오버레이 닫기",
   "Only active while the overlay is shown.": "오버레이가 표시된 동안에만 작동합니다.",
   "Open the LazyPoe2 window": "LazyPoe2 창 열기",
@@ -928,7 +903,6 @@ export const KO: Record<string, string> = {
   "Also while the game is in front": "게임이 앞에 있을 때도",
   "You can also set a shortcut to open the window, under Shortcuts, or click the tray icon.":
     "단축키 항목에서 창을 여는 단축키를 지정하거나 트레이 아이콘을 클릭할 수도 있습니다.",
-  "Automatic (Windows language)": "자동 (Windows 언어)",
   "Items copied from a French game client are read too, whatever this setting.":
     "이 설정과 관계없이 프랑스어 게임 클라이언트에서 복사한 아이템도 읽습니다.",
   "Text size": "글자 크기",
@@ -1414,14 +1388,6 @@ export const KO: Record<string, string> = {
     "오른쪽 위의 ×는 고정 여부와 관계없이 닫습니다. 고정된 다른 오버레이는 열려 있습니다.",
   "Every shortcut can be changed in Options → Shortcuts, with a key or a mouse button.":
     "모든 단축키는 옵션 → 단축키에서 키나 마우스 버튼으로 바꿀 수 있습니다.",
-  "1 section": "섹션 1개",
-  "{n} sections": "섹션 {n}개",
-  "Read again when the page changes": "페이지가 바뀌면 다시 읽기",
-  "While price labels are shown, the list (stash tab, tome…) is read again by itself, without pressing the key: at once when its page changes, and every few seconds anyway. Only the list's part of the screen: about a quarter of a second of one processor core each read. Nothing runs once the labels are gone (list closed, or nothing priced left).":
-    "가격 표시가 보이는 동안 목록(보관함 탭, 고서…)을 키를 누르지 않아도 스스로 다시 읽습니다. 페이지가 바뀌면 바로, 그렇지 않아도 몇 초마다 읽습니다. 화면에서 목록 부분만 읽으며, 한 번에 프로세서 코어 하나의 약 사분의 일 초가 듭니다. 표시가 사라지면(목록을 닫거나 가격이 있는 것이 없으면) 아무것도 실행되지 않습니다.",
-  "Read every": "다시 읽는 간격",
-  "Shorter: prices follow sooner, more processor use (2 s: about an eighth of one core while the labels are shown).":
-    "짧을수록 가격이 빨리 갱신되고 프로세서를 더 씁니다(2초: 표시가 보이는 동안 코어 하나의 약 팔분의 일).",
   "Shortcuts, build profiles, item and map rules, prices, backup of your settings.":
     "단축키, 빌드 프로필, 아이템과 지도 규칙, 가격, 설정 백업.",
   "How the overlay closes": "오버레이가 닫히는 방법",

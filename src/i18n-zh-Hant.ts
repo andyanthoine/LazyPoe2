@@ -43,11 +43,8 @@ export const ZH_HANT: Record<string, string> = {
     "關閉、最小化或離開「財富」會取消自動返回。切換到其他應用程式時不會搶走焦點：請手動重新開啟「財富」查看結果。較晚收到的回應不會重新開啟視窗，也不會再送出指令。",
   "Theme": "主題",
   "Original": "原始",
-  "Obsidian and gold": "黑曜石與金",
   "Changes all windows immediately. Screen note styles and item colors stay yours.":
     "立即變更所有視窗。畫面筆記的樣式與物品顏色維持您的設定。",
-  "Choose Original or Obsidian and gold in Options > Language and window. The theme is saved for all windows; screen note styles and item colors are preserved.":
-    "在「選項 > 語言與視窗」中選擇「原始」或「黑曜石與金」。主題會套用並儲存到所有視窗；畫面筆記的樣式與物品顏色會保留。",
   "Quit LazyPoe2 when Path of Exile 2 closes": "Path of Exile 2 關閉時結束 LazyPoe2",
   "After the game has run, LazyPoe2 quits once it stays closed for 10 seconds, so a restart doesn't count.":
     "遊戲執行過後，若關閉持續 10 秒，LazyPoe2 就會結束，因此重新啟動遊戲不算在內。",
@@ -82,8 +79,6 @@ export const ZH_HANT: Record<string, string> = {
   "Drag the edges or this corner to resize": "拖曳邊緣或此角落來調整大小",
   "Screen notes stay visible. Drag with the main menu focused; otherwise locked and clicks pass through. Edit tasks here.":
     "畫面筆記會持續顯示。主選單在前景時可拖曳；其他時候會鎖定並讓點擊穿透。請在這裡編輯待辦事項。",
-  "Save plain text, bullets or tasks locally, each with a title. Pin styled screen notes, with or without their title; drag or resize them while the main menu is focused; otherwise they lock and let clicks pass through.":
-    "可將純文字、項目清單或待辦事項儲存在本機，每則都有標題。可釘選套用樣式的畫面筆記，標題可顯示或隱藏；主選單在前景時可拖曳或調整大小，其他時候則會鎖定並讓點擊穿透。",
   "Give each note a title to recognize it in Notepad (untitled notes show as Note 1, Note 2…); tick Show title on screen note to add it as a header on the screen note. Choose plain text, bullets or tasks with a priority per line. Show screen note keeps it visible; while the main menu is focused, drag it to move it, or drag its edges or bottom-right corner to resize it (each note keeps its own size). Otherwise the whole note is locked and clicks pass through. Edit tasks and style in Notepad, or double-click an unlocked screen note to open it there; Hide screen note, the × on an unlocked screen note, or Delete removes it from the screen; only Delete, once confirmed, erases it from Notepad.":
     "為每則筆記加上標題，方便在記事本中辨認（沒有標題的筆記會顯示為「筆記 1」、「筆記 2」…）；勾選「在畫面筆記上顯示標題」可將標題加在畫面筆記上方。可選擇純文字、項目清單，或每行都有優先順序的待辦事項。「顯示畫面筆記」會讓筆記持續顯示；主選單在前景時，拖曳筆記可移動，拖曳邊緣或右下角可調整大小（每則筆記各自保留大小）。其他時候整則筆記會鎖定，點擊會穿透。請在記事本中編輯待辦事項與樣式，或雙擊未鎖定的畫面筆記在記事本中開啟；「隱藏畫面筆記」、未鎖定筆記上的 × 或「刪除」都會將它從畫面移除；只有確認過的「刪除」才會將它從記事本中清除。",
   "Minimal": "極簡",
@@ -95,12 +90,8 @@ export const ZH_HANT: Record<string, string> = {
     "在「選項 > 語言與視窗」中選擇「彩繪玻璃與石板」（預設：深色石材上的彩色玻璃）、「彩繪玻璃」、「石板與金」（沉穩：深色石材與細金線）、「紫水晶與金」或「極簡」。主題會套用並儲存到所有視窗；畫面筆記的樣式與您選擇的顏色會保留。",
   "Choose English, French, Spanish, Russian, Korean or Traditional Chinese in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian, Korean and Traditional Chinese are in beta: translated by AI, in languages the developer doesn't speak. Mistakes are likely and some names can stay in English: please report them on GitHub or Discord, with the buttons under the language.":
     "在「選項 > 語言與視窗」中選擇英文、法文、西班牙文、俄文、韓文或繁體中文。從這些語言的遊戲中複製的物品，無論介面語言為何都能讀取。西班牙文、俄文、韓文與繁體中文為測試版：由 AI 翻譯，開發者不會說這些語言。很可能有錯誤，部分名稱也可能仍為英文：請使用語言下方的按鈕，在 GitHub 或 Discord 回報。",
-  "Save, edit, delete and copy texts or regex rules exactly. Stored locally on this device.":
-    "原封不動地儲存、編輯、刪除與複製文字或正規表示式規則。僅儲存在這台裝置上。",
   "Open Notepad from the main window or assign its shortcut in Options → Shortcuts; no key is assigned by default.":
     "從主視窗開啟記事本，或在「選項 → 快捷鍵」中設定它的快捷鍵；預設沒有指定按鍵。",
-  "Write text and choose Save text. Edit text updates an entry; Delete removes it. Saved entries persist locally on this device.":
-    "輸入文字後按「儲存文字」。「編輯文字」可更新內容；「刪除」會移除它。已儲存的內容會保留在這台裝置上。",
   "Copy puts the exact saved text on the clipboard. You can prepare regex rules with poe.re; Notepad never runs regex automatically or sends text to the game.":
     "「複製」會將儲存的文字原封不動放到剪貼簿。您可以用 poe.re 製作正規表示式規則；記事本不會自動執行正規表示式，也不會將文字送到遊戲。",
   "Notepad": "記事本",
@@ -410,7 +401,6 @@ export const ZH_HANT: Record<string, string> = {
   "Can roll by replacing a mod (Chaos Orb)": "取代一個詞綴時可骰出（混沌石）",
   "Vaal Orb: corruption enchantments": "瓦爾寶珠：汙染附魔",
   "One of these can be added ({n}):": "可新增其中一項（{n}）：",
-  "Essences: guaranteed modifier ({n})": "精髓：保證詞綴（{n}）",
   "special": "特殊",
   "prefix": "前綴",
   "suffix": "後綴",
@@ -510,11 +500,6 @@ export const ZH_HANT: Record<string, string> = {
     "沒有詞綴：請用詞綴檢查快捷鍵複製（進階複製）以顯示。",
   "Click a modifier to mark it dangerous for your build, again for brick (can't run it), again for wanted, again to clear it. Your marks are kept for every waystone.":
     "點擊詞綴可將它標記為對您的流派危險，再點一次為無法進行，再點一次為想要，再點一次則清除。您的標記會套用到所有換界石。",
-  "One profile per build: what's dangerous for one character may be fine for another. The overlay uses the one picked here, and can switch.":
-    "每個流派一個設定組：對某個角色危險的，對另一個可能沒問題。疊加視窗使用這裡選擇的設定組，也可以在其中切換。",
-  "Prices (poe.ninja)": "價格（poe.ninja）",
-  "Turn prices on in Options → Prices to see what the items on screen are worth.":
-    "在「選項 → 價格」中開啟價格，即可查看畫面上物品的價值。",
   "Modifiers of: {item}": "詞綴對象：{item}",
   "Each of these modifiers has a single range, no tiers. The percentage is where the value falls in it.": "這些詞綴各只有一個範圍，沒有階層。百分比表示數值在範圍中的位置。",
   "fixed value": "固定數值",
@@ -543,8 +528,6 @@ export const ZH_HANT: Record<string, string> = {
   "Fractured": "破裂",
   "max": "最大",
   "Tier": "階層",
-  "the item's best tier": "物品的最佳階層",
-  "the item's {n} best tiers": "物品的 {n} 個最佳階層",
   "Price check: tick what to search on the trade site": "查價：勾選要在交易網站上搜尋的內容",
   "Weapon": "武器",
   "Fire DPS": "火焰每秒傷害",
@@ -681,7 +664,6 @@ export const ZH_HANT: Record<string, string> = {
   "Removes the lowest level modifier (Omen of Whittling): levels unknown here.":
     "移除等級最低的詞綴（削切之兆）：此處等級不明。",
   "The removed modifier's family can come back too.": "被移除詞綴的同類詞綴也可能再次出現。",
-  "Removes only a Desecrated modifier.": "僅移除一個褻瀆詞綴。",
   "No {side} modifier to remove.": "沒有可移除的{side}詞綴。",
   "No modifier to remove.": "沒有可移除的詞綴。",
   "Removes two of your {n} {what} at random.": "從您的 {n} 個{what}中隨機移除兩個。",
@@ -708,7 +690,6 @@ export const ZH_HANT: Record<string, string> = {
   "No essence applies to this item.": "沒有精髓適用於這件物品。",
   "No Perfect or Corrupted essence applies to this item.": "沒有完美精髓或汙染精髓適用於這件物品。",
   "Turns the item Rare and adds the guaranteed modifier.": "將物品變為稀有並新增保證詞綴。",
-  "Removes {side} at random, then adds the guaranteed modifier.": "隨機移除{side}，接著新增保證詞綴。",
   "a prefix": "一個前綴",
   "a suffix": "一個後綴",
   "a modifier": "一個詞綴",
@@ -753,8 +734,6 @@ export const ZH_HANT: Record<string, string> = {
   "Omen of Putrefaction: replaces every modifier with up to 6 Unrevealed ones and corrupts the item.":
     "腐敗之兆：以最多 6 個未揭露詞綴取代所有詞綴，並使物品汙染。",
   "Guaranteed {lord} modifier (weapons and jewellery).": "保證為{lord}詞綴（武器與飾品）。",
-  "The current modifiers are replaced: the item gets 4 new random ones.":
-    "目前的詞綴會被取代：物品獲得 4 個新的隨機詞綴。",
   "Omen: the item gets the maximum number of prefixes.": "預兆：物品獲得最多數量的前綴。",
   "Omen: the item gets the maximum number of suffixes.": "預兆：物品獲得最多數量的後綴。",
   "No free affix: a Magic item has 1 prefix and 1 suffix at most.": "沒有空位：魔法物品最多 1 個前綴與 1 個後綴。",
@@ -766,8 +745,6 @@ export const ZH_HANT: Record<string, string> = {
   "Omen: adds two modifiers.": "預兆：新增兩個詞綴。",
   "Omen: catalyst quality is consumed to favour its modifier type.": "預兆：消耗催化劑品質以提高其詞綴類型的機率。",
   "No {side} to remove.": "沒有可移除的{side}。",
-  "Removes the lowest level modifier first: its family can come back too.":
-    "會先移除等級最低的詞綴：其同類詞綴也可能再次出現。",
   "Removes a random {side} first: the removed one's family can come back too.":
     "會先隨機移除一個{side}：被移除者的同類詞綴也可能再次出現。",
   "modifier": "詞綴",
@@ -877,7 +854,6 @@ export const ZH_HANT: Record<string, string> = {
   "Mod check": "詞綴檢查",
   "Copies the hovered item and shows the overlay.": "複製游標所指的物品並顯示疊加視窗。",
   "Keep overlay open (hold)": "保持疊加視窗開啟（按住）",
-  "Hold it while moving the mouse away.": "移開滑鼠時請按住。",
   "Close overlay": "關閉疊加視窗",
   "Only active while the overlay is shown.": "僅在顯示疊加視窗時有效。",
   "Open the LazyPoe2 window": "開啟 LazyPoe2 視窗",
@@ -906,7 +882,6 @@ export const ZH_HANT: Record<string, string> = {
   "Also while the game is in front": "遊戲在前景時也適用",
   "You can also set a shortcut to open the window, under Shortcuts, or click the tray icon.":
     "您也可以在「快捷鍵」中設定開啟視窗的快捷鍵，或點擊系統匣圖示。",
-  "Automatic (Windows language)": "自動（Windows 語言）",
   "Items copied from a French game client are read too, whatever this setting.":
     "無論此設定為何，從法文遊戲用戶端複製的物品也能讀取。",
   "Text size": "文字大小",
@@ -1381,14 +1356,6 @@ export const ZH_HANT: Record<string, string> = {
     "右上角的 × 會關閉它，無論是否釘選。其他已釘選的疊加視窗會保持開啟。",
   "Every shortcut can be changed in Options → Shortcuts, with a key or a mouse button.":
     "所有快捷鍵都可在「選項 → 快捷鍵」中變更為按鍵或滑鼠按鈕。",
-  "1 section": "1 個區段",
-  "{n} sections": "{n} 個區段",
-  "Read again when the page changes": "頁面變更時重新讀取",
-  "While price labels are shown, the list (stash tab, tome…) is read again by itself, without pressing the key: at once when its page changes, and every few seconds anyway. Only the list's part of the screen: about a quarter of a second of one processor core each read. Nothing runs once the labels are gone (list closed, or nothing priced left).":
-    "顯示價格標籤期間，清單（倉庫頁、典籍…）會自動重新讀取，不需按鍵：頁面變更時立即讀取，此外每隔幾秒讀取一次。僅讀取畫面中清單的部分：每次約耗用一個處理器核心四分之一秒。標籤消失後（清單已關閉，或沒有可定價的項目）就不再執行。",
-  "Read every": "讀取間隔",
-  "Shorter: prices follow sooner, more processor use (2 s: about an eighth of one core while the labels are shown).":
-    "較短：價格更快跟上，但處理器用量較高（2 秒：顯示標籤期間約占一個核心的八分之一）。",
   "Shortcuts, build profiles, item and map rules, prices, backup of your settings.":
     "快捷鍵、流派設定組、物品與地圖規則、價格、設定備份。",
   "How the overlay closes": "疊加視窗如何關閉",

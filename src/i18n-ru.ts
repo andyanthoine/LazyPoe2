@@ -42,11 +42,8 @@ export const RU: Record<string, string> = {
     "Если закрыть, свернуть или покинуть «Богатство», автоматический возврат отменяется. При переходе в другое приложение фокус не перехватывается: откройте «Богатство» вручную, чтобы увидеть результат. Запоздалый ответ никогда не открывает его снова и не отправляет другую команду.",
   "Theme": "Тема",
   "Original": "Исходная",
-  "Obsidian and gold": "Обсидиан и золото",
   "Changes all windows immediately. Screen note styles and item colors stay yours.":
     "Сразу меняет все окна. Стили заметок на экране и цвета предметов остаются вашими.",
-  "Choose Original or Obsidian and gold in Options > Language and window. The theme is saved for all windows; screen note styles and item colors are preserved.":
-    "Выберите «Исходная» или «Обсидиан и золото» в «Настройки > Язык и окно». Тема сохраняется для всех окон; стили заметок на экране и цвета предметов не меняются.",
   "Quit LazyPoe2 when Path of Exile 2 closes": "Закрывать LazyPoe2 вместе с Path of Exile 2",
   "After the game has run, LazyPoe2 quits once it stays closed for 10 seconds, so a restart doesn't count.":
     "После того как игра была запущена, LazyPoe2 закрывается, когда она остаётся закрытой 10 секунд, поэтому перезапуск не считается.",
@@ -82,8 +79,6 @@ export const RU: Record<string, string> = {
     "Тяните за края или за этот угол, чтобы изменить размер",
   "Screen notes stay visible. Drag with the main menu focused; otherwise locked and clicks pass through. Edit tasks here.":
     "Заметки остаются на экране. Их можно перетаскивать, пока активно главное меню; в остальное время они заблокированы и пропускают щелчки. Задачи изменяются здесь.",
-  "Save plain text, bullets or tasks locally, each with a title. Pin styled screen notes, with or without their title; drag or resize them while the main menu is focused; otherwise they lock and let clicks pass through.":
-    "Сохраняйте на этом компьютере обычный текст, маркированные списки или задачи, каждую заметку со своим заголовком. Закрепляйте оформленные заметки на экране, с заголовком или без; перемещайте их и меняйте размер, пока активно главное меню; в остальное время они заблокированы и пропускают щелчки.",
   "Give each note a title to recognize it in Notepad (untitled notes show as Note 1, Note 2…); tick Show title on screen note to add it as a header on the screen note. Choose plain text, bullets or tasks with a priority per line. Show screen note keeps it visible; while the main menu is focused, drag it to move it, or drag its edges or bottom-right corner to resize it (each note keeps its own size). Otherwise the whole note is locked and clicks pass through. Edit tasks and style in Notepad, or double-click an unlocked screen note to open it there; Hide screen note, the × on an unlocked screen note, or Delete removes it from the screen; only Delete, once confirmed, erases it from Notepad.":
     "Дайте каждой заметке заголовок, чтобы узнавать её в блокноте (заметки без заголовка называются «Заметка 1», «Заметка 2»…); включите «Показывать заголовок в заметке на экране», чтобы он был и там. Выберите обычный текст, маркированный список или задачи с приоритетом у каждой строки. «Показать заметку на экране» оставляет её видимой; пока активно главное меню, перетаскивайте её, а за края или правый нижний угол меняйте размер (у каждой заметки свой). В остальное время заметка заблокирована и пропускает щелчки. Изменяйте задачи и стиль в блокноте или дважды щёлкните разблокированную заметку на экране, чтобы открыть её там; «Скрыть заметку на экране», × на разблокированной заметке или «Удалить» убирают её с экрана; только «Удалить» после подтверждения стирает её из блокнота.",
   "Minimal": "Минимализм",
@@ -95,12 +90,8 @@ export const RU: Record<string, string> = {
     "Выберите «Витраж и сланец» (по умолчанию: цветное стекло на тёмном камне), «Витраж», «Сланец и золото» (строгая: тёмный камень, тонкие золотые линии), «Аметист и золото» или «Минимализм» в «Настройки > Язык и окно». Тема сохраняется для всех окон; стили заметок на экране и выбранные вами цвета не меняются.",
   "Choose English, French, Spanish, Russian, Korean or Traditional Chinese in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian, Korean and Traditional Chinese are in beta: translated by AI, in languages the developer doesn't speak. Mistakes are likely and some names can stay in English: please report them on GitHub or Discord, with the buttons under the language.":
     "Выберите английский, французский, испанский, русский, корейский или традиционный китайский в «Настройки > Язык и окно». Предмет, скопированный из игры на любом из этих языков, читается при любом языке интерфейса. Испанский, русский, корейский и китайский переводы — бета: они сделаны ИИ, а разработчик не говорит на этих языках. Ошибки вероятны, некоторые названия могут остаться на английском: пожалуйста, сообщайте о них на GitHub или в Discord кнопками под выбором языка.",
-  "Save, edit, delete and copy texts or regex rules exactly. Stored locally on this device.":
-    "Сохраняйте, изменяйте, удаляйте и копируйте тексты и регулярные выражения без искажений. Всё хранится на этом компьютере.",
   "Open Notepad from the main window or assign its shortcut in Options → Shortcuts; no key is assigned by default.":
     "Откройте блокнот из главного окна или назначьте ему клавишу в «Настройки → Горячие клавиши»; по умолчанию клавиши нет.",
-  "Write text and choose Save text. Edit text updates an entry; Delete removes it. Saved entries persist locally on this device.":
-    "Напишите текст и выберите «Сохранить текст». «Изменить текст» обновляет запись; «Удалить» убирает её. Сохранённые записи остаются на этом компьютере.",
   "Copy puts the exact saved text on the clipboard. You can prepare regex rules with poe.re; Notepad never runs regex automatically or sends text to the game.":
     "«Копировать» помещает сохранённый текст в буфер обмена без изменений. Регулярные выражения можно подготовить на poe.re; блокнот никогда не выполняет их сам и не отправляет текст в игру.",
   "Notepad": "Блокнот",
@@ -427,7 +418,6 @@ export const RU: Record<string, string> = {
   "Can roll by replacing a mod (Chaos Orb)": "Может выпасть взамен другого свойства (сфера хаоса)",
   "Vaal Orb: corruption enchantments": "Сфера ваал: зачарования от осквернения",
   "One of these can be added ({n}):": "Может быть добавлено одно из них ({n}):",
-  "Essences: guaranteed modifier ({n})": "Сущности: гарантированное свойство ({n})",
   "special": "особое",
   "prefix": "префикс",
   "suffix": "суффикс",
@@ -531,11 +521,6 @@ export const RU: Record<string, string> = {
     "Свойств нет: скопируйте предмет клавишей проверки свойств (расширенная копия), чтобы увидеть их.",
   "Click a modifier to mark it dangerous for your build, again for brick (can't run it), again for wanted, again to clear it. Your marks are kept for every waystone.":
     "Щёлкните свойство, чтобы отметить его опасным для вашего билда, ещё раз — непроходимым, ещё раз — нужным, ещё раз — снять отметку. Отметки сохраняются для всех путевых камней.",
-  "One profile per build: what's dangerous for one character may be fine for another. The overlay uses the one picked here, and can switch.":
-    "Один профиль на билд: опасное для одного персонажа может быть безобидным для другого. Оверлей использует выбранный здесь профиль; его можно сменить и там.",
-  "Prices (poe.ninja)": "Цены (poe.ninja)",
-  "Turn prices on in Options → Prices to see what the items on screen are worth.":
-    "Включите цены в «Настройки → Цены», чтобы видеть, сколько стоят предметы на экране.",
   "Modifiers of: {item}": "Свойства предмета: {item}",
   "Each of these modifiers has a single range, no tiers. The percentage is where the value falls in it.": "У каждого из этих свойств один диапазон, без тиров. Процент показывает место значения в диапазоне.",
   "fixed value": "постоянное значение",
@@ -567,8 +552,6 @@ export const RU: Record<string, string> = {
   "Fractured": "Расколото",
   "max": "макс.",
   "Tier": "Тир",
-  "the item's best tier": "лучший тир предмета",
-  "the item's {n} best tiers": "{n} {n|лучший тир|лучших тира|лучших тиров} предмета",
   "Price check: tick what to search on the trade site":
     "Проверка цены: отметьте, что искать на торговом сайте",
   "Weapon": "Оружие",
@@ -728,7 +711,6 @@ export const RU: Record<string, string> = {
     "Удаляет свойство самого низкого уровня (Предзнаменование оттачивания): здесь уровни неизвестны.",
   "The removed modifier's family can come back too.":
     "Семейство удалённого свойства тоже может вернуться.",
-  "Removes only a Desecrated modifier.": "Удаляет только очернённое свойство.",
   "No {side} modifier to remove.": "Нет свойств для удаления ({side}).",
   "No modifier to remove.": "Нет свойств для удаления.",
   "Removes two of your {n} {what} at random.": "Удаляет два случайных из {n} ({what}).",
@@ -761,8 +743,6 @@ export const RU: Record<string, string> = {
     "Ни одна совершенная или осквернённая сущность не подходит к этому предмету.",
   "Turns the item Rare and adds the guaranteed modifier.":
     "Делает предмет редким и добавляет гарантированное свойство.",
-  "Removes {side} at random, then adds the guaranteed modifier.":
-    "Удаляет {side} случайным образом, затем добавляет гарантированное свойство.",
   "a prefix": "префикс",
   "a suffix": "суффикс",
   "a modifier": "свойство",
@@ -824,8 +804,6 @@ export const RU: Record<string, string> = {
     "Предзнаменование разложения: заменяет все свойства нераскрытыми (до 6) и оскверняет предмет.",
   "Guaranteed {lord} modifier (weapons and jewellery).":
     "Гарантированное свойство ({lord}; оружие и бижутерия).",
-  "The current modifiers are replaced: the item gets 4 new random ones.":
-    "Текущие свойства заменяются: предмет получает 4 новых случайных.",
   "Omen: the item gets the maximum number of prefixes.":
     "Предзнаменование: предмет получает максимум префиксов.",
   "Omen: the item gets the maximum number of suffixes.":
@@ -844,8 +822,6 @@ export const RU: Record<string, string> = {
   "Omen: catalyst quality is consumed to favour its modifier type.":
     "Предзнаменование: качество от катализатора расходуется, чтобы повысить шанс свойств его типа.",
   "No {side} to remove.": "Нечего удалять: {side}.",
-  "Removes the lowest level modifier first: its family can come back too.":
-    "Сначала удаляет свойство самого низкого уровня: его семейство тоже может вернуться.",
   "Removes a random {side} first: the removed one's family can come back too.":
     "Сначала удаляет случайный {side}: семейство удалённого тоже может вернуться.",
   "modifier": "свойство",
@@ -968,7 +944,6 @@ export const RU: Record<string, string> = {
   "Copies the hovered item and shows the overlay.":
     "Копирует предмет под курсором и показывает оверлей.",
   "Keep overlay open (hold)": "Не закрывать оверлей (удерживать)",
-  "Hold it while moving the mouse away.": "Удерживайте, пока отводите курсор.",
   "Close overlay": "Закрыть оверлей",
   "Only active while the overlay is shown.": "Действует, только пока показан оверлей.",
   "Open the LazyPoe2 window": "Открыть окно LazyPoe2",
@@ -1000,7 +975,6 @@ export const RU: Record<string, string> = {
   "Also while the game is in front": "Также когда игра на переднем плане",
   "You can also set a shortcut to open the window, under Shortcuts, or click the tray icon.":
     "Окно можно открывать и горячей клавишей (раздел «Горячие клавиши») или щелчком по значку в области уведомлений.",
-  "Automatic (Windows language)": "Автоматически (язык Windows)",
   "Items copied from a French game client are read too, whatever this setting.":
     "Предметы, скопированные из французского клиента игры, тоже читаются при любом выборе.",
   "Text size": "Размер текста",
@@ -1509,14 +1483,6 @@ export const RU: Record<string, string> = {
     "× справа вверху закрывает его, закреплён он или нет. Остальные закреплённые оверлеи остаются открытыми.",
   "Every shortcut can be changed in Options → Shortcuts, with a key or a mouse button.":
     "Каждую горячую клавишу можно сменить в «Настройки → Горячие клавиши» на клавишу или кнопку мыши.",
-  "1 section": "1 раздел",
-  "{n} sections": "{n} {n|раздел|раздела|разделов}",
-  "Read again when the page changes": "Читать снова при смене страницы",
-  "While price labels are shown, the list (stash tab, tome…) is read again by itself, without pressing the key: at once when its page changes, and every few seconds anyway. Only the list's part of the screen: about a quarter of a second of one processor core each read. Nothing runs once the labels are gone (list closed, or nothing priced left).":
-    "Пока показаны цены, список (вкладка тайника, том…) перечитывается сам, без нажатия клавиши: сразу при смене страницы и в любом случае каждые несколько секунд. Только часть экрана со списком: каждое чтение занимает около четверти секунды одного ядра процессора. Когда цены исчезают (список закрыт или оценивать больше нечего), ничего не работает.",
-  "Read every": "Читать каждые",
-  "Shorter: prices follow sooner, more processor use (2 s: about an eighth of one core while the labels are shown).":
-    "Чаще: цены обновляются быстрее, но нагрузка на процессор выше (2 с: около восьмой части одного ядра, пока показаны цены).",
   "Shortcuts, build profiles, item and map rules, prices, backup of your settings.":
     "Горячие клавиши, профили билдов, правила предметов и карт, цены, резервная копия настроек.",
   "How the overlay closes": "Как закрывается оверлей",
