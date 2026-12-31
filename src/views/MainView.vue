@@ -21,7 +21,7 @@ import WealthPanel from "../components/WealthPanel.vue";
 import SpanishNote from "../components/SpanishNote.vue";
 import { invoke } from "@tauri-apps/api/core";
 import { onPageScale, pageScale } from "../page-scale";
-import { dailyUpdateCheck, installUpdate, updateState } from "../updates";
+import { followUpdates, installUpdate, updateState } from "../updates";
 import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
 import { prices, refreshPrices } from "../prices";
 import { followLeague } from "../league";
@@ -127,6 +127,7 @@ function showItem(text: string, fromGame = false) {
   error.value = item.value ? null : t("This text is not a Path of Exile 2 item.");
 }
 
+let stopUpdates: (() => void) | undefined;
 let unlisten: UnlistenFn | undefined;
 let unlistenSettings: UnlistenFn | undefined;
 let unlistenOptions: UnlistenFn | undefined;
@@ -154,7 +155,7 @@ onMounted(async () => {
   fitMainWindow();
   try {
     settings.value = await getSettings();
-    dailyUpdateCheck();
+    stopUpdates = followUpdates();
     refreshPrices(settings.value.prices);
     refreshModData();
     refreshSupporter();
@@ -186,6 +187,7 @@ onUnmounted(() => {
   stopPageScale();
   leagues.stop();
   playedReturn.cancel();
+  stopUpdates?.();
   unlisten?.();
   unlistenSettings?.();
   unlistenOptions?.();
