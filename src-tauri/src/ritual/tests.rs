@@ -402,7 +402,8 @@ fn a_server_that_asks_to_wait_is_not_asked_again() {
 #[test]
 fn what_is_not_a_picture_is_refused() {
     let large = || { let mut p = png(1); p.resize(700_000, 0); p };
-    let answers: [fn() -> (u16, &'static str, Vec<u8>); 5] = [
+    type Answer = fn() -> (u16, &'static str, Vec<u8>);
+    let answers: [Answer; 5] = [
         || (200, "", b"<html>not a picture</html>".to_vec()),
         || (200, "", { let p = png(1); p[..p.len() - 40].to_vec() }),
         || (403, "", Vec::new()),

@@ -2,11 +2,11 @@
 // BETA ONLY: the Ritual's prices over the game, in the labels' window (LabelsView.vue): a thin band at the bottom of
 // each reward, and a small column past the window. The mouse goes through all of it. It leaves as every label does
 // (labels.rs), and hides while the mouse is on a reward: the game writes about it there.
-import { onMounted, onUnmounted, ref } from "vue";
+import { onMounted, onUnmounted, ref, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { Layer } from "./ritual";
 
-defineProps<{ glass: number; colors: Record<string, string> }>();
+const props = defineProps<{ glass: number; colors: Record<string, string>; /** Changes when it must go: hidden, or other labels. */ replaced: number }>();
 const layer = ref<Layer | null>(null);
 const origin = ref({ left: 0, top: 0 });
 const away = ref(false);
@@ -18,6 +18,14 @@ const down = (y: number) => (y - origin.value.top) / dpr();
 const box = (b: Layer["bands"][number]) => ({ left: `${across(b.x)}px`, top: `${down(b.y)}px`, width: `${b.width / dpr()}px`, height: `${b.height / dpr()}px`, fontSize: `${(layer.value!.cell * 0.2) / dpr()}px` });
 const place = (l: Layer) => ({ left: `${across(l.x)}px`, top: `${down(l.top)}px`, maxHeight: `${window.innerHeight - Math.max(0, down(l.top)) - 4}px`, fontSize: `${(l.cell * 0.225) / dpr()}px` });
 
+/** As see-through as the overlay, as the other columns (LabelsView.vue). */
+watch([layer, () => props.glass], () => {
+  const { style } = document.documentElement;
+  if (layer.value) style.setProperty("--glass", String(props.glass));
+  else style.removeProperty("--glass");
+}, { flush: "sync" });
+watch(() => props.replaced, () => (layer.value = null), { flush: "sync" });
+
 const unlisten: UnlistenFn[] = [];
 onMounted(async () => {
   unlisten.push(
@@ -27,8 +35,6 @@ onMounted(async () => {
       layer.value = payload.layer;
     }),
     await listen<boolean>("ritual-hover", ({ payload }) => (away.value = payload)),
-    // Hidden, or other labels.
-    await listen("labels", () => (layer.value = null)),
   );
 });
 onUnmounted(() => unlisten.forEach((stop) => stop()));

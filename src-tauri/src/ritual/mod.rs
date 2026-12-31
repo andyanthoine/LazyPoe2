@@ -229,6 +229,7 @@ pub fn favours(app: &AppHandle, image: &Image, lines: &[Line], origin: (i32, i32
     let set = on.then(|| loaded(app)).flatten();
     let rewards = set.as_ref().map(|s| reader::rewards(image, &grid, &s.1, origin)).unwrap_or_default();
     crate::log::line(format!("Ritual: {} rewards, {} named, in {} ms.", rewards.len(), rewards.iter().filter(|r| r.name.is_some()).count(), start.elapsed().as_millis()));
+    crate::debug::line(format!("[ritual] likeness and lead: {}", rewards.iter().map(|r| format!("{:.2}/{:.2}", r.score, r.lead)).collect::<Vec<_>>().join(" ")));
     Some(Favours {
         state: if !on { "off" } else if set.is_none() { "missing" } else { "ready" },
         right: grid.right() + origin.0,

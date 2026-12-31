@@ -18,6 +18,8 @@ import LabelColumn, { type Column } from "../components/LabelColumn.vue";
 
 // Beta only (src/ritual): a released version has none of it.
 const RitualLayer = import.meta.env.DEV ? defineAsyncComponent(() => import("../ritual/RitualLayer.vue")) : null;
+/** Counts what takes its place: other labels, or none anymore. */
+const replaced = ref(0);
 
 interface Label {
   x: number;
@@ -147,6 +149,7 @@ function press(id: string) {
 }
 
 function close() {
+  replaced.value++;
   labels.value = [];
   column.value = null;
   invoke("hide_labels").catch(() => {});
@@ -170,6 +173,7 @@ onMounted(async () => {
   unlistenHover = await listen<string | null>("label-hover", ({ payload }) => (hovered.value = payload));
   window.addEventListener("resize", placeButtons);
   unlisten = await listen<{ session: number; labels: Label[]; names: string[]; column?: Column | null }>("labels", ({ payload }) => {
+    replaced.value++;
     if (!enabled) return;
     session = payload.session;
     hovered.value = null;
@@ -194,7 +198,7 @@ onUnmounted(() => {
 
 <template>
   <div class="layer">
-    <component :is="RitualLayer" v-if="RitualLayer" :glass :colors />
+    <component :is="RitualLayer" v-if="RitualLayer" :glass :colors :replaced />
     <LabelColumn v-if="column" :column :rows="shown" :hovered :keep :glass :colors @placed="placeButtons" />
     <template v-else>
     <span
