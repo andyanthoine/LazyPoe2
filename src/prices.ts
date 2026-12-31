@@ -345,6 +345,17 @@ export function priceLabel(name: string, units: string[], count = 1): string {
     .join(" · ");
 }
 
+/** The same price in one unit, the one it reads best in: the smallest number that isn't under 1, else the largest.
+ *  Never a currency in itself, when there is another. */
+export function unitPrice(name: string, units: string[], count = 1): { amount: number; unit: PriceUnit } | undefined {
+  const s = prices.snapshot, value = s?.values[name];
+  if (!s || value === undefined || !Number.isFinite(value) || value <= 0) return undefined;
+  const each = PRICE_UNITS.filter((u) => units.includes(u.id) && Number.isFinite(s.units[u.id]) && s.units[u.id]! > 0)
+    .filter((u, _, all) => u.name !== name || all.length === 1)
+    .map((u) => ({ amount: (value * count) / s.units[u.id]!, unit: u.id })).sort((a, b) => a.amount - b.amount);
+  return each.find((p) => p.amount >= 1) ?? each[each.length - 1];
+}
+
 export function formatPrice(v: number): string {
   if (v >= 100) return String(Math.round(v));
   if (v >= 10) return v.toFixed(1).replace(/\.0$/, "");

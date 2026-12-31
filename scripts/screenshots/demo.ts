@@ -218,6 +218,7 @@ Quality: +5%
 --------
 Sockets: G G G`,
 };
+const asks = params.get("asks")?.split(",");
 const wanted = params.get("item") ?? "rare-crossbow";
 const plainText = MADE[wanted] ?? (fixtures[`../../src/item/fixtures/${wanted}.txt`] as string);
 /** &corrupted=1: the same item, Corrupted. */
@@ -329,7 +330,7 @@ const settings = {
   defaultCurrencies: (params.get("pick") ?? "").split(",").filter(Boolean),
   currencyMulti: params.get("multi") === "1",
   prices: { enabled: true, league: "", units: (params.get("units") ?? "exalted").split(",") },
-  trade: { sameBase: false, minPercent: 100, saleType: "securable", tickTierMin: 1, tickTier: 2, bestTiers: 2, listings: 10, totals: "both", uniqueTicks: "rolled", uniqueCorrupted: params.get("uniqueCorrupted") === "any" ? "any" : "item", waystoneTicks: "stats", alwaysTick: [], startTicks: "settings", account: "", rarityFilter: "normal-magic" },
+  trade: { sameBase: false, minPercent: 100, saleType: "securable", tickTierMin: 1, tickTier: 2, bestTiers: 2, listings: 10, totals: "both", uniqueTicks: "rolled", uniqueCorrupted: params.get("uniqueCorrupted") === "any" ? "any" : "item", waystoneTicks: "stats", alwaysTick: [], startTicks: "settings", account: "", rarityFilter: "normal-magic", view: params.get("simple") ? "simple" : "full" },
   chatCommands: params.get("chat") === "1",
   travelAccepted: 0,
   tradeLogin: 0,
@@ -488,13 +489,16 @@ mockIPC(
         // &none=1: nothing listed.
         if (params.get("none")) return { id: "demo", total: 0, result: [] };
         if (params.get("age") && !(args as { fresh: boolean }).fresh) return { id: "demo", total: 1234, result: Array.from({ length: 30 }, (_, i) => `l${i}`), age: Number(params.get("age")) };
+        // &asks=4,5,40:exalted: these listings alone, a seller each (&total=: how many the site found).
+        if (asks) return { id: "demo", total: Number(params.get("total") ?? asks.length), result: asks.map((_, i) => `l${i}`) };
+        if (params.get("slow")) return new Promise(() => {});
         return { id: "demo", total: 1234, result: Array.from({ length: 30 }, (_, i) => `l${i}`) };
       case "trade_fetch":
         return (args as { ids: string[] }).ids.map((id, i) => ({
           id,
           listing: {
-            price: { amount: [1, 1, 2, 3, 3, 5, 8, 10, 15, 20][i] ?? 25, currency: i < 7 ? "exalted" : "divine" },
-            account: { name: `${["Oswald", "MistyRain", "Kiwi_Bow", "Tarn"][i % 4]}#1234` },
+            price: asks ? { amount: Number(asks[i]!.split(":")[0]), currency: asks[i]!.split(":")[1] ?? "divine" } : { amount: [1, 1, 2, 3, 3, 5, 8, 10, 15, 20][i] ?? 25, currency: i < 7 ? "exalted" : "divine" },
+            account: { name: `${["Oswald", "MistyRain", "Kiwi_Bow", "Tarn", "Farrow", "Isolde", "Bram", "Nettle", "Corvin", "Wren"][i % (asks ? 10 : 4)]}#1234` },
             hideout_token: travel.login ? "demo" : undefined,
             whisper: i % 3 ? undefined : "@Oswald Hi, I would like to buy…",
             indexed: new Date(Date.now() - (i + 1) * 47 * 60000).toISOString(),

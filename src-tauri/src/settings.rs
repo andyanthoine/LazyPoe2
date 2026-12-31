@@ -857,11 +857,13 @@ pub struct TradeSettings {
     /// The rarity searched at first: "normal-magic" (the item's own when it is Normal or Magic, else every
     /// rarity but unique), "none" (every rarity but unique) or "item" (the item's own, Rare included).
     pub rarity_filter: String,
+    /// What the price check shows: "full" (every filter and option) or "simple" (the price at a glance).
+    pub view: String,
 }
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), unique_corrupted: "item".into(), waystone_ticks: "stats".into(), always_tick: Vec::new(), start_ticks: "settings".into(), account: String::new(), rarity_filter: "normal-magic".into() }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), unique_corrupted: "item".into(), waystone_ticks: "stats".into(), always_tick: Vec::new(), start_ticks: "settings".into(), account: String::new(), rarity_filter: "normal-magic".into(), view: "full".into() }
     }
 }
 
@@ -1829,6 +1831,16 @@ mod update_tests {
         let written = serde_json::to_value(&settings).unwrap();
         assert_eq!((&written["trade"]["uniqueCorrupted"], &written["trade"]["waystoneTicks"]), (&json!("any"), &json!("tier")));
         assert_eq!((read(written.clone()).unique_corrupted.as_str(), read(written).listings), ("any", 20));
+    }
+
+    #[test]
+    fn the_price_check_is_full_until_simple_is_chosen() {
+        assert_eq!(Settings::default().trade.view, "full");
+        let mut old: Settings = serde_json::from_str(r#"{"trade":{"listings":20,"saleType":"any"}}"#).unwrap();
+        assert_eq!((old.trade.view.as_str(), old.trade.listings), ("full", 20));
+        apply_changes(&mut old, json!({"trade": {"view": "simple"}})).unwrap();
+        let again: Settings = serde_json::from_str(&serde_json::to_string(&old).unwrap()).unwrap();
+        assert_eq!((again.trade.view.as_str(), again.trade.listings, again.trade.sale_type.as_str()), ("simple", 20, "any"));
     }
 
     #[test]

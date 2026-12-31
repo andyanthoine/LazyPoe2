@@ -43,7 +43,7 @@ import { readItem } from "../mod-data";
 import { applyLanguage, t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
 import type { ItemCopyEvent } from "../events";
-import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
+import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type PriceView, type Settings } from "../settings";
 import { priceLabel, prices, refreshPrices } from "../prices";
 import { runePrice, runeRewards, type RuneTable } from "../item/rune-prices";
 import { currencyIcon, elapsed } from "../item/listing";
@@ -215,14 +215,24 @@ const refreshSupporter = async () => (supporter.value = await invoke<boolean>("s
 
 /** The price check of an item is shown (TradePanel): neither the exchange nor another view. */
 const priceView = computed(() => !!item.value && tradeMode.value && !market.value && !screenRead.value && !craftView.value && !tradingView.value && !(isMap.value && mapView.value) && !notice.value?.alone);
+/**
+ * The price check's simple view (Options → Price check, or its own buttons): this window's, so that a pinned one
+ * doesn't change under the user's eyes when another does; the next item shown in it takes the last choice.
+ */
+const simple = ref(false);
+const takeView = () => { simple.value = settings.value?.trade?.view === "simple"; };
+watch(item, takeView, { flush: "sync" });
+watch(() => settings.value?.trade?.view, () => { if (!pinned.value) takeView(); }, { flush: "sync" });
+/** The price of an item, or of a currency, in the simple view: only what goes with it stays at the top. */
+const simpleShown = computed(() => simple.value && !!item.value && tradeMode.value && !screenRead.value && !advancedView.value && !(isMap.value && mapView.value) && !notice.value?.alone);
 /** Where its prices are: in a second panel at the right of the filters, or under them. Null: they haven't come yet. */
 const side = ref<"beside" | "below" | null>(null);
 const beside = computed(() => priceView.value && side.value === "beside");
 /** The game has the room for both, at this text size; under a pinned window's filters otherwise: its width is the user's. */
 const roomForBoth = ref(false);
-const besideFits = () => !detached.value && settings.value?.overlay.twoColumns !== false && roomForBoth.value;
+const besideFits = () => !simple.value && !detached.value && settings.value?.overlay.twoColumns !== false && roomForBoth.value;
 /** The window already has the width of two columns: the prices take the second one at once, and nothing moves. */
-const startSide = () => (priceView.value && columns.value === 2 ? "beside" : null);
+const startSide = () => (priceView.value && !simple.value && columns.value === 2 ? "beside" : null);
 watch(priceView, () => (side.value = startSide()), { flush: "sync" });
 const sidePanel = ref<HTMLElement | null>(null);
 
@@ -381,7 +391,7 @@ async function onPrices(since: number | null) {
   await onLayout();
   if (since === null || !shown.value) return;
   if (beside.value) sidePanel.value?.scrollTo?.(0, 0);
-  else if (touchedAt <= since) goToPrices();
+  else if (!simple.value && touchedAt <= since) goToPrices();
 }
 /** Under the filters: down to the first prices, "Search prices" just under the item's name. */
 function goToPrices() {
@@ -605,6 +615,36 @@ const myLabel = (() => {
   }
 })();
 const forMe = (target?: string | null) => !target || target === myLabel;
+
+/**
+ * Simple or Full: the same price check, its search, ticks and prices untouched. The simple one is one column; the
+ * full one has its prices at the right again, when there is the room. Pinned, the window's width follows, at the
+ * same text size, as with the currencies' button.
+ */
+async function setView(view: PriceView) {
+  if (simple.value === (view === "simple")) return;
+  const textSize = zoom.value, wasTwo = columns.value === 2 || beside.value;
+  settle();
+  simple.value = view === "simple";
+  saveSettings({ trade: { view } }).then((saved) => (settings.value = saved)).catch(() => {});
+  if (!priceView.value) return nextTick(onLayout);
+  if (!detached.value) {
+    side.value = !simple.value && tradePanel.value?.priced ? (besideFits() ? "beside" : "below") : null;
+    columns.value = 1;
+    await nextTick();
+    return onLayout();
+  }
+  const two = !simple.value && settings.value?.overlay.twoColumns !== false && COLUMN_WIDTH * 2 * textSize <= (await overlayRoom()).width + 1;
+  side.value = two ? "beside" : "below";
+  columns.value = two ? 2 : 1;
+  if (two !== wasTwo) {
+    settle();
+    await getCurrentWindow().setSize(new PhysicalSize(Math.ceil(contentWidth() * textSize * pageScale()), Math.round(window.innerHeight * pageScale())));
+    if (two) await invoke("prices_in_sight", { contentWidth: contentWidth() * textSize, pageScale: pageScale() });
+  }
+  await nextTick();
+  await onLayout();
+}
 
 const tradePanel = ref<InstanceType<typeof TradePanel> | null>(null);
 /** Magnifier: opens the price check; once in it, searches the ticked rows on the trade site. */
@@ -1142,7 +1182,7 @@ async function searchTrade() {
         <AppIcon name="coins" style="width:18px;height:18px" />
       </button>
       <button
-        v-if="item && !notice?.alone && (tradeable || market)"
+        v-if="item && !notice?.alone && !simpleShown && (tradeable || market)"
         class="icon trade"
         :class="{ active: tradeMode && !advancedView }"
         :title="t(tradeMode && !advancedView ? 'Search on the trade site (opens your browser)' : 'Price check: tick what to search on the trade site')"
@@ -1152,7 +1192,7 @@ async function searchTrade() {
         <AppIcon name="search" style="width:18px;height:18px" />
       </button>
       <button
-        v-if="item && !notice?.alone && !screenRead"
+        v-if="item && !notice?.alone && !screenRead && !simpleShown"
         class="icon craft-toggle"
         :class="{ active: craftView }"
         :title="t(craftView ? 'Close Advanced Crafting' : 'Advanced Crafting: every crafting method, simulated on this item')"
@@ -1162,7 +1202,7 @@ async function searchTrade() {
       >
         <AppIcon name="hammer" style="width:18px;height:18px" />
       </button>
-      <button class="icon help" :title="t('Help')" :aria-label="t('Help')" @click="openHelp">
+      <button v-if="!simpleShown" class="icon help" :title="t('Help')" :aria-label="t('Help')" @click="openHelp">
         <AppIcon name="circle-question-mark" style="width:18px;height:18px" />
       </button>
       <button class="icon gear" :title="t('Options')" :aria-label="t('Options')" @click="openOptions()">
@@ -1236,6 +1276,8 @@ async function searchTrade() {
       :units="settings?.prices?.units"
       :league="league"
       :sellers="tradeMode"
+      :simple="simple && tradeMode"
+      @view="setView"
       :options="settings?.trade"
       @advanced="openTrading(null)"
       @layout="onLayout"
@@ -1246,6 +1288,8 @@ async function searchTrade() {
       :item="item"
       :prices-to="beside ? sidePanel : null"
       :waiting="!side"
+      :simple="simple"
+      @view="setView"
       :options="settings?.trade"
       :league="league"
       :price-units="settings?.prices?.enabled ? settings.prices.units : undefined"
