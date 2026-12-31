@@ -110,7 +110,7 @@ onUnmounted(() => {
       <p v-else-if="status.on && !status.set" class="line"><span>{{ WORDS.lost }}</span><button type="button" class="small" :disabled="busy" @click="download(false)">{{ WORDS.download }}</button></p>
       <template v-if="status.set">
         <p class="line"><span>{{ setText(status.set) }}</span><button v-if="!running && !stopped && !job?.error" type="button" class="small" :disabled="busy" @click="download(true)">{{ WORDS.again }}</button></p>
-        <p class="help">{{ WORDS.againHelp }}</p>
+        <p v-if="!running && !stopped && !job?.error" class="help">{{ WORDS.againHelp }}</p>
       </template>
       <p v-if="failed" class="problem" role="alert">{{ failed }}</p>
     </div>

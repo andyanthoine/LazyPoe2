@@ -49,8 +49,9 @@ onUnmounted(() => unlisten.forEach((stop) => stop()));
       <div v-if="layer.best" class="pane best"><span aria-hidden="true">★</span><span class="price"><b>{{ layer.best.text }}</b><small>{{ TITLE.best }}</small><small>{{ layer.best.name }}</small></span></div>
       <div v-for="c in layer.cases" :key="c.number" class="pane case">
         <i>{{ c.number }}</i>
-        <span><b>{{ c.name ?? c.title }}</b><em v-if="c.name">{{ c.title }}</em><small>{{ c.text }}</small></span>
+        <span><b>{{ c.name ?? c.title }}</b><em v-if="c.name">{{ c.title }}</em><small v-if="c.text">{{ c.text }}</small></span>
       </div>
+      <p v-if="layer.hint" class="hint">{{ layer.hint }}</p>
     </section>
   </div>
 </template>
@@ -78,6 +79,7 @@ p { color: var(--text2); font-size: 0.85em; }
 .pane em { font-style: normal; font-weight: 600; font-size: 0.92em; }
 .pane small { color: var(--text2); font-size: 0.85em; }
 .panel .pane.best { justify-content: space-between; align-items: center; color: var(--best); font-weight: 800; font-size: 1.1em; box-shadow: inset 0 0 0 2px var(--best); }
+.hint { display: block; padding: 0.5em 0.6em 0.2em; color: var(--text); }
 .price { text-align: right; }
 .price b { font-size: 1.2em; }
 /* As LabelColumn.vue: the art of the header under the tag, and none on a background of the user's own. */

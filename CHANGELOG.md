@@ -14,6 +14,10 @@
 - Wealth: the image of the stash reaches the window faster.
 - The installer is smaller.
 
+**Beta only, not released**
+
+- Ritual rewards (Options → Experimental, off at first): on the Favours window, the screen read key writes the price at the bottom of each reward, with the best one and those to check in a small column. Rewards are recognised by pictures downloaded from GGG's server after a clear message, a progress bar and a Redownload button. GGG hasn't agreed to this: a test and the release script keep all of it out of a released version.
+
 ## 0.3.63
 
 **Price check: the results beside the filters, no longer under them**

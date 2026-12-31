@@ -10,8 +10,8 @@ export interface Quote { base: string; value: number; listings: number; corrupte
 export interface Quotes { league: string; at: number; quotes: Record<string, Quote[]> }
 
 export interface Band { x: number; y: number; width: number; height: number; text: string; number?: number; muted?: boolean; best?: boolean }
-export interface Case { number: number; title: string; name?: string; text: string }
-export interface Layer { x: number; top: number; bottom: number; cell: number; note: string; bands: Band[]; best?: { text: string; name: string }; cases: Case[]; line?: string }
+export interface Case { number: number; title: string; name?: string; text?: string }
+export interface Layer { x: number; top: number; bottom: number; cell: number; note: string; bands: Band[]; best?: { text: string; name: string }; cases: Case[]; /** What to do with the numbered ones. */ hint?: string; line?: string }
 
 export interface Known {
   /** Omens and what stacks, by name (prices.ts). */
@@ -84,9 +84,8 @@ export function ritualLayer(favours: Favours, known: Known): Layer {
   if (favours.state === "off") return { ...layer, line: "Ritual rewards are off: Options → Experimental." };
   if (favours.state === "missing") return { ...layer, line: "The pictures aren't downloaded: Options → Experimental → Ritual rewards." };
   if (!favours.rewards.length) return { ...layer, line: "No reward seen." };
-  const hover = `Hover it in the game, then press ${known.key}.`;
   /** The same case twice has one number. */
-  const numbered = (title: string, text: string, name?: string) => {
+  const numbered = (title: string, text?: string, name?: string) => {
     let found = layer.cases.find((c) => c.title === title && c.name === name);
     if (!found) layer.cases.push((found = { number: layer.cases.length + 1, title, name, text }));
     return found.number;
@@ -96,7 +95,7 @@ export function ritualLayer(favours: Favours, known: Known): Layer {
     const band: Band = { x: reward.x, y: reward.y, width: reward.width, height: reward.height, text: "?" };
     layer.bands.push(band);
     if (!reward.name) {
-      Object.assign(band, { muted: true, number: numbered("Not recognised", hover) });
+      Object.assign(band, { muted: true, number: numbered("Not recognised") });
       continue;
     }
     const price = priceOf(reward, known);
@@ -105,13 +104,14 @@ export function ritualLayer(favours: Favours, known: Known): Layer {
       sure.push({ value: price.sure, band, name: reward.name });
     } else if ("low" in price) {
       band.text = amount(price.high, known, price.low);
-      band.number = numbered(band.text, `Depends on its base. ${hover}`, reward.name);
+      band.number = numbered(band.text, "Depends on its base.", reward.name);
     } else if ("check" in price) {
-      Object.assign(band, { text: "check", number: numbered("Check its price", `${price.check} ${hover}`, reward.name) });
+      Object.assign(band, { text: "check", number: numbered("Check its price", price.check, reward.name) });
     } else {
-      Object.assign(band, { text: "no price", muted: true, number: numbered("No known price", hover, reward.name) });
+      Object.assign(band, { text: "no price", muted: true, number: numbered("No known price", undefined, reward.name) });
     }
   }
+  if (layer.cases.length) layer.hint = `Numbered: hover it in the game, then press ${known.key}.`;
   const best = sure.sort((a, b) => b.value - a.value)[0];
   if (best) {
     layer.best = { text: best.band.text, name: best.name };
@@ -149,9 +149,9 @@ export const WORDS = {
   badge: "beta only",
   help: "On the Ritual's Favours window, the screen read key writes the price at the bottom of each reward, and what to check in a small column. The rewards are recognised by their pictures: a doubt gives “?”, never a guess. Nothing is sent to the game.",
   before: "Before you turn it on",
-  what: "LazyPoe2 will download about 1,100 pictures of items (about 15 MB) from web.poecdn.com, the picture server of Grinding Gear Games (GGG). It takes about half a minute.",
+  what: "LazyPoe2 will download about 1,100 pictures of items (about 15 MB) from web.poecdn.com, the picture server of Grinding Gear Games (GGG). It takes about half a minute. The list comes from the official trade site and poe.ninja.",
   where: "They are made smaller and kept on this computer only (about 5 MB), to recognise the rewards on your screen. You can delete them at any time.",
-  position: "GGG has not agreed to this. Its Terms of Use say: “Under no circumstances, without the prior written approval of Grinding Gear Games, may you: […] Utilise any automated software or ‘bots’ in relation to your access or use of the Website, Materials or Services.” LazyPoe2 does not have this written approval. You decide.",
+  position: "GGG has not agreed to this. Its Terms of Use say: “Under no circumstances, without the prior written approval of Grinding Gear Games, may you: Adapt, reproduce, store, distribute […] any part of the Website, Materials or Services other than in accordance with the Licence. […] Utilise any automated software or ‘bots’ in relation to your access or use of the Website, Materials or Services.” LazyPoe2 does not have this written approval. You decide.",
   notice: "This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
   terms: "GGG's Terms of Use",
   download: "Download",

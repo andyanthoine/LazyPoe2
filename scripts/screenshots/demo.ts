@@ -539,6 +539,18 @@ mockIPC(
         return stashPixels;
       case "show_labels":
         return emit("labels", args);
+      // Beta only (src/ritual). &ritual=<json>: what the option says of itself.
+      case "ritual_status":
+      case "ritual_download":
+      case "ritual_cancel":
+      case "ritual_turn":
+        return { on: false, set: null, job: null, unfinished: null, folder: "C:\\Users\\…\\ritual-beta", ...JSON.parse(params.get("ritual") ?? "{}") };
+      case "ritual_quotes": {
+        const quote = (base: string, value: number, wide = false) => ({ base, value, listings: 60, corrupted: false, wide });
+        return { league: (args as { league: string }).league, at: Date.now(), quotes: { "Ashen Stride": [quote("One", 1), quote("Two", 6)], "Dusk Plate": [quote("One", 0.02)], "Hollow Bow": [quote("One", 2, true)] } };
+      }
+      case "show_ritual":
+        return emit("ritual", { session: 1, left: 0, top: 0, layer: (args as { layer: unknown }).layer });
       // Its options are read once here; the column goes where the window usually ends.
       case "well_options": {
         const { left, top, right, bottom, height } = (args as { options: Record<"left" | "top" | "right" | "bottom" | "height", number> }).options;
@@ -653,6 +665,16 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
       const at = tags.indexOf((e.target as HTMLElement).closest(".tag")!);
       if (at >= 0) void emit("label-press", String(at));
     });
+    // &screen=ritual (beta only): made-up rewards, at the places of a real 1440 px high screen. &state=off|missing.
+    if (screen === "ritual") {
+      const cell = 70 * scale;
+      const reward = (c: number, r: number, w: number, h: number, kind: string | null, name: string | null) => ({ x: Math.round(409 * scale + c * cell), y: Math.round(356 * scale + r * cell), width: w * cell, height: h * cell, kind, name });
+      const all = [reward(0, 0, 2, 2, "unique", "Dusk Plate"), reward(2, 0, 2, 3, "unique", "Ashen Stride"), reward(0, 2, 2, 3, "unique", "Hollow Bow"), reward(0, 5, 1, 1, "omen", "Omen of Sinistral Exaltation"), reward(1, 5, 1, 1, "omen", "Omen of Catalysing Exaltation"), reward(0, 6, 1, 1, null, null), reward(0, 7, 2, 2, "unique", "Unknown Shield"), reward(0, 9, 1, 1, "stack", "Greater Exalted Orb")];
+      const state = params.get("state") ?? "ready";
+      await wait(300);
+      await emit("screen-read", { lines: [], error: null, window: "overlay", session: 1, ritual: { state, right: Math.round(1250 * scale), top: Math.round(356 * scale), bottom: Math.round(1057 * scale), cell, rewards: state === "ready" ? all : [] } });
+      return;
+    }
     const lines = screen === "runeshape" ? rewards : screen === "none" ? [at("Inventory", 20, 20, 90)] : [...(screen === "well" ? tooltip : []), ...options];
     await emit("screen-read", { lines, error: null, window: "overlay", session: 1 });
   }

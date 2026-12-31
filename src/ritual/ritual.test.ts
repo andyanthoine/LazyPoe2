@@ -29,7 +29,7 @@ describe("the prices of the Ritual's rewards", () => {
   it("a reward that isn't recognised has no price, one number for all of them, and is never the best", () => {
     const { bands, cases, best } = layer([reward(null), reward(null)]);
     expect(bands.map((b) => [b.text, b.number])).toEqual([["?", 1], ["?", 1]]);
-    expect(cases).toEqual([{ number: 1, title: "Not recognised", name: undefined, text: "Hover it in the game, then press Ctrl + D." }]);
+    expect(cases).toEqual([{ number: 1, title: "Not recognised", name: undefined, text: undefined }]);
     expect(best).toBeUndefined();
   });
 
@@ -37,12 +37,13 @@ describe("the prices of the Ritual's rewards", () => {
     ["Based", "1–6 div"], ["Rolled", "check"], ["Rare", "check"], ["Vaaled", "check"], ["Unknown", "no price"],
     ["Near", "6 ex"], ["Cheap", "3 ex"], ["Both", "5 ex"],
   ])("the unique %s: %s", (name, text) => {
-    const { bands, cases, best } = layer([reward(name)]);
+    const { bands, cases, best, hint } = layer([reward(name)]);
     expect(bands[0]!.text).toBe(text);
     // Without a sure price: a number, what to do, and never the best.
     const sure = / ex$/.test(text);
     expect([cases.length, !!best, bands[0]!.number]).toEqual(sure ? [0, true, undefined] : [1, false, 1]);
-    if (!sure) expect(cases[0]).toMatchObject({ name, text: expect.stringContaining("then press Ctrl + D") });
+    if (!sure) expect(cases[0]!.name).toBe(name);
+    expect(hint).toBe(sure ? undefined : "Numbered: hover it in the game, then press Ctrl + D.");
   });
 
   it("a stack isn't counted: the price of one, to check", () => {
@@ -71,6 +72,7 @@ it("the option's words: the measured weight, the server, and GGG's own sentence"
   expect(WORDS.where).toMatch(/about 5 MB/);
   expect(WORDS.position).toContain("Under no circumstances, without the prior written approval of Grinding Gear Games, may you:");
   expect(WORDS.position).toMatch(/Utilise any automated software or ‘bots’ in relation to your access or use of the Website, Materials or Services\./);
+  expect(WORDS.position).toContain("Adapt, reproduce, store, distribute […] any part of the Website, Materials or Services other than in accordance with the Licence.");
   expect(WORDS.notice).toBe("This product isn't affiliated with or endorsed by Grinding Gear Games in any way.");
   expect(progressText({ done: 312, total: 1109, bytes: 4_160_000 })).toBe("312 of 1,109 pictures · 4.2 MB received");
   expect(progressText({ done: 0, total: 0, bytes: 0 })).toMatch(/list/);
