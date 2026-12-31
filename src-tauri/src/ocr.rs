@@ -288,6 +288,11 @@ pub fn to_png(image: &Image) -> windows::core::Result<Vec<u8>> {
 /// An image file (PNG, JPEG, WebP…) as BGRA pixels: for tests on saved screenshots.
 #[allow(dead_code)]
 pub fn load(bytes: &[u8]) -> windows::core::Result<Image> {
+    decode(bytes, BitmapAlphaMode::Ignore)
+}
+
+#[allow(dead_code)]
+fn decode(bytes: &[u8], alpha: BitmapAlphaMode) -> windows::core::Result<Image> {
     let stream = InMemoryRandomAccessStream::new()?;
     let writer = DataWriter::CreateDataWriter(&stream)?;
     writer.WriteBytes(bytes)?;
@@ -295,7 +300,7 @@ pub fn load(bytes: &[u8]) -> windows::core::Result<Image> {
     writer.DetachStream()?;
     stream.Seek(0)?;
     let decoder = BitmapDecoder::CreateAsync(&stream)?.join()?;
-    let bitmap = decoder.GetSoftwareBitmapConvertedAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Ignore)?.join()?;
+    let bitmap = decoder.GetSoftwareBitmapConvertedAsync(BitmapPixelFormat::Bgra8, alpha)?.join()?;
     let (width, height) = (bitmap.PixelWidth()?, bitmap.PixelHeight()?);
     let mut pixels = vec![0u8; (width * height * 4) as usize];
     let buffer = windows::Storage::Streams::Buffer::Create(pixels.len() as u32)?;
@@ -303,6 +308,13 @@ pub fn load(bytes: &[u8]) -> windows::core::Result<Image> {
     let reader = DataReader::FromBuffer(&buffer)?;
     reader.ReadBytes(&mut pixels)?;
     Ok(Image { width, height, pixels })
+}
+
+/// A picture with its transparency, as width, height and BGRA pixels, their colours as they are in the file.
+#[cfg(debug_assertions)]
+pub fn load_clear(bytes: &[u8]) -> windows::core::Result<(i32, i32, Vec<u8>)> {
+    let image = decode(bytes, BitmapAlphaMode::Straight)?;
+    Ok((image.width, image.height, image.pixels))
 }
 
 #[cfg(test)]

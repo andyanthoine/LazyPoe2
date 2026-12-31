@@ -226,16 +226,27 @@ fn hwnd(window: &WebviewWindow) -> Option<HWND> {
 /// Shows the labels over the game window, the mouse going through them.
 #[tauri::command]
 pub fn show_labels(app: AppHandle, labels: Vec<Label>, names: Vec<String>, column: Option<Column>, session: u64) -> Result<(), String> {
+    let (window, game) = place_window(&app, session)?;
+    let with_buttons = labels.iter().any(|l| l.gem.is_some());
+    let relative = labels.into_iter().map(|l| Label { x: l.x - game.left, y: l.y - game.top, ..l }).collect();
+    let column = column.map(|c| Column { x: c.x - game.left, left: c.left - game.left, ..c });
+    let _ = app.emit_to(LABELS, "labels", LabelsEvent { session, labels: relative, names, column });
+    open(&app, &window, session, with_buttons)
+}
+
+/// The labels' window over the game's, for a read whose page is untouched.
+pub fn place_window(app: &AppHandle, session: u64) -> Result<(WebviewWindow, win::Rect), String> {
     if !may_show(session_current(session), win::is_game_focused(), input_seen()) { return Err("expired screen read".into()); }
     let window = app.get_webview_window(LABELS).ok_or("labels window missing")?;
     let game = win::game_client_rect().ok_or("no game window")?;
     window.set_size(PhysicalSize::new(game.width, game.height)).map_err(|e| e.to_string())?;
     window.set_position(PhysicalPosition::new(game.left, game.top)).map_err(|e| e.to_string())?;
-    let with_buttons = labels.iter().any(|l| l.gem.is_some());
-    let relative = labels.into_iter().map(|l| Label { x: l.x - game.left, y: l.y - game.top, ..l }).collect();
-    let column = column.map(|c| Column { x: c.x - game.left, left: c.left - game.left, ..c });
-    let _ = app.emit_to(LABELS, "labels", LabelsEvent { session, labels: relative, names, column });
-    let hwnd = hwnd(&window).ok_or("no labels window handle")?;
+    Ok((window, game))
+}
+
+/// Shows it, and hides it when it must be.
+pub fn open(app: &AppHandle, window: &WebviewWindow, session: u64, with_buttons: bool) -> Result<(), String> {
+    let hwnd = hwnd(window).ok_or("no labels window handle")?;
     // SAFETY: a live window handle of this app. Click-through (transparent to the mouse) and
     // never activated: the game keeps the focus and every click.
     unsafe {
@@ -251,9 +262,10 @@ pub fn show_labels(app: AppHandle, labels: Vec<Label>, names: Vec<String>, colum
     SHOWN.store(true, Ordering::SeqCst);
     // Cancelled meanwhile: nothing would hide them later.
     if !session_current(session) {
-        hide_labels(app);
+        hide_labels(app.clone());
         return Err("expired screen read".into());
     }
+    let app = app.clone();
     std::thread::spawn(move || {
         let mut hovered = None;
         while session_current(session) {

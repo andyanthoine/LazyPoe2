@@ -72,6 +72,9 @@ const COMMANDS: &[&str] = &[
     "unlock_supporter",
 ];
 
+/// The Ritual's prices, in the development build alone (src/ritual/mod.rs).
+const BETA_COMMANDS: &[&str] = &["ritual_status", "ritual_download", "ritual_cancel", "ritual_turn", "ritual_quotes", "show_ritual"];
+
 fn main() {
     // Donor codes are checked with a secret key, kept out of the repository (supporter.key,
     // in .gitignore). Builds without it get a placeholder key: real codes then don't work.
@@ -81,6 +84,11 @@ fn main() {
         .unwrap_or_else(|_| "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".to_string());
     println!("cargo:rustc-env=LAZYPOE2_SUPPORTER_KEY={key}");
 
-    let app = tauri_build::AppManifest::new().commands(COMMANDS);
-    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(app)).expect("failed to run tauri-build");
+    let beta = std::env::var("PROFILE").is_ok_and(|p| p == "debug");
+    let commands: Vec<&str> = COMMANDS.iter().chain(BETA_COMMANDS.iter().filter(|_| beta)).copied().collect();
+    let app = tauri_build::AppManifest::new().commands(commands.leak());
+    // capabilities-beta: what the windows may ask of these.
+    let capabilities = if beta { "./capabilities*/**/*" } else { "./capabilities/**/*" };
+    println!("cargo:rerun-if-changed=capabilities-beta");
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(app).capabilities_path_pattern(capabilities)).expect("failed to run tauri-build");
 }
