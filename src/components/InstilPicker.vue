@@ -3,7 +3,8 @@
 // the emotions placed. Choosing one only selects it: the button under it adds the step.
 import { computed, ref, watch } from "vue";
 import { modData } from "../mod-data";
-import { gameName, itemModText, language, t } from "../i18n";
+import { language, t } from "../i18n";
+import { gameName, itemModText } from "../i18n-game";
 import { iconByName } from "../item/currency";
 import {
   emotionMaterials, INSTIL_PASSIVES, instilledLimit, instilledOn, INSTILLING_EMOTIONS, INSTILLING_SOURCE, otherOrders, passiveName, searchPassives, withEmotions,

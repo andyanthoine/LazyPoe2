@@ -4,7 +4,8 @@ import rareGloves from "./fixtures/rare-gloves.txt?raw";
 import rareCrossbow from "./fixtures/rare-crossbow.txt?raw";
 import rareWaystone from "./fixtures/rare-waystone.txt?raw";
 import uniqueBelt from "./fixtures/unique-belt.txt?raw";
-import { language, tradeTexts } from "../i18n";
+import { language } from "../i18n";
+import { tradeTexts } from "../i18n-game";
 import { modData, readItem } from "../mod-data";
 import { impliedTotals, DEFAULT_TRADE_OPTIONS, presetPicks, startRarity, tradeQuery, tradeRows } from "./trade";
 import {

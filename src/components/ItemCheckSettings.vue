@@ -17,7 +17,8 @@ import ValueMarks from "./ValueMarks.vue";
 import { readable } from "../readable-color";
 import { WEAPON_SLOTS, inactiveSlot, slotTitle } from "../item/gear-slots";
 import { remembered } from "../options-place";
-import { className, modText, t } from "../i18n";
+import { t } from "../i18n";
+import { className, modText } from "../i18n-game";
 
 const settings = ref<Settings | null>(null);
 const search = remembered("items.search", "");

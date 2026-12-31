@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyLanguage, itemModText, language, modText, t, gameName, tradeTexts } from "./i18n";
+import { applyLanguage, language, t } from "./i18n";
+import { itemModText, modText, gameName, tradeTexts } from "./i18n-game";
 
 describe("French interface", () => {
   it("translates fixed texts, templates and texts built in code", () => {

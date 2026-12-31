@@ -28,7 +28,8 @@ import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
 import { modData } from "../mod-data";
-import { t, tradeTexts } from "../i18n";
+import { t } from "../i18n";
+import { tradeTexts } from "../i18n-game";
 import { LEAGUE_UNKNOWN } from "../league";
 import type { ParsedItem } from "../item/parser";
 import {
