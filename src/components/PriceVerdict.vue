@@ -56,7 +56,7 @@ const all = computed(() => !!found.value && props.total <= found.value.read);
       </div>
       <p v-if="missing" class="why">{{ t(missing[1]) }}</p>
       <p v-else-if="found.look === 'broad'" class="why">{{ t(BROAD_NOTE, { n: total.toLocaleString() }) }}</p>
-      <p v-if="range" class="range">{{ all ? t("The {n} for sale ask", { n: found.read }) : t("The {n} cheapest ask", { n: found.read }) }} <b>{{ range }}</b>.</p>
+      <p v-if="range" class="range">{{ all ? t("The {n} for sale ask", { n: found.read }) : t("The {n} cheapest ask", { n: found.read }) }} <b>{{ range }}</b>{{ range.endsWith(".") ? "" : "." }}</p>
       <p v-if="found.sellers < found.read" class="ask">{{ t("From {n} sellers: each one counts once in the price.", { n: found.sellers }) }}</p>
       <p v-if="found.unrated" class="ask">{{ t("{n} left out: the rate of their currency isn't known.", { n: found.unrated }) }}</p>
       <p class="ask">{{ t("Asking prices, not sales: it may sell for less.") }}</p>

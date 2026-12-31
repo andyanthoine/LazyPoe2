@@ -30,19 +30,21 @@
 
 ## What's new
 
-**In 0.3.63**
+**In 0.3.64**
 
-- 🏷️ **The prices beside the filters** — in the price check, the listings open at the right of the filters instead of under them. At the edge of the screen, the window moves left just enough to show both.
-- 👁️ **Runeshape: the prices in a column beside the window** — **Alt + B** no longer covers it. A gem poe.ninja has no price for has a **See the price** button: one click, one search on the trade site.
-- 🕳️ **Well of Souls: the tiers in a column beside the window** — the tier and the roll of each option, level with it.
-- 🎯 **A waystone's own stats, marked by their value** — click one in the map check to choose when it is good, best, dangerous or brick for your build. Off by default.
-- 🎨 **A new default theme, Stained slate** — coloured glass on dark stone. Stained glass changes to it once; to go back: **Options → Language and window → Theme → Stained glass**.
-- 📌 **Fixed** — a pinned window is no longer replaced by the next check; with Alt held, some items stayed without colours; a failed copy now says what to do.
+- 💡 **A simple view of the price check** — a suggested price, the prices it comes from, a few lines to tick and the four cheapest listings. **Simple** and **Full**, under the item's name, switch at any time. The suggested price comes from what sellers ask, not from sales.
+- 👋 **A first setup** — language, main shortcuts and the view of the price check. It opens once for everyone; if you already have settings, one click keeps them all.
+- 🪶 **Lighter** — Russian, Korean and Chinese are loaded only when needed: 526 to 456 MB of memory on our test PC, from that change alone. Less work for the processor while LazyPoe2 waits.
+- 🔄 **A new version is looked for once a day** while LazyPoe2 stays open. Nothing is installed without your click.
+- 🔧 **Fixed** — a league that starts while LazyPoe2 is open; Wealth when the storage is full; names left in the log and in problem recordings.
 
-The prices beside the filters, the pinned window and the Runeshape column were tried in the game. The rest was not yet: if something looks wrong, please tell us on [Discord](https://discord.gg/97XVhFRtr5).
+The simple view was opened in the game, and a very broad search was fixed after that. That fix and the rest were not tried in the game yet: if something looks wrong, please tell us on [Discord](https://discord.gg/97XVhFRtr5).
 
 **In recent versions**
 
+- **The price check's listings beside the filters** (0.3.63).
+- **Runeshape prices and Well of Souls tiers in a column beside the window**, with Alt + B (0.3.63).
+- **A waystone's own stats, marked by their value**, off by default (0.3.63).
 - **Expedition**: on the Atlas' Uncharted Waters, Alt + B shows each island rumour with its tier (0.3.62).
 - **How close each modifier is to its best roll**, off by default (0.3.62).
 - **Your tier colours on the game's own tooltip**, while you hold Alt on an item (0.3.58), waystones and tablets included (0.3.60).
@@ -55,7 +57,7 @@ Every change is in the [changelog](CHANGELOG.md).
 
 ## Screenshots
 
-Rendered by the actual Vue frontend of LazyPoe2 0.3.63, most of them in its default theme, Stained slate, with a simulated backend and generic sample data. These are browser captures, not live game captures; items, sellers, prices and Wealth amounts are illustrative. Native window behaviour is not demonstrated here.
+Rendered by the actual Vue frontend of LazyPoe2 0.3.64, most of them in its default theme, Stained slate, with a simulated backend and generic sample data. These are browser captures, not live game captures; items, sellers, prices and Wealth amounts are illustrative. Native window behaviour is not demonstrated here.
 
 | Advanced Crafting | Saved crafts |
 |:---:|:---:|

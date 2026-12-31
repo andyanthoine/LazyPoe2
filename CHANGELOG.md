@@ -1,5 +1,9 @@
 # Changelog
-## Unreleased
+## Beta only, not released
+
+- Ritual rewards (Options → Experimental, off at first): on the Favours window, the screen read key writes the price at the bottom of each reward, with the best one and those to check in a small column. Rewards are recognised by pictures downloaded from GGG's server after a clear message, a progress bar and a Redownload button. GGG hasn't agreed to this: a test and the release script keep all of it out of a released version.
+
+## 0.3.64
 
 **Price check: a simple view**
 
@@ -8,7 +12,6 @@
 - The suggested price is the middle one of the 10 cheapest listings, each seller counted once, currencies compared at poe.ninja's rates. These are asking prices, not sales. There is none, and it says why, with fewer than 5 sellers, prices too far apart or unknown rates.
 - A rare or magic item with more than 200 matches keeps its price, with a warning: **Very broad search**, how many listings match, and that yours may be worth more. Tick more lines for a more accurate price.
 - Currency in Simple: poe.ninja's price, the stack and the last 7 days. The trade site's sellers are asked for only with **Show the sellers**.
-- These new texts are in English for now, whatever the language.
 
 **A first setup**
 
@@ -16,7 +19,6 @@
 - If you already used LazyPoe2, you see one screen, **Your settings, at a glance**, with the settings you have. Nothing changes unless you change it: **Keep these settings** closes it in one click.
 - Each choice is saved as you make it. The window's cross ends the setup, as Skip setup does. **Open the setup**, at the top of the options, brings it back.
 - It never opens over the game: it waits until the game is closed, or until you open LazyPoe2 yourself. What's new comes after it, and now waits for the game too.
-- These new texts are in English for now, whatever the language.
 
 **Fixed**
 
@@ -30,12 +32,7 @@
 - Each window loads only its own part of the program: less memory, above all for each screen note and for the price labels.
 - LazyPoe2 uses much less processor time while it waits.
 - Wealth: the image of the stash reaches the window faster.
-- The installer is smaller.
-- Russian, Korean and Traditional Chinese, the game's words and the interface's, are read only once they are needed: an item copied in one of them, or the interface set to it. The game's language and the interface's stay independent, and the first item is shown complete.
-
-**Beta only, not released**
-
-- Ritual rewards (Options → Experimental, off at first): on the Favours window, the screen read key writes the price at the bottom of each reward, with the best one and those to check in a small column. Rewards are recognised by pictures downloaded from GGG's server after a clear message, a progress bar and a Redownload button. GGG hasn't agreed to this: a test and the release script keep all of it out of a released version.
+- Russian, Korean and Traditional Chinese, the game's words and the interface's, are read only once they are needed: an item copied in one of them, or the interface set to it. The game's language and the interface's stay independent, and the first item is shown complete. Measured on one PC, before and after this change alone: 526 to 456 MB of memory, and the first item copied in one of these languages takes 0.05 to 0.08 seconds longer.
 
 ## 0.3.63
 
