@@ -3,11 +3,19 @@
 
 **Price check: a simple view**
 
-- **Simple** and **Full**, under the item's name, choose how much the price check shows. Simple is one column: a suggested price, the prices it comes from, about five lines to tick and the four cheapest listings, with their gear score in its colour. Full is the price check as it was, and stays the default. Your last choice is kept, and Options → Price check has it too.
+- **Simple** and **Full**, under the item's name, choose how much the price check shows. Simple is one column: a suggested price, the prices it comes from, about five lines to tick and the four cheapest listings, with their gear score in its colour. Full is the price check as it was. A new player starts in Simple; if you used LazyPoe2 before, yours stays Full until you change it. Your last choice is kept, and Options → Price check has it too.
 - Changing view keeps the search, its prices and your ticks, and sends nothing to the trade site. In Simple, a line says which filters count without being shown.
 - The suggested price is the middle one of the 10 cheapest listings, each seller counted once, currencies compared at poe.ninja's rates. These are asking prices, not sales. There is none, and it says why, with fewer than 5 sellers, prices too far apart or unknown rates.
 - A rare or magic item with more than 200 matches keeps its price, with a warning: **Very broad search**, how many listings match, and that yours may be worth more. Tick more lines for a more accurate price.
 - Currency in Simple: poe.ninja's price, the stack and the last 7 days. The trade site's sellers are asked for only with **Show the sellers**.
+- These new texts are in English for now, whatever the language.
+
+**A first setup**
+
+- New: a short setup, once for everyone. A new player goes through four steps: language, main shortcuts, the price check's default view (Simple or Full), then how to try it, with *Start with Windows*. **Skip setup** is always there.
+- If you already used LazyPoe2, you see one screen, **Your settings, at a glance**, with the settings you have. Nothing changes unless you change it: **Keep these settings** closes it in one click.
+- Each choice is saved as you make it. The window's cross ends the setup, as Skip setup does. **Open the setup**, at the top of the options, brings it back.
+- It never opens over the game: it waits until the game is closed, or until you open LazyPoe2 yourself. What's new comes after it, and now waits for the game too.
 - These new texts are in English for now, whatever the language.
 
 **Fixed**

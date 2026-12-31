@@ -181,9 +181,17 @@ pub fn sync_keyboard_shortcuts(app: AppHandle) {
     let mut last_front = String::new();
     let mut attempts = Attempts::default();
     let mut outside_was_focused = false;
+    let mut game_was_in_front = false;
     loop {
         overlay::dismiss_without_game(&app);
-        crate::game_exit::tick(&app, crate::win::find_game_window().is_some());
+        let game = crate::win::find_game_window();
+        crate::game_exit::tick(&app, game.is_some());
+        let game_in_front = game.is_some_and(|g| g.0 as isize == crate::win::foreground());
+        // For the first setup, which other windows don't close.
+        if game_in_front && !game_was_in_front {
+            let _ = app.emit_to("main", "game-in-front", ());
+        }
+        game_was_in_front = game_in_front;
         let outside_focused = !crate::win::foreground_is_ours();
         if outside_focused && !outside_was_focused {
             let _ = app.emit_to("main", "outside-focused", ());

@@ -6,6 +6,9 @@
 
 import { ref } from "vue";
 import { ES } from "./i18n-es";
+import { PENDING_TRANSLATION } from "./i18n-pending";
+
+const PENDING = new Set(PENDING_TRANSLATION);
 
 /** Each language of the interface, by its own name, in the order of the language menu. */
 export const LANGUAGES = { en: "English", fr: "Français", es: "Español", ru: "Русский", ko: "한국어", "zh-Hant": "繁體中文" } as const;
@@ -2690,6 +2693,8 @@ export function t(english: string, vars?: Record<string, string | number>): stri
   const texts = DICTIONARIES[language.value];
   if (!texts) return vars ? fill(english, vars) : english;
   if (vars) return fill(texts[english] ?? english, vars);
+  // Not translated yet: a template such as "{pay} {currency} for {get}" would translate one word of it.
+  if (PENDING.has(english)) return english;
   const whole = matchSentence(english, texts);
   if (whole) return whole;
   const sentences = english.split(/(?<=[.!?])\s+/);

@@ -13,6 +13,8 @@ use windows::Win32::System::SystemInformation::GetLocalTime;
 const MAX_SIZE: u64 = 512 * 1024;
 
 static PATH: OnceLock<PathBuf> = OnceLock::new();
+/// Whether a log was already there when this run opened it.
+static EARLIER: OnceLock<bool> = OnceLock::new();
 static WRITE: Mutex<()> = Mutex::new(());
 
 fn rotate_if_needed(path: &Path, incoming_bytes: u64, max_size: u64) {
@@ -36,6 +38,8 @@ pub fn init(app: &AppHandle) {
     let Ok(dir) = app.path().app_log_dir() else { return };
     let _ = fs::create_dir_all(&dir);
     let path = dir.join("lazypoe2.log");
+    // One that can't be looked at counts as there.
+    let _ = EARLIER.set([&path, &path.with_file_name("lazypoe2.old.log")].iter().any(|p| !matches!(p.try_exists(), Ok(false))));
     {
         let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
         rotate_if_needed(&path, 0, MAX_SIZE);
@@ -45,6 +49,11 @@ pub fn init(app: &AppHandle) {
 
 pub fn path() -> Option<&'static PathBuf> {
     PATH.get()
+}
+
+/// True when LazyPoe2 was already started on this computer before this run; also when it isn't known.
+pub fn ran_before() -> bool {
+    EARLIER.get().copied().unwrap_or(true)
 }
 
 fn timestamp() -> String {

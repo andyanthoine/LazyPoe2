@@ -283,6 +283,10 @@ export interface Settings {
   supporter: { name: string; code: string } | null;
   /** The version whose "What's new" was seen ("" in settings from before it existed). */
   lastSeenVersion: string;
+  /** The first setup (first-setup.ts) is over; it already opened the window by itself; these settings come from a first start. */
+  setupDone: boolean;
+  setupOpened: boolean;
+  newPlayer: boolean;
 }
 
 /** The price check's view: every filter and option, or the price at a glance. */

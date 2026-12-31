@@ -70,7 +70,7 @@ onUnmounted(() => unlisten?.());
     </label>
     <label class="check">
       <input type="radio" name="trade-view" :checked="trade().view !== 'simple'" @change="update({ view: 'full' })" />
-      {{ t("Full: every filter and option (default)") }}
+      {{ t("Full: every filter and option") }}
     </label>
     <p class="help">{{ t("The Simple and Full buttons at the top of the price check change it too: your last choice is kept. The settings below apply to both views.") }}</p>
 

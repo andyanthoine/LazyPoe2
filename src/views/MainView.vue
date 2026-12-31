@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppIcon from "../components/AppIcon.vue";
-import { computed, onMounted, onUnmounted, provide, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from "vue";
 import { OPEN_OPTIONS } from "../options-place";
 import { applyLanguage, languageFailed, languageReady, LANGUAGES, t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
@@ -19,6 +19,9 @@ import NotepadPanel from "../components/NotepadPanel.vue";
 import { createPlayedReturn } from "../wealth/played-return";
 import WealthPanel from "../components/WealthPanel.vue";
 import SpanishNote from "../components/SpanishNote.vue";
+import SetupView from "../components/SetupView.vue";
+import { useFirstSetup } from "../first-setup";
+import { spanishNoteHeld } from "../spanish-note";
 import { invoke } from "@tauri-apps/api/core";
 import { onPageScale, pageScale } from "../page-scale";
 import { followUpdates, installUpdate, updateState } from "../updates";
@@ -75,6 +78,22 @@ function openNotepad(event?: { payload?: unknown }) {
   notepadOpen.value = true;
 }
 watch([optionsOpen, helpOpen, wealthOpen], (views) => { if (views.some(Boolean)) notepadOpen.value = false; });
+/** The first setup: in the place of the main page, until it is over. */
+const setup = useFirstSetup(settings, () => optionsOpen.value || helpOpen.value || wealthOpen.value || notepadOpen.value);
+const { open: setupOpen, shown: setupShown, reopened: setupReopened, place: setupPlace } = setup;
+watch(setupShown, (on) => (spanishNoteHeld.value = on));
+// Left for the options, one opened from there is over.
+watch([optionsOpen, helpOpen], ([options, help]) => { if ((options || help) && setupReopened.value) void setup.end(); });
+async function endSetup() {
+  if (await setup.end()) optionsOpen.value = true;
+}
+function openSetup() {
+  openedFrom = null;
+  optionsOpen.value = false;
+  // After the watch above, which only knows of views that open.
+  setup.reopen();
+}
+const crashShown = ref(false);
 /** The title bar's pin. */
 const pinned = ref(false);
 watch([optionsOpen, helpOpen], ([options, help]) => { if (options || help) wealthOpen.value = false; });
@@ -146,11 +165,17 @@ let unlistenSettings: UnlistenFn | undefined;
 let unlistenOptions: UnlistenFn | undefined;
 let unlistenHelp: UnlistenFn | undefined;
 let unlistenNotepad: UnlistenFn | undefined;
+let unlistenGame: UnlistenFn | undefined;
 let unlistenSearch: UnlistenFn | undefined;
 /** A search for the options, from a line of the overlay (a new object each time, so it runs again). */
 const optionsSearch = ref<{ text: string } | null>(null);
 provide(OPEN_OPTIONS, (text) => { optionsSearch.value = { text }; optionsOpen.value = true; });
-function dismissMainView() {
+function dismissMainView(byCross = false) {
+  // The cross ends the setup, as Skip setup does; the game coming in front leaves it for later.
+  if (setupShown.value) {
+    if (byCross) void setup.end();
+    else setup.leave();
+  }
   playedReturn.cancel();
   notepadOpen.value = false;
   // Clear the return route first: closing must never reopen an overlay.
@@ -192,6 +217,10 @@ onMounted(async () => {
       if (payload.status === "copied") showItem(payload.text, true);
       else { shows++; error.value = t(payload.error); }
     });
+    unlistenGame = await listen("game-closed", () => void setup.openWindow().catch(() => {}));
+    // On the page before the window shows.
+    await nextTick();
+    await setup.openWindow();
   } catch {
     // Running in a plain browser (frontend development): no Tauri events.
   }
@@ -207,6 +236,7 @@ onUnmounted(() => {
   unlistenHelp?.();
   unlistenSearch?.();
   unlistenNotepad?.();
+  unlistenGame?.();
 });
 </script>
 
@@ -220,11 +250,14 @@ onUnmounted(() => {
     :options-open="optionsOpen"
     :help-open="helpOpen"
     :back-open="wealthOpen || notepadOpen"
+    :setup-open="setupOpen"
+    :staying="setupShown"
     @toggle-options="optionsOpen = !optionsOpen; enterCode = false"
     @toggle-help="helpOpen = !helpOpen"
     @back="wealthOpen = false; notepadOpen = false"
   />
-  <main class="container">
+  <SetupView v-if="setupShown && settings" v-model:place="setupPlace" :settings="settings" :again="setupReopened" @saved="settings = $event" @end="endSetup" />
+  <main v-else class="container">
     <!-- Wealth and Notepad are left through the title bar's back arrow, so their buttons only show elsewhere. -->
     <template v-if="!wealthOpen && !notepadOpen">
     <button class="wealth-access" @click="wealthOpen = true; optionsOpen = false; helpOpen = false"><AppIcon name="vault" /> {{ t("Wealth") }}</button>
@@ -248,7 +281,7 @@ onUnmounted(() => {
     </div>
     <template v-if="optionsOpen">
       <h1 class="options-title">{{ t("Options") }}</h1>
-      <OptionsPanel :start-unlock="enterCode" :start-search="optionsSearch" />
+      <OptionsPanel :start-unlock="enterCode" :start-search="optionsSearch" @open-setup="openSetup" />
     </template>
     <HelpPage v-else-if="helpOpen" :settings="settings" @open-options="optionsOpen = true" />
     <template v-else>
@@ -290,12 +323,12 @@ onUnmounted(() => {
     </template>
     </template>
   </main>
-  <DonateBar v-if="!supporter" @enter-code="openCodeForm" />
+  <DonateBar v-if="!supporter && !setupShown" @enter-code="openCodeForm" />
   <!-- Outside the scrolling content and the donate bar: always visible, for supporters too. -->
   <GggNotice class="window-notice" />
-  <WhatsNew />
+  <WhatsNew :setup="!settings || setupOpen" :crash="crashShown" />
   <SpanishNote />
-  <CrashDialog />
+  <CrashDialog @shown="(on) => (crashShown = on)" />
   </div>
 </template>
 

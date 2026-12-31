@@ -1,5 +1,6 @@
 // Renders a LazyPoe2 view for a screenshot, with a fake Tauri backend.
 // URL: /scripts/screenshots/index.html?view=overlay|main&item=<fixture>&lang=en|fr|es|ru&pick=exalted,chaos&options=1
+// &setup=new|known: the first setup, as a new player or one who already used LazyPoe2 sees it. Nothing is saved.
 // Captured by scripts/screenshots.ps1.
 
 import { createApp, nextTick } from "vue";
@@ -242,7 +243,7 @@ const settings = {
     tradeSite: { code: "KeyT", vk: 0x54, modifiers: ["Alt"], label: "Alt + T" },
     compare: { code: "", vk: 0, modifiers: [], label: "Not set" },
     hideout: { code: "F5", vk: 0x74, modifiers: [], label: "F5" },
-    keepOpen: { code: "ShiftLeft", vk: 0x10, modifiers: [], label: "Shift" },
+    keepOpen: params.get("setup") ? { code: "AltLeft", vk: 0x12, modifiers: [], label: "Alt" } : { code: "ShiftLeft", vk: 0x10, modifiers: [], label: "Shift" },
     closeOverlay: { code: "Escape", vk: 0x1b, modifiers: [], label: "Escape" },
     notepad: { code: "", vk: 0, modifiers: [], label: "Not set" },
     advancedCrafting: { code: "", vk: 0, modifiers: [], label: "Not set" },
@@ -330,7 +331,7 @@ const settings = {
   defaultCurrencies: (params.get("pick") ?? "").split(",").filter(Boolean),
   currencyMulti: params.get("multi") === "1",
   prices: { enabled: true, league: "", units: (params.get("units") ?? "exalted").split(",") },
-  trade: { sameBase: false, minPercent: 100, saleType: "securable", tickTierMin: 1, tickTier: 2, bestTiers: 2, listings: 10, totals: "both", uniqueTicks: "rolled", uniqueCorrupted: params.get("uniqueCorrupted") === "any" ? "any" : "item", waystoneTicks: "stats", alwaysTick: [], startTicks: "settings", account: "", rarityFilter: "normal-magic", view: params.get("simple") ? "simple" : "full" },
+  trade: { sameBase: false, minPercent: 100, saleType: "securable", tickTierMin: 1, tickTier: 2, bestTiers: 2, listings: 10, totals: "both", uniqueTicks: "rolled", uniqueCorrupted: params.get("uniqueCorrupted") === "any" ? "any" : "item", waystoneTicks: "stats", alwaysTick: [], startTicks: "settings", account: "", rarityFilter: "normal-magic", view: params.get("simple") || params.get("setup") === "new" ? "simple" : "full" },
   chatCommands: params.get("chat") === "1",
   travelAccepted: 0,
   tradeLogin: 0,
@@ -359,7 +360,10 @@ const settings = {
   quitWithGame: false,
   lastUpdateCheck: Math.floor(Date.now() / 1000),
   supporter: null,
-  lastSeenVersion: params.get("seen") ?? "0.3.6",
+  lastSeenVersion: params.get("seen") ?? (params.get("setup") === "new" ? (params.get("version") ?? "0.1.0") : "0.3.6"),
+  setupDone: !params.get("setup"),
+  setupOpened: false,
+  newPlayer: params.get("setup") === "new",
 };
 
 // The overlay view loads with ?view=overlay, like the real overlay window.
@@ -368,6 +372,7 @@ mockWindows(view === "overlay" ? "overlay" : "main");
 interface Saved { id: string; kind: string; name: string; [key: string]: unknown }
 /** The saved crafts and trades, kept while the page is open. */
 let saved: Saved[] = [];
+let autostart = params.get("setup") !== "new";
 let travel = { on: ["on", "login"].includes(params.get("travel") ?? ""), login: ["login", "saved"].includes(params.get("travel") ?? ""), state: params.get("login") ?? "unknown", doubt: params.has("doubt") };
 mockIPC(
   (cmd, args) => {
@@ -572,8 +577,14 @@ mockIPC(
         return params.get("supporter") === "1";
       case "plugin:app|version":
         return params.get("version") ?? "0.1.0";
-      case "plugin:autostart|is_enabled":
+      case "open_by_itself":
         return true;
+      case "plugin:autostart|is_enabled":
+        return autostart;
+      case "plugin:autostart|enable":
+      case "plugin:autostart|disable":
+        autostart = cmd.endsWith("|enable");
+        return null;
       default:
         return WINDOW_ANSWERS[cmd] ?? null;
     }
