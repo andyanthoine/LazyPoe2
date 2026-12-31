@@ -107,7 +107,5 @@ onUnmounted(() => unlisten?.());
 <style scoped>
 .check + .check { margin-top: 0.7em; }
 .background { margin: 0.7em 0 0 1.7em; }
-.interval { margin: 0.4em 0 0 3.2em; }
-.interval input { width: 4.5em; margin: 0 0.3em; }
 .color { margin-left: 0.4em; vertical-align: middle; }
 </style>

@@ -79,10 +79,3 @@ pub fn take_pending_crash(app: AppHandle) -> Option<String> {
     Some(text)
 }
 
-/// Development only: a panic on demand, to see the dialog.
-#[tauri::command]
-pub fn test_crash() {
-    if cfg!(debug_assertions) {
-        std::thread::spawn(|| panic!("Test crash (development build)"));
-    }
-}

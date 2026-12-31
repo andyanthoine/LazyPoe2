@@ -24,8 +24,6 @@ interface Label {
   text: string;
   /** A reward without a price: greyed. */
   muted?: boolean;
-  /** The note while the list is read again by itself: "OCR ON", green dot. */
-  live?: boolean;
   /** The most expensive line: in the chosen colour. */
   best?: boolean;
   /** The width of the stash cell the price is written in; 0: beside a line. */
@@ -41,8 +39,6 @@ const settings = ref<Settings | null>(null);
 const labels = ref<Label[]>([]);
 const column = ref<Column | null>(null);
 const glass = ref(1);
-/** Hidden while the game isn't in front (the window stays on top of everything). */
-const away = ref(false);
 let enabled = false;
 /** Beside the line read, or along the bottom of its cell, small enough to stay in it. */
 const place = (l: Label) =>
@@ -67,7 +63,6 @@ let unlistenSettings: UnlistenFn | undefined;
 let unlistenPress: UnlistenFn | undefined;
 let unlistenHover: UnlistenFn | undefined;
 const dpr = () => window.devicePixelRatio || 1;
-const reading = ref(false);
 
 /** The read these labels are of (labels.rs). */
 let session = 0;
@@ -161,9 +156,8 @@ onMounted(async () => {
     session = payload.session;
     hovered.value = null;
     now.value = Date.now();
-    labels.value = payload.labels.map(label => ({ ...label, live: false }));
+    labels.value = payload.labels;
     column.value = payload.column ?? null;
-    away.value = false;
     // Also when they read as the last ones: labels.rs forgot those.
     void nextTick(placeButtons);
     void document.fonts?.ready.then(placeButtons);
@@ -180,7 +174,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="layer" :class="{ away }">
+  <div class="layer">
     <LabelColumn v-if="column" :column :rows="shown" :hovered :keep :glass :colors @placed="placeButtons" />
     <template v-else>
     <span
@@ -192,7 +186,7 @@ onUnmounted(() => {
       :role="gem?.press ? 'button' : undefined"
       :style="{ '--best': bestColor, ...place(l) }"
       ><template v-if="gem">{{ gem.text }}<span v-if="gem.more" class="more"> · {{ gem.more }}</span></template
-      ><template v-else><template v-if="l.live"><span class="dot" :class="{ reading }" aria-hidden="true"></span><b class="on">OCR ON</b> · </template>{{ l.text }}</template></span
+      ><template v-else>{{ l.text }}</template></span
     >
     </template>
   </div>
@@ -204,15 +198,12 @@ html.labels, html.labels body { background: transparent !important; overflow: hi
 
 <style scoped>
 .layer { position: fixed; inset: 0; pointer-events: none; }
-.layer.away { visibility: hidden; }
 .tag { position: absolute; transform: translateY(-50%); padding: 0.1em 0.6em; border-radius: 0.5em; background: var(--raised); border: 1px solid var(--line2); box-shadow: 0 0 0 2px var(--lead-solid); color: var(--text); font-weight: 600; font-size: calc(var(--u) * 1); white-space: nowrap; }
 /* A gem's label: cut at the edge of the screen rather than drawn outside. */
 .tag.gem { overflow: hidden; text-overflow: ellipsis; }
 .tag.press { background: var(--btn); border-color: var(--accent); }
 .tag.press.hover { background: var(--btn-hover); box-shadow: 0 0 0 2px var(--accent); }
 .more { color: var(--muted); font-weight: 400; }
-.dot { display: inline-block; width: 0.55em; height: 0.55em; margin-right: 0.3em; border-radius: 50%; background: var(--good); vertical-align: 0.05em; }
-.on { color: var(--good); }
 /* The best one: its colour, a thick rim and a heavier text. */
 .tag.best { color: var(--best); border: 2px solid var(--best); font-weight: 800; background: var(--lead-solid); }
 .tag.cell { box-sizing: border-box; transform: translateY(-100%); padding: 0.05em 0; border-radius: 0.3em; text-align: center; box-shadow: none; }

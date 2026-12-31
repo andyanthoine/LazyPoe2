@@ -319,8 +319,6 @@ const settings = {
     ? { "rumour:stardrinker": { tier: "S", text: "My favourite: always worth the trip." }, "rumour:endless-cliffs": { removed: true }, "own-1": { kind: "rumour", name: "A rumour of my own...", detail: "Some island", tier: "C", text: "What I think of it." } }
     : {}) as Record<string, object>,
   screenRead: true,
-  screenReadFollow: true,
-  screenReadInterval: 2,
   screenReadBest: true,
   screenReadBestColor: params.get("best") ?? "#2fd6a6",
   screenReadColumnColor: params.get("column") ?? "",
@@ -634,7 +632,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     createApp(LabelsView).mount(document.body.appendChild(document.createElement("div")));
     await wait(200);
     await emit("screen-stash", { session: 1, window: "overlay", stash: { width, height, x: 0, y: 0, game: { width: Math.round((naturalHeight * 16) / 9), height: naturalHeight } } });
-    await emit("screen-read", { lines: [], error: null, window: "overlay", auto: false, session: 1 });
+    await emit("screen-read", { lines: [], error: null, window: "overlay", session: 1 });
   }
   // &screen=well|options|none: a screen read at the Well of Souls (Cavalry Boots), its labels over
   // the page: with the item's tooltip, with the options only (item=none: not recognised), with
@@ -656,7 +654,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
       if (at >= 0) void emit("label-press", String(at));
     });
     const lines = screen === "runeshape" ? rewards : screen === "none" ? [at("Inventory", 20, 20, 90)] : [...(screen === "well" ? tooltip : []), ...options];
-    await emit("screen-read", { lines, error: null, window: "overlay", auto: false, session: 1 });
+    await emit("screen-read", { lines, error: null, window: "overlay", session: 1 });
   }
   await nextTick();
   await wait(300);
