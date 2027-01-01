@@ -108,6 +108,13 @@ const features = computed<Feature[]>(() => {
     },
     {
       icon: "eye",
+      name: "Ritual rewards",
+      key: s?.screenRead ? keys?.screenRead : undefined,
+      noKey: !s?.screenRead,
+      text: "Work in progress, off by default: on the Ritual's Favours window, the screen read key writes the price of the rewards it recognises by their pictures. “?” means that it isn't sure. Those pictures come from GGG's server, only once you press Download: GGG has not approved this, so read the warning first. Turn it on in Options → Experimental. It may not work for you: your feedback is welcome on Discord.",
+    },
+    {
+      icon: "eye",
       name: "Colours on the game's tooltip",
       noKey: true,
       text: "Hold Alt over an item: the game's own tooltip takes the colours of your tier marks, and its best tiers stand out. On a waystone or tablet, it takes those of your map check marks. On by default; turn it off in Options → Item check. The game can be in English, French, Spanish, Russian, Korean or Traditional Chinese, but only English was tested in the game.",

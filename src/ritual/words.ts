@@ -235,7 +235,7 @@ export const WORDS: Record<Language, Words> = {
     pricesOff: "Цены выключены: «Настройки → Цены».",
     unknown: "Не распознано",
     base: "Зависит от основы.",
-    check: "проверить",
+    check: "сверить",
     checkIt: "Проверьте цену",
     noPrice: "нет цены",
     noKnown: "Цена неизвестна",

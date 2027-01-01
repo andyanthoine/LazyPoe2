@@ -218,6 +218,18 @@ const sections = computed<Section[]>(() => {
       ].map((step) => t(step, { key: keyLabel(k?.screenRead), mod })),
     },
     {
+      icon: "eye",
+      title: "Ritual rewards",
+      key: s?.screenRead ? k?.screenRead : undefined,
+      steps: [
+        "Turn it on in Options → Experimental → Ritual rewards. Nothing is downloaded before you press Download, under a warning to read first. Then open the Ritual's Favours window and press {key}.",
+        "Each reward recognised has its price at its bottom, the best one stands out. “?” means that it isn't sure, and a number that there is something to check: hover that reward in the game and press {mod}. The prices hide while the mouse is on a reward.",
+        "This is a grey area. It downloads more than a thousand pictures (about 15 MB, 5 MB kept on this PC) that belong to GGG, which has not approved it. GGG's Terms of Use forbid automated access and copying without its written approval, and a use that breaks its rules can lead to sanctions on accounts. You decide.",
+        "These pictures don't come with LazyPoe2: we don't redistribute them ourselves, and the installer stays small. That doesn't make the download approved. Redownload gets the list and every picture again when the game adds items; turning the option off can delete them.",
+        "Work in progress: it may not work for you or may not name every item. It needs the game in English, and was only tried in the game on one screen. Your feedback is welcome on Discord.",
+      ].map((step) => t(step, { key: keyLabel(k?.screenRead), mod })),
+    },
+    {
       icon: "map",
       title: "Expedition",
       key: s?.screenRead ? k?.screenRead : undefined,
