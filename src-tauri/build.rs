@@ -48,6 +48,7 @@ const COMMANDS: &[&str] = &[
     "open_help",
     "back_to_overlay",
     "overlay_keyboard",
+    "copy_stash_search",
     "export_settings",
     "import_pick",
     "import_apply",

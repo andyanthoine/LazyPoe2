@@ -23,6 +23,7 @@ import TradePanel from "../components/TradePanel.vue";
 import ScreenReadView from "../components/ScreenReadView.vue";
 import ExpeditionView from "../components/ExpeditionView.vue";
 import MapCheckView from "../components/MapCheckView.vue";
+import StashSearch from "../components/StashSearch.vue";
 import { isMapItem } from "../item/map-check";
 import { statColors } from "../item/waystone-stats";
 import { editMapCheck, mapProfile, profileRules, saveProfileRules, waystoneStats } from "../profiles";
@@ -149,7 +150,10 @@ const tradingStart = ref<ItemStart | null>(null);
 const advancedView = computed(() => (craftView.value || tradingView.value) && !notice.value?.alone);
 /** A waystone or tablet: the map check shown (its tab), rather than crafting or price. */
 const mapView = ref(false);
+/** With it, for a waystone: the text for the stash's search box instead of this waystone's lines. */
+const stashView = ref(false);
 const isMap = computed(() => !!item.value && isMapItem(item.value) && settings.value?.mapCheck?.enabled !== false);
+const isWaystone = computed(() => isMap.value && /^Waystones?$/i.test(item.value!.itemClass));
 /** A screen read shown (the screen read shortcut), over the item. */
 let ocrRevision = 0;
 const screenRead = ref<{ lines: ScreenLine[]; error: string | null; /** Recognised by another window. */ unique?: string; /** Uncharted Waters: every read of each rumour. */ rumours?: string[][] } | null>(null);
@@ -860,6 +864,7 @@ onMounted(async () => {
         error.value = item.value ? null : t(failed || "This text is not a Path of Exile 2 item.");
         tradeMode.value = payload.trade === "panel" && !!item.value && (tradeable.value || !!market.value);
         // A waystone or tablet copied with the mod check: the map check first.
+        stashView.value = false;
         mapView.value = isMap.value && payload.trade !== "panel" && payload.trade !== "site" && payload.trade !== "craft" && payload.trade !== "advanced";
         compareNow.value = payload.trade === "compare";
         craftView.value = payload.trade === "craft";
@@ -1114,9 +1119,10 @@ async function closeScreenRead() {
   onLayout();
 }
 
-/** The tabs of a waystone or tablet: map check, crafting (the mods view) or price. */
-async function showTab(tab: "map" | "craft" | "price") {
-  mapView.value = tab === "map";
+/** The tabs of a waystone or tablet: map check, stash search, crafting (the mods view) or price. */
+async function showTab(tab: "map" | "stash" | "craft" | "price") {
+  mapView.value = tab === "map" || tab === "stash";
+  stashView.value = tab === "stash";
   await leaveAdvanced();
   tradeMode.value = tab === "price";
   await nextTick();
@@ -1254,7 +1260,8 @@ async function searchTrade() {
     <template v-if="!notice?.alone">
     <p v-if="error" class="error">{{ error }}</p>
     <nav v-if="isMap && !screenRead" class="tabs">
-      <button :class="{ active: mapView && !advancedView }" @click="showTab('map')">{{ t("Map check") }}</button>
+      <button :class="{ active: mapView && !stashView && !advancedView }" @click="showTab('map')">{{ t("Map check") }}</button>
+      <button v-if="isWaystone" :class="{ active: mapView && stashView && !advancedView }" @click="showTab('stash')">{{ t("Stash search") }}</button>
       <button :class="{ active: !mapView && !tradeMode && !advancedView }" @click="showTab('craft')">{{ t("Crafting") }}</button>
       <button v-if="tradeable" :class="{ active: !mapView && tradeMode && !advancedView }" @click="showTab('price')">{{ t("Price") }}</button>
     </nav>
@@ -1290,6 +1297,7 @@ async function searchTrade() {
       @back="leaveAdvanced"
       @layout="onLayout"
     />
+    <StashSearch v-else-if="item && isWaystone && mapView && stashView && settings" :check="settings.mapCheck" :game="item.language" @layout="onLayout" />
     <MapCheckView
       v-else-if="item && isMap && mapView && settings"
       :item="item"

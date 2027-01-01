@@ -26,6 +26,7 @@ mod ritual;
 mod runeshape;
 mod saved;
 mod settings;
+mod stash_search;
 mod supporter;
 mod trade;
 mod trade_cache;
@@ -398,6 +399,7 @@ pub fn run() {
             tray::back_to_overlay,
             tray::fit_main_window,
             overlay::overlay_keyboard,
+            stash_search::copy_stash_search,
             backup::export_settings,
             backup::import_pick,
             backup::import_apply,
