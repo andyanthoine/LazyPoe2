@@ -91,7 +91,7 @@ const features = computed<Feature[]>(() => {
       icon: "search",
       name: "Stash search",
       noKey: true,
-      text: "From your map check rules, a short text to copy with one button and paste in the search box of your stash: the waystones that suit your build light up. What can't fit is named. For the game in English. Not tried in the game itself yet.",
+      text: "From your map check rules, a short text to copy with one button and paste in the search box of your stash: the waystones that suit your build light up. What can't fit is named. For the game in English. The developer tried it in the game, in English, and it seems to work: your feedback is welcome.",
     },
     {
       icon: "map",
