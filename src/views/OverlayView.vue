@@ -1259,10 +1259,11 @@ async function searchTrade() {
     <TooltipLanguageNote v-if="notice" class="notice" closable :game="notice.language" :readable="notice.readable" @close="closeNotice" @options="noticeOptions" />
     <template v-if="!notice?.alone">
     <p v-if="error" class="error">{{ error }}</p>
-    <nav v-if="isMap && !screenRead" class="tabs" :class="{ four: isWaystone && tradeable }">
+    <nav v-if="isMap && !screenRead" class="tabs">
       <button :class="{ active: mapView && !stashView && !advancedView }" @click="showTab('map')">{{ t("Map check") }}</button>
-      <button v-if="isWaystone" :class="{ active: mapView && stashView && !advancedView }" @click="showTab('stash')">{{ t("Stash search") }}</button>
       <button :class="{ active: !mapView && !tradeMode && !advancedView }" @click="showTab('craft')">{{ t("Crafting") }}</button>
+      <!-- Third: two lines of two in a narrow overlay, whatever the theme. -->
+      <button v-if="isWaystone" :class="{ active: mapView && stashView && !advancedView }" @click="showTab('stash')">{{ t("Stash search") }}</button>
       <button v-if="tradeable" :class="{ active: !mapView && tradeMode && !advancedView }" @click="showTab('price')">{{ t("Price") }}</button>
     </nav>
     <ExpeditionView v-if="screenRead?.rumours" :rows="screenRead.rumours" :edits="settings?.expedition" :back="!!item" @back="closeScreenRead" @layout="onLayout" />
@@ -1418,9 +1419,8 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
 /* A narrow overlay: the tabs wrap before the buttons. */
 .tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0 var(--actions-room, 8.4rem) 0.5rem 0; }
 .tabs { min-height: 2.3em; align-items: center; margin-bottom: 0.3em; padding-left: 0.3em; }
-/* Two lines beside the buttons, not three. */
-.tabs.four { gap: 0.25em; }
-.tabs.four button { padding-inline: 0.5em; }
+/* Above the header, whose dark edge would hide the foot of a second line of tabs. */
+.tabs { position: relative; z-index: 3; }
 .recording {
   position: absolute; top: 5px; left: 5px; z-index: 5; width: 9px; height: 9px; border-radius: 50%;
   background: var(--rec); box-shadow: 0 0 0 2px var(--lead-solid); pointer-events: none;
