@@ -8,6 +8,10 @@
 - For waystones only, with the game in English for now: in another language, it says so and gives no text. An unidentified waystone can light up, as its modifiers can't be read yet.
 - Not tried in the game itself yet: only a shorter text of the same kind was accepted by the game's search. Check a few waystones before you trust it.
 
+**Colours with Alt**
+
+- Fixed: in a game smaller than 1440p (1080p, for one), a modifier such as "14(11-14)% increased Rarity of Items found" could stay without its colours, its tier label included, because the "-" of its range is only one pixel high there. A number that isn't read for certain still gets no colour.
+
 ## Beta only, not released
 
 - Ritual rewards (Options → Experimental, off at first): on the Favours window, the screen read key writes the price at the bottom of each reward, with the best one and those to check in a small column. Rewards are recognised by pictures downloaded from GGG's server after a clear message, a progress bar and a Redownload button. GGG hasn't agreed to this: a test and the release script keep all of it out of a released version.
