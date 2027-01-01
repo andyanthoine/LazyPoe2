@@ -1,4 +1,13 @@
 # Changelog
+## Unreleased
+
+**Stash search: your map check rules as a text for your stash**
+
+- New: **Stash search**, in the main window and beside the map check of a waystone. It turns the rules of your build profile (brick, dangerous, good, and limits by value) into a short text. **Copy the text**, click the search box of your stash, press Ctrl + V: the game lights up the waystones that suit you. LazyPoe2 never types or clicks in the game.
+- The game takes 250 characters at most. Brick lines go first, then dangerous, then good, and each rule that doesn't fit is named on screen. Rules that contradict each other are pointed out too.
+- For waystones only, with the game in English for now: in another language, it says so and gives no text. An unidentified waystone can light up, as its modifiers can't be read yet.
+- Not tried in the game itself yet: only a shorter text of the same kind was accepted by the game's search. Check a few waystones before you trust it.
+
 ## Beta only, not released
 
 - Ritual rewards (Options → Experimental, off at first): on the Favours window, the screen read key writes the price at the bottom of each reward, with the best one and those to check in a small column. Rewards are recognised by pictures downloaded from GGG's server after a clear message, a progress bar and a Redownload button. GGG hasn't agreed to this: a test and the release script keep all of it out of a released version.

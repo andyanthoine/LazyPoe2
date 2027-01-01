@@ -88,6 +88,12 @@ const features = computed<Feature[]>(() => {
       text: "A waystone or tablet copied with the mod check: mark its modifiers brick, dangerous or wanted for your build. Its own stats, such as item rarity or revives, can be marked by their value (off by default).",
     },
     {
+      icon: "search",
+      name: "Stash search",
+      noKey: true,
+      text: "From your map check rules, a short text to copy with one button and paste in the search box of your stash: the waystones that suit your build light up. What can't fit is named. For the game in English. Not tried in the game itself yet.",
+    },
+    {
       icon: "map",
       name: "Expedition",
       key: s?.screenRead ? keys?.screenRead : undefined,

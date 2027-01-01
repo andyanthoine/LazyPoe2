@@ -184,6 +184,17 @@ const sections = computed<Section[]>(() => {
       ].map((step) => t(step, { key: mod })),
     },
     {
+      icon: "search",
+      title: "Stash search",
+      steps: [
+        "Open it from Stash search in the main window, or copy a waystone with {key} and choose its Stash search tab.",
+        "The text refuses your brick and dangerous lines and, if you marked some, asks for at least one of your good ones. Untick a group to leave it out.",
+        "Press Copy the text, click the search box of your stash in the game, then press Ctrl + V. LazyPoe2 never types or clicks in the game.",
+        "The game takes 250 characters at most. Brick lines go first, then dangerous, then good: each rule that doesn't fit is named above the text.",
+        "For waystones only, with the game in English for now. An unidentified waystone can light up: its modifiers can't be read yet. Not tried in the game itself yet: check a few waystones before you trust it.",
+      ].map((step) => t(step, { key: mod })),
+    },
+    {
       icon: "user",
       title: "Build profiles and backup",
       steps: [
