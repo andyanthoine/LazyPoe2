@@ -30,18 +30,18 @@
 
 ## What's new
 
-**In 0.3.64**
+**In 0.3.65**
 
-- 💡 **A simple view of the price check** — a suggested price, the prices it comes from, a few lines to tick and the four cheapest listings. **Simple** and **Full**, under the item's name, switch at any time. The suggested price comes from what sellers ask, not from sales.
-- 👋 **A first setup** — language, main shortcuts and the view of the price check. It opens once for everyone; if you already have settings, one click keeps them all.
-- 🪶 **Lighter** — Russian, Korean and Chinese are loaded only when needed: 526 to 456 MB of memory on our test PC, from that change alone. Less work for the processor while LazyPoe2 waits.
-- 🔄 **A new version is looked for once a day** while LazyPoe2 stays open. Nothing is installed without your click.
-- 🔧 **Fixed** — a league that starts while LazyPoe2 is open; Wealth when the storage is full; names left in the log and in problem recordings.
+- 🔎 **Stash search** — your map check rules as a short text to paste in the search box of your stash: the waystones that suit your build light up. For the game in English. The developer tried it in the game and it seems to work.
+- 🩸 **Ritual rewards**, a work in progress, **off by default** — Alt + B on the Ritual's Favours window writes the price of the rewards it recognises. It may not work for you: it was only tried in the game on one screen, in English. It downloads pictures from GGG's server, which GGG has not approved: read [Ritual rewards: a grey area](#ritual-rewards-a-grey-area) first.
+- 🔧 **Fixed** — colours with Alt in a game smaller than 1440p: some modifiers with a range could stay without colours.
 
-The simple view was opened in the game, and a very broad search was fixed after that. That fix and the rest were not tried in the game yet: if something looks wrong, please tell us on [Discord](https://discord.gg/97XVhFRtr5).
+Your feedback is welcome on [Discord](https://discord.gg/97XVhFRtr5).
 
 **In recent versions**
 
+- **A simple view of the price check**: one suggested price and the four cheapest listings (0.3.64).
+- **A first setup**: language, main shortcuts and the view of the price check (0.3.64).
 - **The price check's listings beside the filters** (0.3.63).
 - **Runeshape prices and Well of Souls tiers in a column beside the window**, with Alt + B (0.3.63).
 - **A waystone's own stats, marked by their value**, off by default (0.3.63).
@@ -57,7 +57,7 @@ Every change is in the [changelog](CHANGELOG.md).
 
 ## Screenshots
 
-Rendered by the actual Vue frontend of LazyPoe2 0.3.64, most of them in its default theme, Stained slate, with a simulated backend and generic sample data. These are browser captures, not live game captures; items, sellers, prices and Wealth amounts are illustrative. Native window behaviour is not demonstrated here.
+Rendered by the actual Vue frontend of LazyPoe2 0.3.65, most of them in its default theme, Stained slate, with a simulated backend and generic sample data. These are browser captures, not live game captures; items, sellers, prices and Wealth amounts are illustrative. Native window behaviour is not demonstrated here.
 
 | Advanced Crafting | Saved crafts |
 |:---:|:---:|
