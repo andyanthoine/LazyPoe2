@@ -213,10 +213,16 @@ function cover(lines: string[], pieces: Piece[], tight: boolean): Piece[] {
   const length = (p: Piece) => p.text.length + 1 + (tight ? 0 : 4 * p.text.split(" ").filter((word) => word.length < 5).length);
   const left = new Set(lines);
   let out: Piece[] = [];
+  let useful = pieces.map((piece) => ({ piece, length: length(piece) }));
   while (left.size) {
-    const cost = (p: Piece) => length(p) / p.lines.filter((l) => left.has(l)).length;
-    const best = pieces.reduce<Piece | undefined>((a, b) => (a && cost(a) <= cost(b) ? a : b), undefined);
-    if (!best || cost(best) === Infinity) break;
+    let best: Piece | undefined, least = Infinity;
+    useful = useful.filter(({ piece, length }) => {
+      let n = 0;
+      for (const l of piece.lines) if (left.has(l)) n++;
+      if (n && length / n < least) [best, least] = [piece, length / n];
+      return n > 0;
+    });
+    if (!best) break;
     out.push(best);
     for (const l of best.lines) left.delete(l);
   }

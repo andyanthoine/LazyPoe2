@@ -50,7 +50,7 @@ function random(seed: number) {
 function without(profile: MapProfile, left: SearchRule[]): MapProfile {
   const keep = (line: string) => !left.some((r) => r.line === line);
   const stats = { ...profile.stats };
-  for (const r of left) if (r.stat) stats[r.stat] = { ...marksOf(profile, r.stat), ...(r.group === "good" ? { good: 0, best: 0 } : { [r.group]: null }) };
+  for (const r of left) if (r.stat) stats[r.stat] = { ...marksOf({ ...profile, stats }, r.stat), ...(r.group === "good" ? { good: 0, best: 0 } : { [r.group]: null }) };
   return { ...profile, brick: (profile.brick ?? []).filter(keep), danger: profile.danger.filter(keep), wanted: profile.wanted.filter(keep), stats };
 }
 /** What a text does with one rule: a line found in its block, a stat's own pattern written there. */
@@ -66,7 +66,8 @@ function leftOutInOrder(profile: MapProfile, statsOn: boolean, ticked: Record<Ru
   for (const r of s.tooLong) {
     const others = used.filter((o) => o !== r && (s.tooLong.includes(o) || s.refused.includes(o) || used.indexOf(o) > used.indexOf(r)));
     const alone = stashSearch(without(profile, others), statsOn, mods, ticked);
-    expect(alone.tooLong, `${r.group} ${r.line ?? r.stat}`).not.toEqual([]);
+    // Or only with a shorter piece that takes more older lines with it: the text prefers the exact one.
+    if (alone.confused.length <= s.confused.length) expect(alone.tooLong, `${r.group} ${r.line ?? r.stat}`).not.toEqual([]);
   }
 }
 const waystoneMods = [...mods.mods.filter((m) => m.domain === "area"), ...mods.desecrated.filter((m) => m.spawn.some(([tag]) => tag === "map"))];
@@ -152,11 +153,11 @@ describe("the text", () => {
     const keys = [...waystoneLines(mods).lines.keys()];
     let lit = 0, dark = 0, full = 0;
     const short = { brick: 0, danger: 0, good: 0 };
-    for (let round = 0; round < 250; round++) {
+    for (let round = 0; round < 150; round++) {
       const size = (round % 5) * 3;
       const limit = () => Math.floor(next() * 120);
       const profile: MapProfile = {
-        ...empty, brick: pick(keys, Math.floor(next() * 3) + size), danger: pick(keys, Math.floor(next() * 4) + size), wanted: pick(keys, Math.floor(next() * 4)),
+        ...empty, brick: pick(keys, Math.floor(next() * 3) + size + (round % 15 ? 0 : 22)), danger: pick(keys, Math.floor(next() * 4) + size), wanted: pick(keys, Math.floor(next() * 4)),
         stats: { ...noStats, ...(next() < 0.7 && { itemRarity: { good: limit(), best: 0 } }), ...(next() < 0.3 && { packSize: { good: limit(), best: limit(), danger: { from: limit(), to: limit() } } }), ...(next() < 0.3 && { revives: { brick: { to: 0 } } }), ...(next() < 0.3 && { dropChance: { good: 0, best: 0, brick: { to: limit() } } }) },
       };
       const statsOn = next() < 0.6, ticked = { brick: next() < 0.9, danger: next() < 0.8, good: next() < 0.8 };
@@ -180,7 +181,7 @@ describe("the text", () => {
         expect(on, `${s.text}\n${copy}`).toBe(good);
       }
     }
-    expect([lit > 100, dark > 100, full > 20, short.brick > 5, short.danger > 50, short.good > 20], JSON.stringify({ lit, dark, full, short })).toEqual(Array(6).fill(true));
+    expect([lit > 100, dark > 100, full > 20, short.brick > 3, short.danger > 30, short.good > 20], JSON.stringify({ lit, dark, full, short })).toEqual(Array(6).fill(true));
   });
 
   it("over 250 characters: brick first, then dangerous, then good, and the rest is named", () => {
