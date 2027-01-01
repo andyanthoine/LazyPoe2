@@ -777,7 +777,7 @@ onMounted(async () => {
       showScreenRead(payload.read, payload.session);
     }),
   );
-  if (import.meta.env.DEV) unlisteners.push(await (await import("../ritual/show")).prepareRitual(() => settings.value));
+  if (import.meta.env.DEV) unlisteners.push(await (await import("../ritual/prepare")).prepareRitual(() => settings.value));
   // The first press as fast as the next ones: the modifiers are made ready in small steps, once the start is over.
   let readyTimer = 0;
   const stopReady = watch(

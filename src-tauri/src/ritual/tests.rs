@@ -587,13 +587,25 @@ fn a_whole_download_is_put_in_use_and_reads_the_same() {
     assert!(progress.bytes > 0 && lock(&asked).iter().all(|a| a.to_lowercase().contains("user-agent: lazypoe2/")));
     let (_, pictures) = load(&dir).unwrap();
     assert_eq!(from_bytes(&to_bytes(5, &pictures).unwrap()).unwrap(), (5, pictures.clone()));
+    assert_eq!(about(&dir), Some(load(&dir).unwrap().0));
     assert!((pictures[0].width, pictures[0].height) == (CELL, CELL) && unfinished(&dir).is_none() && !new_dir(&dir).exists());
     // Damaged: as if they weren't there.
     let bytes = std::fs::read(dir.join("pictures.bin")).unwrap();
     std::fs::write(dir.join("pictures.bin"), &bytes[..bytes.len() / 2]).unwrap();
     assert!(load(&dir).is_none());
     delete(&dir).unwrap();
-    assert!(!dir.join("pictures.bin").exists());
+    assert!(!dir.join("pictures.bin").exists() && about(&dir).is_none());
+}
+
+#[test]
+fn it_is_off_until_chosen() {
+    let dir = folder("chosen");
+    assert!(!super::chosen(&dir));
+    // Neither the pictures nor an unfinished download turn it on.
+    std::fs::create_dir_all(new_dir(&dir)).unwrap();
+    std::fs::write(dir.join("pictures.bin"), b"").unwrap();
+    assert!(!super::chosen(&dir) && about(&dir).is_none());
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

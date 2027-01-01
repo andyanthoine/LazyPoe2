@@ -4,14 +4,15 @@
 // (labels.rs), and hides while the mouse is on a reward: the game writes about it there.
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { t } from "../i18n";
 import type { Layer } from "./ritual";
+import { say } from "./words";
 
 const props = defineProps<{ glass: number; colors: Record<string, string>; /** Changes when it must go: hidden, or other labels. */ replaced: number }>();
 const layer = ref<Layer | null>(null);
 const origin = ref({ left: 0, top: 0 });
 const away = ref(false);
 const dpr = () => window.devicePixelRatio || 1;
-const TITLE = { price: "Price", tag: "Experimental", best: "Best known price" };
 
 const across = (x: number) => (x - origin.value.left) / dpr();
 const down = (y: number) => (y - origin.value.top) / dpr();
@@ -48,11 +49,11 @@ onUnmounted(() => unlisten.forEach((stop) => stop()));
     </div>
     <section class="panel column" :class="{ 'see-through': glass < 1, own: colors.background }" :style="{ ...place(layer), background: colors.background }">
       <header class="item-head">
-        <h2>{{ TITLE.price }} <span class="badge">{{ TITLE.tag }}</span></h2>
+        <h2>{{ t("Price") }} <span class="badge">{{ t("Experimental") }}</span></h2>
         <p>{{ layer.note }}</p>
       </header>
       <div v-if="layer.line" class="pane">{{ layer.line }}</div>
-      <div v-if="layer.best" class="pane best"><span aria-hidden="true">★</span><span class="price"><b>{{ layer.best.text }}</b><small>{{ TITLE.best }}</small><small>{{ layer.best.name }}</small></span></div>
+      <div v-if="layer.best" class="pane best"><span aria-hidden="true">★</span><span class="price"><b>{{ layer.best.text }}</b><small>{{ say("best") }}</small><small>{{ layer.best.name }}</small></span></div>
       <div v-for="c in layer.cases" :key="c.number" class="pane case">
         <i>{{ c.number }}</i>
         <span><b>{{ c.name ?? c.title }}</b><em v-if="c.name">{{ c.title }}</em><small v-if="c.text">{{ c.text }}</small></span>

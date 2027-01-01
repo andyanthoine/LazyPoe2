@@ -114,9 +114,9 @@ describe("window permissions", () => {
   // The Ritual's prices (src/ritual), loaded in the development build alone: its permissions are only in that one too.
   it.each([
     ["main", "./ritual/RitualSettings.vue", ritualCap, mainCap],
-    ["overlay", "./ritual/show.ts#", ritualOverlayCap, overlayCap],
+    ["overlay", "./ritual/prepare.ts#prepareRitual,./ritual/show.ts#showRitual,./ritual/show.ts#quotesOf", ritualOverlayCap, overlayCap],
   ])("beta only, %s: exactly what the Ritual's prices call", (window, file, cap, usual) => {
-    const own = file.endsWith("#") ? ["prepareRitual", "showRitual"].map((name) => file + name) : [file];
+    const own = file.split(",");
     expect(cap.windows).toEqual(usual.windows);
     expect(allowed(cap), window).toEqual(needed(own).filter((p) => !allowed(usual).includes(p)));
     expect(allowed(cap).every((p) => p.includes("ritual"))).toBe(true);
