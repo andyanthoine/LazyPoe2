@@ -3,6 +3,7 @@
 // &setup=new|known: the first setup, as a new player or one who already used LazyPoe2 sees it. Nothing is saved.
 // Captured by scripts/screenshots.ps1.
 
+import { t } from "../../src/i18n";
 import { createApp, nextTick } from "vue";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
@@ -725,7 +726,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     }
   }
   // &search=: the Stash search, from its button in the main window or its tab in the overlay.
-  if (params.get("search")) ([...document.querySelectorAll(".wealth-access, .tabs button")].find((b) => b.textContent?.includes("Stash search")) as HTMLElement | undefined)?.click();
+  if (params.get("search")) ([...document.querySelectorAll(".wealth-access, .tabs button")].find((b) => b.textContent?.includes(t("Stash search"))) as HTMLElement | undefined)?.click();
   if (params.get("wealth")) (document.querySelector(".wealth-access") as HTMLElement | null)?.click();
   await wait(100);
   // &click=<selector>|<selector>: clicks them one after the other.
