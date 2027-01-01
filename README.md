@@ -30,18 +30,18 @@
 
 ## What's new
 
-**In 0.3.64**
+**In 0.3.65**
 
-- 💡 **A simple view of the price check** — a suggested price, the prices it comes from, a few lines to tick and the four cheapest listings. **Simple** and **Full**, under the item's name, switch at any time. The suggested price comes from what sellers ask, not from sales.
-- 👋 **A first setup** — language, main shortcuts and the view of the price check. It opens once for everyone; if you already have settings, one click keeps them all.
-- 🪶 **Lighter** — Russian, Korean and Chinese are loaded only when needed: 526 to 456 MB of memory on our test PC, from that change alone. Less work for the processor while LazyPoe2 waits.
-- 🔄 **A new version is looked for once a day** while LazyPoe2 stays open. Nothing is installed without your click.
-- 🔧 **Fixed** — a league that starts while LazyPoe2 is open; Wealth when the storage is full; names left in the log and in problem recordings.
+- 🔎 **Stash search** — your map check rules as a short text to paste in the search box of your stash: the waystones that suit your build light up. For the game in English. The developer tried it in the game and it seems to work.
+- 🩸 **Ritual rewards**, a work in progress, **off by default** — Alt + B on the Ritual's Favours window writes the price of the rewards it recognises. It may not work for you: it was only tried in the game on one screen, in English. It downloads pictures from GGG's server, which GGG has not approved: read [Ritual rewards: a grey area](#ritual-rewards-a-grey-area) first.
+- 🔧 **Fixed** — colours with Alt in a game smaller than 1440p: some modifiers with a range could stay without colours.
 
-The simple view was opened in the game, and a very broad search was fixed after that. That fix and the rest were not tried in the game yet: if something looks wrong, please tell us on [Discord](https://discord.gg/97XVhFRtr5).
+Your feedback is welcome on [Discord](https://discord.gg/97XVhFRtr5).
 
 **In recent versions**
 
+- **A simple view of the price check**: one suggested price and the four cheapest listings (0.3.64).
+- **A first setup**: language, main shortcuts and the view of the price check (0.3.64).
 - **The price check's listings beside the filters** (0.3.63).
 - **Runeshape prices and Well of Souls tiers in a column beside the window**, with Alt + B (0.3.63).
 - **A waystone's own stats, marked by their value**, off by default (0.3.63).
@@ -57,7 +57,7 @@ Every change is in the [changelog](CHANGELOG.md).
 
 ## Screenshots
 
-Rendered by the actual Vue frontend of LazyPoe2 0.3.64, most of them in its default theme, Stained slate, with a simulated backend and generic sample data. These are browser captures, not live game captures; items, sellers, prices and Wealth amounts are illustrative. Native window behaviour is not demonstrated here.
+Rendered by the actual Vue frontend of LazyPoe2 0.3.65, most of them in its default theme, Stained slate, with a simulated backend and generic sample data. These are browser captures, not live game captures; items, sellers, prices and Wealth amounts are illustrative. Native window behaviour is not demonstrated here.
 
 | Advanced Crafting | Saved crafts |
 |:---:|:---:|
@@ -119,6 +119,10 @@ Rendered by the actual Vue frontend of LazyPoe2 0.3.64, most of them in its defa
 |:---:|
 | ![Heart of the Well read on screen: three sample options, each with its range and the place of its value in it, then the list of possible prefixes with those three marked at the top](docs/well-heart-glass.png) |
 
+| Alt + B on the Ritual's rewards, a work in progress, off by default (illustration, sample rewards and prices) |
+|:---:|
+| ![Illustration with a drawn window of rewards: the price at the bottom of those recognised, the best one outlined with a star, a question mark on one that isn't sure, and beside the window a column with the best price and the numbered rewards to check](docs/ritual-rewards-slate.png) |
+
 | Simple view of the price check: one suggested price and what it is based on (sample listings) |
 |:---:|
 | ![Simple view of the price check for sample gloves: a suggested price of 5 Divine with "Many similar listings", the 10 cheapest asking 4 to 7 Divine, five lines with their tiers, and the four cheapest listings with their gear score](docs/price-simple-slate.png) |
@@ -138,6 +142,10 @@ Rendered by the actual Vue frontend of LazyPoe2 0.3.64, most of them in its defa
 | Map check: a waystone's own stats, marked by their value (off by default) |
 |:---:|
 | ![Map check of a sample waystone: no revives left in red as brick, pack size and item rarity in yellow as good, then its marked modifiers](docs/map-stats-glass.png) |
+
+| Stash search: your map check rules as a text to paste in the search box of your stash |
+|:---:|
+| ![Stash search with sample rules: two brick and two dangerous lines that never light up, three good ones of which at least one is needed, then the text, its length out of 250 characters and the button Copy the text](docs/stash-search-slate.png) |
 
 | Language menu: four languages are in beta | A language in beta: the warning, and where to report a mistake |
 |:---:|:---:|
@@ -168,6 +176,17 @@ Chat commands are optional, and **nothing is on by default**; each has its own s
 **Trade-site login** is optional, and recommended since 30 December 2026: the site now refuses most searches sent without an account, and only accepts very light ones (about two modifiers, and no DPS). LazyPoe2 says when a search was refused for that, or when your saved login has expired. Save your POESESSID in Options → Price check, and each price check and each search goes to www.pathofexile.com with your account, travel to hideout turned on or not. The site then allows more searches, not faster ones (measured on 27 December 2026: up to 60 in 5 minutes instead of 30, still 15 a minute); GGG can change that, and waits remain possible. It gives access to your account: never share it. GGG has not documented this use for other apps, and the site can link the searches to your account: at your own risk. Sign out deletes it from your PC, and searches go without an account. One answer without your account doesn't stop the login: LazyPoe2 waits for several signs, then says that searches go without it. It stays saved, is tried again by itself with a few of your later searches, and a button tries it at once. [GGG says](https://www.pathofexile.com/forum/view-thread/3328601) that logging out of the website and back in changes your POESESSID. A session the site has ended can't be brought back by trying again: a new POESESSID has to be saved.
 
 **Travel to a seller's hideout** is optional and **off by default**: ⚠ use it at your own risk. Its button uses a part of the Path of Exile website that GGG has not documented for other apps, with your own trade-site login (POESESSID). [GGG's rules](https://www.pathofexile.com/developer/docs) forbid reverse-engineering those parts and say that breaking the rules can get the accounts of the developer and of the users closed. LazyPoe2 can't protect you from that and can't be held responsible. The safest choice is to leave it off and use the button on the official trade site. Options → Price check gives GGG's own words, with links, before you can turn it on.
+
+### Ritual rewards: a grey area
+
+This option is **off by default**. To recognise the rewards, LazyPoe2 downloads about 1,100 pictures of items from `web.poecdn.com`, GGG's picture server: about 15 MB, kept smaller on your PC (about 5 MB, in `%LOCALAPPDATA%\com.lazypoe2.app\ritual-beta`). Nothing of it is asked before you press **Download**, under a warning; **Redownload** gets the list and the pictures again when the game adds items, and turning the option off can delete them. While it is on, poe.ninja is also asked for the prices of uniques, at most once an hour.
+
+- **GGG has not approved it.** Its [Terms of Use](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy) forbid, without its prior written approval, to "reproduce, store, distribute" its materials other than in accordance with their licence, and to use "any automated software" to access its website, materials or services. They don't name these pictures, and don't say that a download started by the player is an exception.
+- **A use that breaks GGG's rules can lead to sanctions on accounts**, the users' included. LazyPoe2 can't protect you from that. You decide.
+- **We have no approval from GGG.** GGG publishes no procedure to ask for this kind of use, and its developer pages say that it can't process new applications at the moment.
+- **Why these pictures aren't in the installer**: we don't redistribute them ourselves, and the installer stays small (about 7 MB; about 12 with them) for everyone who doesn't use this option. That doesn't make the download approved.
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
 ## Features
 
@@ -201,6 +220,7 @@ Chat commands are optional, and **nothing is on by default**; each has its own s
 - 🏝️ **Expedition** — on the Atlas' **Uncharted Waters**, **Alt + B** shows each island rumour with its tier, its zone and a short description; the best one stands out, and a line that isn't certain is said not to be recognised. Options → Expedition lists the 20 rumours, 33 Remnant runes and 4 Sagas: change every tier and text, delete some, add your own; one click puts an entry back. Your changes stay through updates and are in the settings backup. Rumours are read in English, French and Spanish; only English was seen on a real screenshot.
 - 🗺️ **Map check** — copy a waystone or tablet with **Alt + V** and it opens on its map check. Click a modifier to mark it ⛔ **brick** (you can't run the map with this build), ⚠ **dangerous** or ★ **wanted**: next time, the banner tells you at a glance ("Don't run this map", "1 dangerous modifier"…). The **Crafting** and **Price** tabs are one click away. Every waystone and tablet modifier is also listed in Options → Map check, with a search.
 - 🎯 **A waystone's own stats, by their value** *(off by default)* — click one in the map check (monster level, revives, item rarity, pack size, monster rarity, monster effectiveness, waystone drop chance) to set where it is good, where it is best, and a range for dangerous or brick, such as brick at 0 revives. The limits belong to each build profile and are also in Options → Map check, with their four colours. The first limits are only an estimate, to change as you like. Hover one of these percentages to see the lowest and the highest it can be on a waystone of that tier. From an idea and code by Crystilac.
+- 🔎 **Stash search** — your map check rules as a short text: **Copy the text**, paste it yourself in the search box of your stash, and the game lights up the waystones that suit your build. Brick lines go first, then dangerous, then good; what doesn't fit in the game's 250 characters is named. For waystones, with the game in English for now. LazyPoe2 never types or clicks in the game. The developer tried it in the game, in English, and it seems to work: your feedback is welcome.
 - 🎯 **Item check** — decide which tiers you want on each modifier: ★ green (wanted), ⚠ orange (fair), ⛔ red (too low), each with a tier range ("T1 only", "T8–T9") or every tier. The overlay colours your item's modifiers and sums them up ("★ 2 good modifiers · ⛔ 1 low tier"). Click a modifier in the overlay to set its rule on the spot. **Implicits** can be marked too: they have no tier, so their marks go by the value ("+13 to Spirit and up is good"), or are one colour whatever the value.
 - 🏆 **Gear score** — every modifier's tier is worth points (100 for T1, 90 for T2, 80 for T3…, all yours to change, per modifier or per tier), added up at the top of the item with a verdict: **Bad**, **Good** or **Awesome gear**, with the names, colours and score ranges you choose. An unfinished item also shows its **potential**, the score it would have with its free slots filled just as well: its verdict follows it (an estimate, not a promise of what crafting gives). An implicit is worth nothing until you give it points, for any value or by range of values. The price check scores every listing in its verdict's colour (highlighted, normal or dimmed, your choice), and the overlay's title bar or border can take the verdict's colour.
 - 📏 **How close to the best roll** *(off by default, Options → Item check)* — a small percentage beside each modifier: its value compared with the best one possible on that base, all tiers together. +118 to maximum Life on boots that can have 159 shows 74%, so a poor T1 and a perfect T1 no longer look the same. Hover it for the detail ("118 of 159 possible"), and for the best roll this item's level allows. With several values, it is their average. The gear score doesn't change. No percentage when the best roll isn't known for sure (uniques, implicits, waystones, tablets, a value outside its tier's range…).
@@ -236,6 +256,7 @@ Chat commands are optional, and **nothing is on by default**; each has its own s
 **Reading the screen** *(experimental, can be turned off)*
 
 - 👁️ **Alt + B** reads the game window with Windows' own text recognition, only when you press it: on the **Runeshape tome**, each reward's poe.ninja price appears in a column beside the window, level with its line, in divines from one divine up, until you press a key, click or scroll (10 seconds at most; press again to read the page again). A gem poe.ninja has no price for has a **See the price** button in that column: one click searches the trade site once for that gem at that level, and shows what the cheapest sellers ask (prices then stay up to 20 seconds). The colour of the best price and the background of the column can be chosen in **Options → Experimental**; the column is as see-through as the overlay. On the game's **Currency tab**, the price of each stack is written in its cell, with the total above ("?" when an amount can't be read for certain); on the **Well of Souls**, the tier of each option, for the item whose name is on screen (it is named above the tiers), in a column beside the window too. For **Heart of the Well**, which has modifiers of its own without tiers, it shows the range of each option and where its value falls, and one click opens the whole list (35 prefixes, 38 suffixes), which you can pin while you play. If the item isn't recognised, a message says what to do. OCR can miss or misread lines; verify the item type and result before choosing.
+- 🩸 **Ritual rewards** *(work in progress, off by default)* — on the Ritual's **Favours** window, **Alt + B** writes the price at the bottom of each reward it recognises by its picture; a small column names the best one and what to check. **?** means that it isn't sure. It may not work for you or may not name every item: it needs the game in English, and was only tried in the game on one screen. Turn it on in **Options → Experimental → Ritual rewards**, after reading [what GGG says about it](#ritual-rewards-a-grey-area). Your feedback is welcome on [Discord](https://discord.gg/97XVhFRtr5).
 
 **Everything else**
 
@@ -289,7 +310,7 @@ It isn't built or tested by LazyPoe2's author, and it can be behind the Windows 
 
 ## FAQ
 
-**Does it send any data?** No personal data. LazyPoe2 talks to GitHub once a day, to check for a new version (turn it off in the options, under *About*) and to download the latest mod data; to poe.ninja for prices (at most once an hour, plus once an hour for each currency you look at); and to the official trade site when you run a price check or press Search in Advanced Trading. They see your IP address, like any visit to these sites. If you save your trade-site login, it is sent to www.pathofexile.com only: with each price check and search, with the offers they ask for, and with a travel to a seller's hideout if you turned that on. Settings, saved crafts and saved trades are stored in `%APPDATA%\com.lazypoe2.app`.
+**Does it send any data?** No personal data. LazyPoe2 talks to GitHub once a day, to check for a new version (turn it off in the options, under *About*) and to download the latest mod data; to poe.ninja for prices (at most once an hour, plus once an hour for each currency you look at); and to the official trade site when you run a price check or press Search in Advanced Trading. If you turn on [Ritual rewards](#ritual-rewards-a-grey-area) (off by default), it also downloads pictures from web.poecdn.com and their list from the trade site and poe.ninja. They see your IP address, like any visit to these sites. If you save your trade-site login, it is sent to www.pathofexile.com only: with each price check and search, with the offers they ask for, and with a travel to a seller's hideout if you turned that on. Settings, saved crafts and saved trades are stored in `%APPDATA%\com.lazypoe2.app`.
 
 **Will the price check get me rate-limited?** Each price check or Advanced Trading search is one search, plus one request per 10 prices; a bulk exchange search is a single request. LazyPoe2 follows the trade site's limits, the site's own count of your requests included, and counts down the wait when there is one. The same search asked again within two minutes isn't sent again: its result is shown with its age, and **Refresh** asks the site for real. With a saved login that the site recognises, travel turned on or not, the limits are higher but not gone: see [Game interaction and privacy](#game-interaction-and-privacy). A search uses up the limit of your internet address, shared with the trade site open in your browser.
 
@@ -300,6 +321,8 @@ It isn't built or tested by LazyPoe2's author, and it can be behind the Windows 
 **Does it need an update after each game patch?** Usually not: the mod data is refreshed every day on this repository, and LazyPoe2 downloads it by itself (once a day). New versions of the app are only needed for new features.
 
 **How do I update it?** When a new version is out, a banner appears at the top of the main window: one click downloads it from this page's releases, checks its signature, installs it and restarts, keeping your settings.
+
+**"Error opening file for writing" during the installation?** The folder you chose needs administrator rights (*Program Files*, for one), and the installer runs without them. Press **Abort**, run the installer again and keep the folder it proposes, inside your own user folder (`%LOCALAPPDATA%\LazyPoe2`).
 
 **Nothing is copied, whatever the item?** Close the game and Steam (or its launcher) completely, then start them again, without administrator rights: Windows keeps LazyPoe2's keys from a game that has more rights than it.
 
