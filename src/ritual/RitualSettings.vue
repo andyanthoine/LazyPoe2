@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// BETA ONLY: Options > Experimental > Ritual rewards. Nothing is downloaded before the Download button, under what
+// Options > Experimental > Ritual rewards. Nothing is downloaded before the Download button, under what
 // it does and what GGG says about it. The download goes on in LazyPoe2 itself (mod.rs): closing the options changes
 // nothing, and its progress is right when they open again.
 import { computed, onMounted, onUnmounted, ref } from "vue";

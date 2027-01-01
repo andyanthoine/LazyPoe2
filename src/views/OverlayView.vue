@@ -59,6 +59,7 @@ import { debugLog } from "../debug";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { DONATE_URL } from "../links";
 import { frameOwner } from "../frame-owner";
+import { prepareRitual } from "../ritual/prepare";
 
 type ResizeDirection = Parameters<ReturnType<typeof getCurrentWindow>["startResizeDragging"]>[0];
 
@@ -740,8 +741,8 @@ onMounted(async () => {
         await openScreenRead({ lines: payload.lines, error: null, rumours: payload.rumours.rows }, payload.session, payload.rumours.sides);
         return;
       }
-      // Beta only (src/ritual): the Ritual's Favours window. A released version has none of it.
-      if (import.meta.env.DEV && payload.ritual) {
+      // The Ritual's Favours window (src/ritual), only with its option on.
+      if (payload.ritual) {
         const { showRitual } = await import("../ritual/show");
         if (revision === ocrRevision) await showRitual(payload.ritual, payload.session, settings.value);
         return;
@@ -777,7 +778,7 @@ onMounted(async () => {
       showScreenRead(payload.read, payload.session);
     }),
   );
-  if (import.meta.env.DEV) unlisteners.push(await (await import("../ritual/prepare")).prepareRitual(() => settings.value));
+  unlisteners.push(await prepareRitual(() => settings.value));
   // The first press as fast as the next ones: the modifiers are made ready in small steps, once the start is over.
   let readyTimer = 0;
   const stopReady = watch(

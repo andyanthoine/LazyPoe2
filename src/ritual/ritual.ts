@@ -1,4 +1,4 @@
-// BETA ONLY (src-tauri/src/ritual/mod.rs): what is written over the Ritual's "Favours" window. A price in the
+// src-tauri/src/ritual/mod.rs: what is written over the Ritual's "Favours" window. A price in the
 // cell only when it is sure; anything else has a number, and the column says what to do.
 import { language, short } from "../i18n";
 import { formatPrice, PRICE_UNITS } from "../prices";
@@ -14,6 +14,9 @@ export interface Quotes { league: string; at: number; quotes: Record<string, Quo
 export interface Band { x: number; y: number; width: number; height: number; text: string; number?: number; muted?: boolean; best?: boolean }
 export interface Case { number: number; title: string; name?: string; text?: string }
 export interface Layer { x: number; top: number; bottom: number; cell: number; note: string; bands: Band[]; best?: { text: string; name: string }; cases: Case[]; /** What to do with the numbered ones. */ hint?: string; line?: string }
+
+/** What the labels' window is sent: where it is on the screen, and what it draws. */
+export interface RitualShown { left: number; top: number; layer: Layer }
 
 export interface Known {
   /** Omens and what stacks, by name (prices.ts). */

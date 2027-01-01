@@ -562,7 +562,7 @@ mockIPC(
         return stashPixels;
       case "show_labels":
         return emit("labels", args);
-      // Beta only (src/ritual). &ritual=<json>: what the option says of itself.
+      // src/ritual. &ritual=<json>: what the option says of itself.
       case "ritual_status":
       case "ritual_download":
       case "ritual_cancel":
@@ -694,7 +694,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
       const at = tags.indexOf((e.target as HTMLElement).closest(".tag")!);
       if (at >= 0) void emit("label-press", String(at));
     });
-    // &screen=ritual (beta only): made-up rewards, at the places of a real 1440 px high screen. &state=off|missing.
+    // &screen=ritual: made-up rewards, at the places of a real 1440 px high screen. &state=missing.
     if (screen === "ritual") {
       const cell = 70 * scale;
       const reward = (c: number, r: number, w: number, h: number, kind: string | null, name: string | null) => ({ x: Math.round(409 * scale + c * cell), y: Math.round(356 * scale + r * cell), width: w * cell, height: h * cell, kind, name });

@@ -1,4 +1,4 @@
-// BETA ONLY: all the overlay has of the Ritual's prices while the option is off. What reads, prices and draws
+// All the overlay has of the Ritual's prices while the option is off. What reads, prices and draws
 // them (show.ts) is loaded, and poe.ninja asked for its uniques, once the user chose it and its pictures are there.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";

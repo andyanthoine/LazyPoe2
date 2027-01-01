@@ -1,5 +1,5 @@
-// BETA ONLY: the prices of the Ritual's rewards, from a screen read to the labels' window. Loaded by the overlay in
-// development alone (import.meta.env.DEV).
+// The prices of the Ritual's rewards, from a screen read to the labels' window. Loaded by the overlay only once the
+// option is on (prepare.ts).
 import { invoke } from "@tauri-apps/api/core";
 import { t } from "../i18n";
 import { elapsed } from "../item/listing";

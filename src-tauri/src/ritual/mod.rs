@@ -1,7 +1,6 @@
-//! Prices of the Ritual's rewards ("Favours" window), with the screen read key. BETA ONLY: GGG hasn't agreed to
-//! this use of its pictures. This whole module, its commands and its options exist in the development build alone:
-//! everything that names it is under `#[cfg(debug_assertions)]` (build.rs for the permissions, `import.meta.env.DEV`
-//! in src/), and src/ritual/release.test.ts checks it.
+//! Prices of the Ritual's rewards ("Favours" window), with the screen read key. Work in progress, OFF until the
+//! user chooses it: GGG hasn't agreed to this use of its pictures, and the option says so before its Download button
+//! (src/ritual/RitualSettings.vue). Until then no picture is asked, and the window isn't looked for.
 //!
 //! One capture for one key press, the one of the screen read (lib.rs). Nothing is sent to the game, nothing
 //! drawn over it can be clicked. What is chosen here stays in a folder of its own, not in the settings.
