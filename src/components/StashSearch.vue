@@ -48,7 +48,8 @@ function ruleText(r: SearchRule): string {
   if (!r.stat) return modText(shownRule(r.line!, modData));
   const unit = STATS.find((s) => s.key === r.stat)!.percent ? "%" : "";
   const [from, to] = [`${r.from}${unit}`, `${r.to}${unit}`];
-  const value = r.to === undefined ? t("{value} or more", { value: from }) : r.from === undefined ? t("{value} or less", { value: to }) : r.from === r.to ? from : t("{from} to {to}", { from, to });
+  // "0 or less" revives: there is nothing less.
+  const value = r.stat === "revives" && r.from === undefined && r.to === 0 ? to : r.to === undefined ? t("{value} or more", { value: from }) : r.from === undefined ? t("{value} or less", { value: to }) : r.from === r.to ? from : t("{from} to {to}", { from, to });
   return `${statName(r.stat, language.value)}: ${value}`;
 }
 const otherLine = (line: string) => modText(shownRule(line, modData));
@@ -59,8 +60,8 @@ const effects = computed(() => {
   const goodOnes = search.value.rules.filter((r) => r.group === "good").length;
   const lost = left.value.filter((r) => r.group === "good").length;
   return [
-    ...(left.value.some((r) => r.group !== "good") ? [t("A waystone that lights up can still have them.")] : []),
-    ...(lost && lost + search.value.refused.length === goodOnes ? [t("No good rule is in the text: waystones light up without them too.")] : lost ? [t("A waystone that is only good by those stays dark.")] : []),
+    ...(left.value.some((r) => r.group !== "good") ? [t("Careful: a waystone with one of these brick or dangerous lines can still light up.")] : []),
+    ...(lost && lost + search.value.refused.length === goodOnes ? [t("None of your good rules is in the text: waystones without them light up too.")] : lost ? [t("A waystone that is good only by one of these doesn't light up.")] : []),
   ];
 });
 const ticked = computed(() => groups.value.some((g) => ticks[g.id].value));
@@ -150,7 +151,10 @@ onMounted(() => nextTick(() => emit("layout")));
           <ul><li v-for="(r, i) in search.refused" :key="i"><span class="icon">{{ ICONS[r.group] }}</span>{{ ruleText(r) }}</li></ul>
         </div>
         <div v-if="search.confused.length" class="pane small">
-          <p v-for="(c, i) in search.confused" :key="i">{{ t("“{rule}” also counts for these older lines: {lines}", { rule: ruleText(c.rule), lines: c.with.map(otherLine).join(" · ") }) }}</p>
+          <template v-for="(c, i) in search.confused" :key="i">
+            <p v-if="c.older" :title="c.with.map(otherLine).join('\n')">{{ t("“{rule}” also matches lines almost the same, from older patches ({n}).", { rule: ruleText(c.rule), n: c.with.length }) }}</p>
+            <p v-else>{{ t("“{rule}” also matches: {lines}", { rule: ruleText(c.rule), lines: c.with.map(otherLine).join(" · ") }) }}</p>
+          </template>
         </div>
 
         <template v-if="search.text">

@@ -2,7 +2,8 @@
 // The player copies it and pastes it there; nothing is ever typed or clicked in the game.
 //
 // What the game's search knows (its own limit: 250 characters): "a|b" is a or b, "!a|b" is neither, blocks side by
-// side must all be true, \d is a digit, [4-9] one of these. There is no "at least 40": only patterns of digits.
+// side must all be true, \d is a digit, [4-9] one of these, \+ a plus sign: nothing else is written, as only these were tried
+// in the game. There is no "at least 40": only patterns of digits.
 // In the game's language: English only, the other languages' texts of some lines are missing or were never seen on a real copy.
 
 import type { MapProfile } from "../settings";
@@ -35,7 +36,7 @@ export interface StashSearch {
   /** Good values that your own dangerous or brick limits refuse. */
   refused: SearchRule[];
   /** Rules that can't be told from another line: that line counts too. */
-  confused: { rule: SearchRule; with: string[] }[];
+  confused: { rule: SearchRule; with: string[]; /** All from older patches: only the trade site still has them. */ older: boolean }[];
   /** No waystone at all can light up: the rules contradict each other. */
   impossible: boolean;
   /** Marks on lines only tablets have: not used. */
@@ -44,7 +45,7 @@ export interface StashSearch {
 
 // ---- Numbers ----
 
-const digit = (from: number, to: number) => (from === to ? `${from}` : from === 0 && to === 9 ? "\\d" : to === from + 1 ? `[${from}${to}]` : `[${from}-${to}]`);
+const digit = (from: number, to: number) => (from === to ? `${from}` : from === 0 && to === 9 ? "\\d" : `[${from}-${to}]`);
 const anyDigits = (n: number) => "\\d".repeat(n);
 /** Their common last digits once: "[4-9]\d|\d\d\d" is "([4-9]|\d\d)\d". */
 function either(patterns: string[]): string {
@@ -104,8 +105,8 @@ export function statPattern({ stat, from, to }: SearchRule): string | undefined 
     return low > high ? undefined : text + either(between(low, high));
   }
   if (to === undefined) return `${text}\\+${atLeast(from ?? 0)}`;
-  // "+39.9%" is 39 for the map check: a point can follow as well as the sign. No lower limit: below zero too.
-  const values = `${either(between(from ?? 0, to))}[.%]`;
+  // Always whole numbers on a waystone (sums of whole numbers in waystone-stats.json). No lower limit: below zero too.
+  const values = `${either(between(from ?? 0, to))}%`;
   return from === undefined ? `${text}(-|\\+${values})` : `${text}\\+${values}`;
 }
 
@@ -297,7 +298,7 @@ export function stashSearch(profile: MapProfile, statsOn: boolean, data: ModData
     const chosen = cover(group.filter((r) => r.line).map(lineOf), pieces, tight);
     return { chosen, parts: [...group.filter((r) => r.stat).map((r) => statPattern(r)!), ...chosen.map((p) => p.text)] };
   };
-  const write = (chosen: SearchRule[], tight = true) => {
+  const compose = (chosen: SearchRule[], tight: boolean) => {
     const no = block(chosen.filter((r) => r.group !== "good"), bad.pieces, tight);
     const yes = block(chosen.filter((r) => r.group === "good"), nice.pieces, tight);
     const parts = [no.parts.length ? `"!${no.parts.join("|")}"` : "", yes.parts.length ? `"${yes.parts.join("|")}"` : ""];
@@ -306,9 +307,16 @@ export function stashSearch(profile: MapProfile, statsOn: boolean, data: ModData
     return { text: parts.filter(Boolean).join(" "), no: no.chosen, yes: yes.chosen };
   };
 
+  /** With words that say something when they fit, else the shorter of the two. */
+  const write = (chosen: SearchRule[]) => {
+    const clear = compose(chosen, false);
+    if (clear.text.length <= SEARCH_LIMIT) return clear;
+    const short = compose(chosen, true);
+    return short.text.length < clear.text.length ? short : clear;
+  };
+
   let kept = written;
-  let result = write(kept, false);
-  if (result.text.length > SEARCH_LIMIT) result = write(kept);
+  let result = write(kept);
   if (result.text.length > SEARCH_LIMIT) {
     // One rule after the other, the most important first; one that is too long leaves its place to the next.
     kept = [];
@@ -321,11 +329,12 @@ export function stashSearch(profile: MapProfile, statsOn: boolean, data: ModData
   out.text = result.text;
   for (const rule of kept) {
     const others = (rule.group === "good" ? result.yes : result.no).filter((p) => p.lines.includes(rule.line!)).flatMap((p) => p.extra);
-    if (others.length) out.confused.push({ rule, with: [...new Set(others)] });
+    if (others.length) out.confused.push({ rule, with: [...new Set(others)], older: others.every((t) => known.older.has(t)) });
   }
   return out;
 }
-/** Its name, on every waystone: other items only speak of waystones. */
-const ONLY_WAYSTONES = '"waystone \\("';
+/** "Waystone (Tier 15)", its name on every waystone. Both words: a tablet speaks of waystones, unidentified gear can
+ *  have a tier. Without the bracket, never tried in the game's search. */
+const ONLY_WAYSTONES = '"waystone" "tier \\d"';
 /** As the game writes a line, for the player. */
 export const shownRule = (line: string, data: ModData): string => waystoneLines(data).lines.get(line) ?? line.charAt(0).toUpperCase() + line.slice(1);
